@@ -81,6 +81,15 @@ const Login = () => {
                 regístrate aquí
               </a>
             </p>
+            <p className="text-gray-600 mb-6">
+              En caso de ser Administrador{" "}
+              <a
+                onClick={handleNavigation('/admin')}
+                className="text-blue-600 font-semibold hover:underline cursor-pointer"
+              >
+                Ingresa aqui
+              </a>
+            </p>
 
             <div className="bg-gray-50 p-6 rounded-lg mb-6">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
