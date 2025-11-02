@@ -73,12 +73,7 @@ const Formulario2A6 = () => {
             <span className="text-xs text-gray-500 italic ml-2">(Opcional)</span>
           )}
         </td>
-        <td className="border border-gray-300 p-2">
-          <input
-            type="text"
-            className="w-full px-2 py-1 border border-gray-300 rounded focus:outline-none focus:ring-1 focus:ring-blue-500"
-          />
-        </td>
+
       </tr>
     );
   };
@@ -119,9 +114,6 @@ const Formulario2A6 = () => {
                 </th>
                 <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
                   CHECK LIST DE DOCUMENTO(S)
-                </th>
-                <th className="border border-gray-300 px-4 py-2 font-semibold text-center w-64">
-                  OBSERVACIONES (USO EXCLUSIVO LIM A.)
                 </th>
               </tr>
             </thead>
