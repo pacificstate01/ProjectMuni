@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from "react-router-dom";
 const ListaPostulaciones = () => {
   const currentYear = new Date().getFullYear();
-  const years = [currentYear, currentYear + 1, currentYear + 2];
+  const years = [currentYear, currentYear + 1];
   const navigate = useNavigate();
   const [filters, setFilters] = useState({
     year: '',

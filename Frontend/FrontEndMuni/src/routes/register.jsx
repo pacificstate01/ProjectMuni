@@ -230,7 +230,7 @@ const Registro = () => {
                       className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
                         errors.rut ? 'border-red-500' : 'border-gray-300'
                       }`}
-                      placeholder="20973028"
+                      placeholder="12345678"
                       disabled={loading}
                       maxLength={8}
                     />

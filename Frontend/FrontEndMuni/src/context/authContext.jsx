@@ -82,10 +82,7 @@ const login = async (userrut, password) => {
           storedUsers.push(newUser);
           localStorage.setItem('registeredUsers', JSON.stringify(storedUsers));
           
-          // Also set as current user
-          setUser(newUser);
-          localStorage.setItem('user', JSON.stringify(newUser));
-          localStorage.setItem('token', 'mock-jwt-token-12345');
+        
           resolve(newUser);
         } catch (error) {
           reject(new Error("Error en el registro"));
