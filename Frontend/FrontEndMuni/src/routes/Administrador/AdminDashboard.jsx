@@ -42,29 +42,21 @@ const AdminDashboard = () => {
     console.log("Ver estadísticas:", concursoId);
   };
 
+  const handleLogout = () => {
+    localStorage.removeItem('adminUser');
+    navigate('/');
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       {/* Header */}
-      // In the header section, add this to the right side
-<div className="flex items-center space-x-4">
-  <span className="text-white">Admin</span>
-  <button
-    onClick={() => {
-      localStorage.removeItem('adminUser');
-      navigate('/');
-    }}
-    className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg transition-colors"
-  >
-    Salir
-  </button>
-</div>
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
         <div className="mb-8">
-          {/* Logo and title */}
+          {/* Logo and title with Salir button on the right */}
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
-                src="./images/cnca-footer.jpg"
+                src="../images/cnca-footer.jpg"
                 alt="Logo"
                 className="h-auto w-auto"
               />
@@ -80,6 +72,14 @@ const AdminDashboard = () => {
                 </p>
               </div>
             </div>
+            
+            {/* Salir button on the right side */}
+            <button
+              onClick={handleLogout}
+              className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+            >
+              Salir
+            </button>
           </div>
           
           {/* Navigation Tabs */}
@@ -201,7 +201,7 @@ const AdminDashboard = () => {
           <div className="text-center text-sm text-gray-600">
             <div className="flex justify-center mb-4">
               <img
-                src="./images/cnca-top.png"
+                src="../images/cnca-top.png"
                 alt="Logo"
                 className="h-6 w-auto"
               />
