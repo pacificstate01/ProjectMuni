@@ -19,6 +19,11 @@ import Formulario2A3 from "./routes/Formulario2A/Formulario2A3.jsx";
 import Formulario2A4 from "./routes/Formulario2A/Formulario2A4.jsx";
 import Formulario2A5 from "./routes/Formulario2A/Formulario2A5.jsx";
 import Formulario2A6 from "./routes/Formulario2A/Formulario2A6.jsx";
+//FORM2B
+import Form2BLayout from "./routes/Formulario2B/Form2BLayout.jsx";
+import Formulario2B1 from "./routes/Formulario2B/Formulario2B1.jsx";
+
+
 // MAIN MENU
 import MainMenu from "./routes/MainMenu/menu.jsx";
 // POSTULACIONES
@@ -45,9 +50,8 @@ function App() {
           <Route path="/admin" element={<Admin />} />
           <Route element={<ProtectedAdminRoute />}>
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
-
           </Route>
-
+          //FORMF2A
           <Route path="/form2a" element={<Form2ALayout />}>
             <Route index element={<Navigate to="paso1" replace />} />
             <Route path="paso1" element={<Formulario2A1 />} />
@@ -57,6 +61,13 @@ function App() {
             <Route path="paso5" element={<Formulario2A5 />} />
             <Route path="paso6" element={<Formulario2A6 />} />
           </Route>
+          //FORMF2B
+          <Route path="/form2b" element={<Form2BLayout/>}>
+          <Route index element={<Navigate to="paso1" replace />} />
+          <Route path="paso1" element={<Formulario2B1 />} />
+          
+          </Route>
+
         </Routes>
       </BrowserRouter>
     </AuthProvider>
