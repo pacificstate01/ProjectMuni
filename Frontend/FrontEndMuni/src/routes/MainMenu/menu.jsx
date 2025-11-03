@@ -62,24 +62,7 @@ const MainMenu = () => {
           {/* Menu Grid - Updated layout */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-4xl mx-auto">
             
-            {/* TU PERFIL Card */}
-            <div 
-              className="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl border border-green-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
-            >
-              <div className="flex flex-col items-center text-center">
-                <div className="mb-4">
-                  <img
-                    src="./images/cuenta.png"
-                    alt="Icono Perfil"
-                    className="h-20 w-auto mx-auto"
-                  />
-                </div>
-                <h3 className="text-xl font-bold text-gray-800 mb-3">TU PERFIL</h3>
-                <p className="text-gray-600 text-sm leading-relaxed">
-                  Completa tu perfil para que puedas acceder a la oferta del CNCA.
-                </p>
-              </div>
-            </div>
+          
 
             {/* Concursos Disponibles Card */}
             <div
