@@ -1,7 +1,6 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { useState, useEffect } from "react";
-import styles from "../../css/login.module.css";
 
 const Form2BLayout = () => {
   const location = useLocation();
@@ -11,7 +10,7 @@ const Form2BLayout = () => {
   // Validacion pasos
   const currentStep = location.pathname.split("/").pop();
   const isPaso1 = currentStep === "paso1";
-  const isLastStep = currentStep === "paso1"; // Since we only have paso1 for now
+  const isLastStep = currentStep === "paso7";
   const [error, setError] = useState("");
 
   // Efecto para poner color negro en los inputs de este layout + hijos vía Outlet
@@ -24,8 +23,6 @@ const Form2BLayout = () => {
       });
     };
     fixInputTextColor();
-    // También cada vez que naveguemos a un nuevo paso
-    return () => {};
   }, [currentStep]);
 
   // Manejo del input para el año en el header
@@ -45,20 +42,13 @@ const Form2BLayout = () => {
     }
   };
 
-  const handleSiguiente = (e) => {
-    // Since we only have paso1 for now, you can add more steps later
-    console.log("Proceeding to next step - add more steps in the future");
-  };
-
-  const handleAtras = (e) => {
-    // Navigate back to menu or previous page
-    navigate('/menu');
-  };
-
   const handleGuardarBorrador = () => {
     console.log("Guardando borrador del Formulario F-2.B");
     // Add your save draft logic here
   };
+
+  // All 7 steps
+  const stepNumbers = [1, 2, 3, 4, 5, 6, 7];
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -75,10 +65,10 @@ const Form2BLayout = () => {
               />
             </div>
           </div>
-          {/* Steps numbers - Only showing step 1 for now */}
+          {/* Steps numbers - All 7 steps */}
           <div className="absolute top-4 right-8 flex flex-col items-end space-y-2">
             <div className="flex space-x-1">
-              {[1].map((num) => (
+              {stepNumbers.map((num) => (
                 <button
                   key={num}
                   type="button"
@@ -103,8 +93,8 @@ const Form2BLayout = () => {
             </button>
           </div>
 
-          <h1 className="text-3xl font-bold text-blue-800">Anexo N°2</h1>
-          <p className="mt-2 text-blue-800 text-lg font-bold ">FORMULARIO DE POSTULACIÓN F-2.B</p>
+          <h1 className="text-3xl font-bold text-blue-800">ANEXO N°2</h1>
+          <p className="mt-2 text-blue-800 text-lg font-bold">FORMULARIO DE PROYECTO O PROGRAMA F-2.B</p>
           <div className="mt-2">
             <span className="text-blue-800 text-lg font-bold">SUBVENCIONES MUNICIPALES AÑO 20</span>
             {isPaso1 ? (
@@ -132,39 +122,8 @@ const Form2BLayout = () => {
         </div>
         
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          {/* Render the current step content */}
+          {/* Render the current step content - each step handles its own navigation */}
           <Outlet />
-          
-          {/* Navigation Buttons */}
-          <div className="grid grid-cols-3 gap-4 mt-10">
-            {/* Atrás button - always visible except maybe on first step */}
-            <button
-              onClick={handleAtras}
-              className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden border border-gray-300 ${styles.gradientBorderYellow}`}
-              type="button"
-            >
-              <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-              <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-              <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                Atrás
-              </span>
-            </button>
-
-            {/* Since we only have paso1, show Enviar button */}
-            {isLastStep && (
-              <button
-                onClick={() => {/* Handle form submission */}}
-                className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorderGreen}`}
-                type="button"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-green-500 to-green-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Enviar
-                </span>
-              </button>
-            )}
-          </div>
         </form>
       </div>
     </div>
