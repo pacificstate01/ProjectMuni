@@ -22,7 +22,12 @@ import Formulario2A6 from "./routes/Formulario2A/Formulario2A6.jsx";
 //FORM2B
 import Form2BLayout from "./routes/Formulario2B/Form2BLayout.jsx";
 import Formulario2B1 from "./routes/Formulario2B/Formulario2B1.jsx";
-
+import Formulario2B2 from "./routes/Formulario2B/Formulario2B2.jsx";
+import Formulario2B3 from "./routes/Formulario2B/Formulario2B3.jsx";
+import Formulario2B4 from "./routes/Formulario2B/Formulario2B4.jsx";
+import Formulario2B5 from "./routes/Formulario2B/Formulario2B5.jsx";
+import Formulario2B6 from "./routes/Formulario2B/Formulario2B6.jsx";
+import Formulario2B7 from "./routes/Formulario2B/Formulario2B7.jsx";
 
 // MAIN MENU
 import MainMenu from "./routes/MainMenu/menu.jsx";
@@ -33,6 +38,9 @@ import Cuenta from "./routes/MainMenu/cuenta.jsx";
 //ADMIN
 import Admin from "./routes/MainMenu/Admin.jsx";
 import AdminDashboard from './routes/Administrador/AdminDashboard.jsx'
+
+
+
 const ProtectedAdminRoute = () => {
   const adminUser = JSON.parse(localStorage.getItem("adminUser"));
   return adminUser ? <Outlet /> : <Navigate to="/admin" replace />;
@@ -61,10 +69,17 @@ function App() {
             <Route path="paso5" element={<Formulario2A5 />} />
             <Route path="paso6" element={<Formulario2A6 />} />
           </Route>
+
           //FORMF2B
           <Route path="/form2b" element={<Form2BLayout/>}>
-          <Route index element={<Navigate to="paso1" replace />} />
-          <Route path="paso1" element={<Formulario2B1 />} />
+            <Route index element={<Navigate to="paso1" replace />} />
+            <Route path="paso1" element={<Formulario2B1 />} />
+            <Route path="paso2" element={<Formulario2B2 />} />
+            <Route path="paso3" element={<Formulario2B3 />} />
+            <Route path="paso4" element={<Formulario2B4 />} />
+            <Route path="paso5" element={<Formulario2B5 />} />
+            <Route path="paso6" element={<Formulario2B6 />} />
+            <Route path="paso7" element={<Formulario2B7 />} />
           
           </Route>
 
