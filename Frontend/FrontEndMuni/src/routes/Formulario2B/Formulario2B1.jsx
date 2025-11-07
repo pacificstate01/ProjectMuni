@@ -1,6 +1,20 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
+import styles from "../../css/login.module.css";
 
 const Formulario2B1 = () => {
+  const navigate = useNavigate();
+
+  const handleSiguiente = () => {
+    // Navigate to the next step (paso2)
+    navigate('/form2b/paso2');
+  };
+
+  const handleAtras = () => {
+    // Navigate back to main menu
+    navigate('/');
+  };
+
   return (
     <div className="p-8">
       <div className="space-y-8">
@@ -36,19 +50,55 @@ const Formulario2B1 = () => {
                 ¿Qué ocurre si no se implementa?
               </p>
               <textarea
-                rows={8}
-                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
+                rows={6}
+                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical mb-4"
                 placeholder="Describa el problema, su impacto en el público objetivo, la importancia de ejecutar el proyecto y las consecuencias de no implementarlo..."
               />
+              
+              {/* Additional information section */}
+              <div className="mt-4">
+                <label className="block text-sm font-bold text-gray-700 mb-2">
+                  Señalar información relevante que permite entender el problema (citar y acompañar informes, estudios, estadísticas, experiencia de la organización, etc.):
+                </label>
+                <textarea
+                  rows={4}
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
+                  placeholder="Incluya informes, estudios, estadísticas, experiencia de la organización u otra información relevante que respalde la comprensión del problema..."
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Additional notes section */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <p className="text-sm text-yellow-800 text-center">
-            <strong>Nota:</strong> Llenar preferentemente en computador, a máquina o mediante manuscrita utilizando letra imprenta y clara
-          </p>
+
+
+        {/* Navigation Buttons */}
+        <div className="grid grid-cols-2 gap-4 mt-10">
+          {/* Atrás Button */}
+          <button
+            onClick={handleAtras}
+            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden border border-gray-300 ${styles.gradientBorderYellow}`}
+            type="button"
+          >
+            <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
+            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
+            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
+              Atrás
+            </span>
+          </button>
+
+          {/* Siguiente Button */}
+          <button
+            onClick={handleSiguiente}
+            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder}`}
+            type="button"
+          >
+            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
+            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
+            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
+              Siguiente
+            </span>
+          </button>
         </div>
       </div>
     </div>
