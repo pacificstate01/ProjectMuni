@@ -1,5 +1,3 @@
-
-
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styles from "../../css/login.module.css";
@@ -7,6 +5,10 @@ import styles from "../../css/login.module.css";
 const Formulario2B4 = () => {
   const navigate = useNavigate();
   const [selectedCriterio, setSelectedCriterio] = useState('');
+  const [accionesInclusion, setAccionesInclusion] = useState({ accion1: '', accion2: '' });
+  const [accionGenero, setAccionGenero] = useState('');
+  const [accionesAmbiental, setAccionesAmbiental] = useState({ medida: '', accion: '' });
+  const [definicionDiagnostico, setDefinicionDiagnostico] = useState('');
 
   const handleSiguiente = () => {
     navigate('/form2b/paso5');
@@ -20,13 +22,27 @@ const Formulario2B4 = () => {
     setSelectedCriterio(criterio);
   };
 
+  const handleInclusionChange = (field, value) => {
+    setAccionesInclusion(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const handleAmbientalChange = (field, value) => {
+    setAccionesAmbiental(prev => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
   return (
     <div className="p-8">
       <div className="space-y-8">
         {/* 5. Organización sin sede en Arica */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">5. ORGANIZACIÓN SIN SEDE EN ARICA</h3>
+            <h3 className="text-lg font-bold">4. ORGANIZACIÓN SIN SEDE EN ARICA</h3>
           </div>
           <div className="p-6">
             <p className="text-gray-700 mb-4">
@@ -43,7 +59,7 @@ const Formulario2B4 = () => {
         {/* 6. Criterios de selección */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">6. CRITERIOS DE SELECCIÓN</h3>
+            <h3 className="text-lg font-bold">5. CRITERIOS DE SELECCIÓN</h3>
           </div>
           <div className="p-6 space-y-6">
             <p className="text-gray-700 font-medium">
@@ -71,6 +87,21 @@ const Formulario2B4 = () => {
                     <p>• ¿Se trata de una experiencia única o diferente de lo actuado anteriormente?</p>
                     <p>• ¿Se aplica en la solución las mejores prácticas de gestión social y tecnológica existentes en el ámbito abordado?</p>
                   </div>
+                  
+                  {selectedCriterio === 'originalidad' && (
+                    <div className="mt-4">
+                      <label className="block text-sm font-bold text-gray-700 mb-2">
+                        Definición del diagnóstico:
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={definicionDiagnostico}
+                        onChange={(e) => setDefinicionDiagnostico(e.target.value)}
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
+                        placeholder="Describa cómo aborda la problemática desde el diagnóstico hasta las actividades propuestas, destacando la creatividad, innovación y mejores prácticas aplicadas..."
+                      />
+                    </div>
+                  )}
                 </div>
               </label>
             </div>
@@ -100,6 +131,8 @@ const Formulario2B4 = () => {
                         </label>
                         <textarea
                           rows={3}
+                          value={accionesInclusion.accion1}
+                          onChange={(e) => handleInclusionChange('accion1', e.target.value)}
                           className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
                           placeholder="Describa la primera acción de inclusión..."
                         />
@@ -110,6 +143,8 @@ const Formulario2B4 = () => {
                         </label>
                         <textarea
                           rows={3}
+                          value={accionesInclusion.accion2}
+                          onChange={(e) => handleInclusionChange('accion2', e.target.value)}
                           className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
                           placeholder="Describa la segunda acción de inclusión..."
                         />
@@ -144,6 +179,8 @@ const Formulario2B4 = () => {
                       </label>
                       <textarea
                         rows={3}
+                        value={accionGenero}
+                        onChange={(e) => setAccionGenero(e.target.value)}
                         className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
                         placeholder="Describa la acción con enfoque de género..."
                       />
@@ -178,6 +215,8 @@ const Formulario2B4 = () => {
                         </label>
                         <textarea
                           rows={3}
+                          value={accionesAmbiental.medida}
+                          onChange={(e) => handleAmbientalChange('medida', e.target.value)}
                           className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
                           placeholder="Describa la medida de reducción de impacto ambiental..."
                         />
@@ -188,6 +227,8 @@ const Formulario2B4 = () => {
                         </label>
                         <textarea
                           rows={3}
+                          value={accionesAmbiental.accion}
+                          onChange={(e) => handleAmbientalChange('accion', e.target.value)}
                           className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
                           placeholder="Describa la acción de promoción del cuidado ambiental..."
                         />
@@ -200,12 +241,7 @@ const Formulario2B4 = () => {
           </div>
         </div>
 
-        {/* Additional notes section */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <p className="text-sm text-yellow-800 text-center">
-            <strong>Nota:</strong> Llenar preferentemente en computador, a máquina o mediante manuscrita utilizando letra imprenta y clara
-          </p>
-        </div>
+       
 
         {/* Navigation Buttons */}
         <div className="grid grid-cols-2 gap-4 mt-10">

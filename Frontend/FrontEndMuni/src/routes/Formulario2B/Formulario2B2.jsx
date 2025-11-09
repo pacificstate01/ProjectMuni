@@ -18,11 +18,11 @@ const Formulario2B2 = () => {
   return (
     <div className="p-8">
       <div className="space-y-8">
-        {/* 3. OBJETIVOS DEL PROYECTO Section */}
+        {/* 2. OBJETIVOS DEL PROYECTO Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           {/* Section Header */}
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">3. OBJETIVOS DEL PROYECTO</h3>
+            <h3 className="text-lg font-bold">2. OBJETIVOS DEL PROYECTO</h3>
           </div>
           
           <div className="p-6 space-y-6">
