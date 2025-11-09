@@ -20,7 +20,7 @@ const Formulario2B3 = () => {
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           {/* Section Header */}
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">4. PÚBLICO OBJETIVO</h3>
+            <h3 className="text-lg font-bold">3. PÚBLICO OBJETIVO</h3>
           </div>
           
           <div className="p-6 space-y-8">
@@ -44,7 +44,7 @@ const Formulario2B3 = () => {
                   Número total de Beneficiarios directos del proyecto:
                 </label>
                 <input
-                  type="number"
+                  type="text"
                   min="0"
                   className="w-32 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black"
                   placeholder="0"
@@ -80,7 +80,7 @@ const Formulario2B3 = () => {
                   Número aproximado de Beneficiarios indirectos del proyecto:
                 </label>
                 <input
-                  type="number"
+                  type="text"
                   min="0"
                   className="w-32 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black"
                   placeholder="0"

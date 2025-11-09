@@ -44,7 +44,7 @@ const Formulario2B6 = () => {
         {/* 9. MEDICIÓN DE LOGRO Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">9. MEDICIÓN DE LOGRO</h3>
+            <h3 className="text-lg font-bold">8. MEDICIÓN DE LOGRO</h3>
           </div>
           <div className="p-6">
             {/* Introductory questions */}
@@ -144,13 +144,7 @@ const Formulario2B6 = () => {
           </div>
         </div>
 
-        {/* Additional notes section */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <p className="text-sm text-yellow-800 text-center">
-            <strong>Nota:</strong> Llenar preferentemente en computador, a máquina o mediante manuscrita utilizando letra imprenta y clara
-          </p>
-        </div>
-
+      
         {/* Navigation Buttons */}
         <div className="grid grid-cols-2 gap-4 mt-10">
           <button

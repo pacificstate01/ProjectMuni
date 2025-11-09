@@ -35,7 +35,7 @@ const Formulario2B5 = () => {
         {/* 7. PLAN DE ACCIÓN Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">7. PLAN DE ACCIÓN</h3>
+            <h3 className="text-lg font-bold">6. PLAN DE ACCIÓN</h3>
           </div>
           <div className="p-6">
             <p className="text-gray-700 mb-6">
@@ -115,7 +115,7 @@ const Formulario2B5 = () => {
         {/* 8. PLAN DE DIFUSIÓN Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">8. PLAN DE DIFUSIÓN</h3>
+            <h3 className="text-lg font-bold">7. PLAN DE DIFUSIÓN</h3>
           </div>
           <div className="p-6">
             <p className="text-gray-700 mb-4">
@@ -159,27 +159,12 @@ const Formulario2B5 = () => {
                 />
               </div>
 
-              {/* Materiales de difusión */}
-              <div>
-                <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Materiales de Difusión:
-                </label>
-                <textarea
-                  rows={2}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
-                  placeholder="Describa los materiales de difusión (afiches, lienzos, invitaciones, etc.)..."
-                />
-              </div>
+              
             </div>
           </div>
         </div>
 
-        {/* Additional notes section */}
-        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-          <p className="text-sm text-yellow-800 text-center">
-            <strong>Nota:</strong> Llenar preferentemente en computador, a máquina o mediante manuscrita utilizando letra imprenta y clara
-          </p>
-        </div>
+   
 
         {/* Navigation Buttons */}
         <div className="grid grid-cols-2 gap-4 mt-10">
