@@ -6,18 +6,33 @@ import styles from "../../css/login.module.css";
 const Form2ALayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  // Contexto numero de año 
-  const { formData, updateFormData } = useForm();
-  // Validacion pasos
+  const { formData, updateFormData, errors = {}, setStepErrors } = useForm();
+  
   const currentStep = location.pathname.split("/").pop();
   const isPaso1 = currentStep === "paso1";
   const isLastStep = currentStep === "paso6";
   const [error, setError] = useState("");
+  const [stepValidation, setStepValidation] = useState({});
   const yearInputRef = useRef(null);
 
-  // Efecto para poner color negro en los inputs de este layout + hijos vía Outlet
+  // Listen for validation events from child components
   useEffect(() => {
-    // Cambiar color de texto de todos los inputs en la página
+    const handleStepValidation = (event) => {
+      const { isValid, step, errors: stepErrors } = event.detail;
+      setStepValidation(prev => ({ ...prev, [step]: isValid }));
+      if (stepErrors) {
+        setStepErrors(stepErrors);
+      }
+    };
+
+    window.addEventListener('stepValidation', handleStepValidation);
+    return () => {
+      window.removeEventListener('stepValidation', handleStepValidation);
+    };
+  }, [setStepErrors]);
+
+  // Efecto para poner color negro en los inputs
+  useEffect(() => {
     const fixInputTextColor = () => {
       const allInputs = document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), textarea, select');
       allInputs.forEach(input => {
@@ -25,17 +40,11 @@ const Form2ALayout = () => {
       });
     };
     fixInputTextColor();
-    // También cada vez que naveguemos a un nuevo paso
-    return () => {};
   }, [currentStep]);
 
-  // Manejo del input para el año en el header
   const handleYearInputChange = (e) => {
     let val = e.target.value.replace(/\D/g, "").slice(0, 2);
-    if (
-      val === "" ||
-      (val.length === 2 && parseInt(val) >= 25)
-    ) {
+    if (val === "" || (val.length === 2 && parseInt(val) >= 25)) {
       updateFormData("yearNumber", val);
       setError("");
     } else if (val.length === 2) {
@@ -47,11 +56,27 @@ const Form2ALayout = () => {
   };
 
   const handleSiguiente = (e) => {
-    const currentStepNumber = parseInt(currentStep.replace('paso',''));
-    const nextStep = currentStepNumber + 1;
-    if(nextStep <= 6){
-      navigate(`/form2a/paso${nextStep}`)
-    }
+    // Trigger validation for current step
+    const validationEvent = new CustomEvent('validateStep', { 
+      detail: { step: currentStep } 
+    });
+    window.dispatchEvent(validationEvent);
+
+    // Wait a bit for validation to complete, then check if valid
+    setTimeout(() => {
+      const currentStepNumber = parseInt(currentStep.replace('paso',''));
+      const nextStep = currentStepNumber + 1;
+      
+      if (stepValidation[currentStep]) {
+        setStepErrors({}); // Clear errors if valid
+        if(nextStep <= 6){
+          navigate(`/form2a/paso${nextStep}`);
+        }
+      } else {
+        // Scroll to top to show errors (removed the alert)
+        window.scrollTo(0, 0);
+      }
+    }, 100);
   };
 
   const handleAtras = (e) => {
@@ -62,12 +87,14 @@ const Form2ALayout = () => {
     }
   };
 
+  // Safe way to check if there are errors
+  const hasErrors = errors && Object.keys(errors).length > 0;
+
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="relative border-b border-gray-200 py-4 px-8">
-          {/* Logo */}
           <div className="flex justify-start mb-2">
             <div>
               <img
@@ -77,7 +104,6 @@ const Form2ALayout = () => {
               />
             </div>
           </div>
-          {/* Steps numbers */}
           <div className="absolute top-4 right-8 flex flex-col items-end space-y-2">
             <div className="flex space-x-1">
               {[1, 2, 3, 4, 5, 6].map((num) => (
@@ -86,12 +112,10 @@ const Form2ALayout = () => {
                   type="button"
                   onClick={() => navigate(`/form2a/paso${num}`)}
                   className={`w-8 h-8 rounded-full focus:outline-none ${
-                    currentStep === `paso${num}` ||
-                    (currentStep === "" && num === 1)
+                    currentStep === `paso${num}`
                       ? "bg-blue-600 text-white"
                       : "bg-gray-200"
                   } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
-                  aria-label={`Ir al paso ${num}`}
                 >
                   {num}
                 </button>
@@ -103,15 +127,12 @@ const Form2ALayout = () => {
           </div>
 
           <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
-          <p className="mt-2 text-blue-800 text-lg font-bold ">FORMULARIO DE POSTULACIÓN F-2.A</p>
+          <p className="mt-2 text-blue-800 text-lg font-bold">FORMULARIO DE POSTULACIÓN F-2.A</p>
           <div className="mt-2">
             <span className="text-blue-800 text-lg font-bold">SUBVENCIONES MUNICIPALES AÑO 20</span>
             {isPaso1 ? (
               <div className="inline-block">
-                <span
-                  className="text-blue-800 text-lg font-bold"
-                  style={{background: "transparent", display: "inline-block", textAlign: "center" }}
-                >
+                <span className="text-blue-800 text-lg font-bold">
                   {formData.yearNumber && formData.yearNumber.length === 2
                     ? formData.yearNumber
                     : new Date().getFullYear().toString().slice(-2)
@@ -129,15 +150,22 @@ const Form2ALayout = () => {
             )}
           </div>
         </div>
+
+        {/* Show global errors */}
+        {hasErrors && (
+          <div className="bg-red-50 border border-red-200 rounded-md p-4 mx-8 mt-4">
+            <h3 className="text-red-800 font-semibold">Por favor, complete todos los campos requeridos:</h3>
+            <ul className="list-disc list-inside text-red-600 mt-2">
+              {Object.values(errors).map((error, index) => (
+                <li key={index}>{error}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          {/* 
-            El color negro de texto en los inputs internos será corregido
-            con el useEffect arriba y/o puedes poner en tus input:
-            className="text-black" 
-            (ver instrucciones para desarrolladores de pasos hijos) 
-          */}
           <Outlet />
-          <div className="grid grid-cols-3 gap-4 mt-10">
+          <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
             {!isPaso1 && (
               <button
                 onClick={handleAtras}
