@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styles from "../../css/login.module.css";
 
@@ -82,12 +82,14 @@ const Formulario2B7 = () => {
     return (cant * precio).toString();
   };
 
-  const handleSiguiente = () => {
-    if (validateForm()) {
-      console.log("Formulario completado");
-      navigate('/menu');
-    }
-  };
+  // Expose validation function to parent layout
+  useEffect(() => {
+    window.validateStep7 = validateForm;
+    
+    return () => {
+      delete window.validateStep7;
+    };
+  }, [presupuesto, justificacionServicios, justificacionRemuneraciones]);
 
   const validateForm = () => {
     const hasEmptyDetails = presupuesto.some(categoria => 
@@ -105,6 +107,62 @@ const Formulario2B7 = () => {
     }
 
     return true;
+  };
+
+  const handleSiguiente = () => {
+    if (validateForm()) {
+      // Prepare data for backend
+      const submissionData = {
+        presupuesto: {
+          categorias: presupuesto.map(categoria => ({
+            nombre: categoria.categoria,
+            items: categoria.items.map(item => ({
+              detalle: item.detalle.trim(),
+              cantidad: parseInt(item.cantidad) || 0,
+              precioUnitario: parseFloat(item.precioUnitario) || 0,
+              valorTotal: parseFloat(item.valorTotal) || 0,
+              montoAsignado: parseFloat(item.montoAsignado) || 0,
+              montoAprobado: parseFloat(item.montoAprobado) || 0
+            })),
+            subtotalValorTotal: calcularTotalCategoria(presupuesto.indexOf(categoria), 'valorTotal'),
+            subtotalMontoAsignado: calcularTotalCategoria(presupuesto.indexOf(categoria), 'montoAsignado'),
+            subtotalMontoAprobado: calcularTotalCategoria(presupuesto.indexOf(categoria), 'montoAprobado')
+          })),
+          totalGeneral: {
+            valorTotal: calcularTotalGeneral('valorTotal'),
+            montoAsignado: calcularTotalGeneral('montoAsignado'),
+            montoAprobado: calcularTotalGeneral('montoAprobado')
+          }
+        },
+        justificacionGastos: {
+          servicios: {
+            descripcion: justificacionServicios.descripcion.trim(),
+            archivos: justificacionServicios.archivos.map(file => ({
+              nombre: file.name,
+              tipo: file.type,
+              tamaño: file.size
+            }))
+          },
+          remuneraciones: {
+            descripcion: justificacionRemuneraciones.descripcion.trim(),
+            archivos: justificacionRemuneraciones.archivos.map(file => ({
+              nombre: file.name,
+              tipo: file.type,
+              tamaño: file.size
+            }))
+          }
+        },
+        timestamp: new Date().toISOString()
+      };
+
+      // Save to localStorage (temporary - replace with actual API call)
+      const existingData = JSON.parse(localStorage.getItem('form2b_paso6') || '{}');
+      const allData = { ...existingData, ...submissionData };
+      localStorage.setItem('form2b_paso7', JSON.stringify(allData));
+      
+      console.log('Form data ready for backend:', submissionData);
+      navigate('/menu');
+    }
   };
 
   const handleAtras = () => {
@@ -214,11 +272,11 @@ const Formulario2B7 = () => {
   };
 
   return (
-    <div className="p-6">
+    <div data-step-validation="validateStep7" className="p-6">
       <div className="space-y-6">
-        {/* 10. PRESUPUESTO Section */}
+        {/* 9. PRESUPUESTO Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
-        <div className="bg-blue-800 text-white px-4 py-2">
+          <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">9. PRESUPUESTO</h3>
           </div>
           <div className="p-6">
@@ -425,7 +483,7 @@ const Formulario2B7 = () => {
 
         {/* Justificación de gastos section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
-        <div className="bg-blue-800 text-white px-4 py-2">
+          <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">Justificación de gastos en prestación de servicios o contratación de personal remunerado</h3>
           </div>
           <div className="p-6 space-y-6">
