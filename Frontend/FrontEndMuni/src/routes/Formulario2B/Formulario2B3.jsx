@@ -1,22 +1,165 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import styles from "../../css/login.module.css";
 
 const Formulario2B3 = () => {
   const navigate = useNavigate();
 
+  // State for form data
+  const [formData, setFormData] = useState({
+    numeroBeneficiariosDirectos: '',
+    caracteristicasBeneficiariosDirectos: '',
+    numeroBeneficiariosIndirectos: '',
+    caracteristicasBeneficiariosIndirectos: ''
+  });
+
+  const [errors, setErrors] = useState({
+    numeroBeneficiariosDirectos: '',
+    caracteristicasBeneficiariosDirectos: '',
+    numeroBeneficiariosIndirectos: '',
+    caracteristicasBeneficiariosIndirectos: ''
+  });
+
+  // Validation functions
+  const validateText = (value) => {
+    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
+  };
+
+  const validateNumber = (value) => {
+    return value.replace(/[^0-9]/g, '');
+  };
+
+  const validateForm = () => {
+    const newErrors = {
+      numeroBeneficiariosDirectos: '',
+      caracteristicasBeneficiariosDirectos: '',
+      numeroBeneficiariosIndirectos: '',
+      caracteristicasBeneficiariosIndirectos: ''
+    };
+
+    let isValid = true;
+
+    // Validate número beneficiarios directos
+    if (!formData.numeroBeneficiariosDirectos.trim()) {
+      newErrors.numeroBeneficiariosDirectos = 'El número de beneficiarios directos es obligatorio';
+      isValid = false;
+    } else if (parseInt(formData.numeroBeneficiariosDirectos) < 0) {
+      newErrors.numeroBeneficiariosDirectos = 'El número no puede ser negativo';
+      isValid = false;
+    } else if (parseInt(formData.numeroBeneficiariosDirectos) > 100000) {
+      newErrors.numeroBeneficiariosDirectos = 'El número es demasiado alto';
+      isValid = false;
+    }
+
+    // Validate características beneficiarios directos
+    if (!formData.caracteristicasBeneficiariosDirectos.trim()) {
+      newErrors.caracteristicasBeneficiariosDirectos = 'Las características de beneficiarios directos son obligatorias';
+      isValid = false;
+    } else if (formData.caracteristicasBeneficiariosDirectos.trim().length < 30) {
+      newErrors.caracteristicasBeneficiariosDirectos = 'La descripción debe tener al menos 30 caracteres';
+      isValid = false;
+    } else if (formData.caracteristicasBeneficiariosDirectos.trim().length > 1500) {
+      newErrors.caracteristicasBeneficiariosDirectos = 'La descripción no puede exceder los 1500 caracteres';
+      isValid = false;
+    }
+
+    // Validate número beneficiarios indirectos
+    if (!formData.numeroBeneficiariosIndirectos.trim()) {
+      newErrors.numeroBeneficiariosIndirectos = 'El número de beneficiarios indirectos es obligatorio';
+      isValid = false;
+    } else if (parseInt(formData.numeroBeneficiariosIndirectos) < 0) {
+      newErrors.numeroBeneficiariosIndirectos = 'El número no puede ser negativo';
+      isValid = false;
+    } else if (parseInt(formData.numeroBeneficiariosIndirectos) > 1000000) {
+      newErrors.numeroBeneficiariosIndirectos = 'El número es demasiado alto';
+      isValid = false;
+    }
+
+    // Validate características beneficiarios indirectos
+    if (!formData.caracteristicasBeneficiariosIndirectos.trim()) {
+      newErrors.caracteristicasBeneficiariosIndirectos = 'Las características de beneficiarios indirectos son obligatorias';
+      isValid = false;
+    } else if (formData.caracteristicasBeneficiariosIndirectos.trim().length < 30) {
+      newErrors.caracteristicasBeneficiariosIndirectos = 'La descripción debe tener al menos 30 caracteres';
+      isValid = false;
+    } else if (formData.caracteristicasBeneficiariosIndirectos.trim().length > 1500) {
+      newErrors.caracteristicasBeneficiariosIndirectos = 'La descripción no puede exceder los 1500 caracteres';
+      isValid = false;
+    }
+
+    setErrors(newErrors);
+    return isValid;
+  };
+
+  // Expose validation function to parent layout
+  useEffect(() => {
+    window.validateStep3 = validateForm;
+    
+    return () => {
+      delete window.validateStep3;
+    };
+  }, [formData]);
+
+  const handleInputChange = (field, value, isNumber = false) => {
+    const cleanedValue = isNumber ? validateNumber(value) : validateText(value);
+    
+    setFormData(prev => ({
+      ...prev,
+      [field]: cleanedValue
+    }));
+
+    // Clear error when user starts typing
+    if (errors[field]) {
+      setErrors(prev => ({
+        ...prev,
+        [field]: ''
+      }));
+    }
+  };
+
   const handleSiguiente = () => {
-    navigate('/form2b/paso4');
+    if (validateForm()) {
+      // Prepare data for backend
+      const submissionData = {
+        publicoObjetivo: {
+          beneficiariosDirectos: {
+            numero: parseInt(formData.numeroBeneficiariosDirectos) || 0,
+            caracteristicas: formData.caracteristicasBeneficiariosDirectos.trim(),
+            descripcion: "Socios y personas de la comunidad directamente involucradas"
+          },
+          beneficiariosIndirectos: {
+            numero: parseInt(formData.numeroBeneficiariosIndirectos) || 0,
+            caracteristicas: formData.caracteristicasBeneficiariosIndirectos.trim(),
+            descripcion: "Comunidad del entorno indirectamente influenciada"
+          },
+          timestamp: new Date().toISOString()
+        }
+      };
+
+      // Save to localStorage (temporary - replace with actual API call)
+      const existingData = JSON.parse(localStorage.getItem('form2b_paso2') || '{}');
+      const allData = { ...existingData, ...submissionData };
+      localStorage.setItem('form2b_paso3', JSON.stringify(allData));
+      
+      console.log('Form data ready for backend:', submissionData);
+      navigate('/form2b/paso4');
+    }
   };
 
   const handleAtras = () => {
     navigate('/form2b/paso2');
   };
 
+  // Character counters
+  const characterCounts = {
+    caracteristicasBeneficiariosDirectos: formData.caracteristicasBeneficiariosDirectos.length,
+    caracteristicasBeneficiariosIndirectos: formData.caracteristicasBeneficiariosIndirectos.length
+  };
+
   return (
-    <div className="p-8">
+    <div data-step-validation="validateStep3" className="p-8">
       <div className="space-y-8">
-        {/* 4. PÚBLICO OBJETIVO Section */}
+        {/* 3. PÚBLICO OBJETIVO Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           {/* Section Header */}
           <div className="bg-blue-800 text-white px-4 py-2">
@@ -45,10 +188,17 @@ const Formulario2B3 = () => {
                 </label>
                 <input
                   type="text"
-                  min="0"
-                  className="w-32 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black"
+                  value={formData.numeroBeneficiariosDirectos}
+                  onChange={(e) => handleInputChange('numeroBeneficiariosDirectos', e.target.value, true)}
+                  className={`w-32 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black ${
+                    errors.numeroBeneficiariosDirectos ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="0"
+                  maxLength={6}
                 />
+                {errors.numeroBeneficiariosDirectos && (
+                  <span className="text-red-500 text-sm ml-2">{errors.numeroBeneficiariosDirectos}</span>
+                )}
               </div>
 
               {/* Características principales */}
@@ -61,9 +211,20 @@ const Formulario2B3 = () => {
                 </p>
                 <textarea
                   rows={6}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
+                  value={formData.caracteristicasBeneficiariosDirectos}
+                  onChange={(e) => handleInputChange('caracteristicasBeneficiariosDirectos', e.target.value)}
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
+                    errors.caracteristicasBeneficiariosDirectos ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="Describa las características sociodemográficas, tramo etario, criterios de selección y grupos específicos de los beneficiarios directos..."
+                  maxLength={1500}
                 />
+                <div className="flex justify-between mt-1">
+                  <span className="text-red-500 text-sm">{errors.caracteristicasBeneficiariosDirectos}</span>
+                  <span className="text-gray-500 text-sm">
+                    {characterCounts.caracteristicasBeneficiariosDirectos}/1500 caracteres
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -81,10 +242,17 @@ const Formulario2B3 = () => {
                 </label>
                 <input
                   type="text"
-                  min="0"
-                  className="w-32 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black"
+                  value={formData.numeroBeneficiariosIndirectos}
+                  onChange={(e) => handleInputChange('numeroBeneficiariosIndirectos', e.target.value, true)}
+                  className={`w-32 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black ${
+                    errors.numeroBeneficiariosIndirectos ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="0"
+                  maxLength={7}
                 />
+                {errors.numeroBeneficiariosIndirectos && (
+                  <span className="text-red-500 text-sm ml-2">{errors.numeroBeneficiariosIndirectos}</span>
+                )}
               </div>
 
               {/* Características principales */}
@@ -97,14 +265,24 @@ const Formulario2B3 = () => {
                 </p>
                 <textarea
                   rows={6}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical"
+                  value={formData.caracteristicasBeneficiariosIndirectos}
+                  onChange={(e) => handleInputChange('caracteristicasBeneficiariosIndirectos', e.target.value)}
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
+                    errors.caracteristicasBeneficiariosIndirectos ? 'border-red-500' : 'border-gray-300'
+                  }`}
                   placeholder="Describa las características de la comunidad, el entorno y el impacto esperado del proyecto en los beneficiarios indirectos..."
+                  maxLength={1500}
                 />
+                <div className="flex justify-between mt-1">
+                  <span className="text-red-500 text-sm">{errors.caracteristicasBeneficiariosIndirectos}</span>
+                  <span className="text-gray-500 text-sm">
+                    {characterCounts.caracteristicasBeneficiariosIndirectos}/1500 caracteres
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         </div>
-
 
         {/* Navigation Buttons */}
         <div className="grid grid-cols-2 gap-4 mt-10">
