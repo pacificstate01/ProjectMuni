@@ -1,35 +1,177 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useForm } from "../../context/numero_context";
 
 const Formulario2A6 = () => {
-  const [nonResidentInfo, setNonResidentInfo] = useState('');
-  const [documents, setDocuments] = useState({
-    doc1: null, doc2: null, doc3: null,
-    doc4: null, doc5: null, doc6: null, doc7: null, doc8: null,
-    doc9: null, doc10: null, doc11: null, doc12: null, doc13: null, doc14: null
+  const [localFormData, setLocalFormData] = useState({
+    no_residente_info: '',
+    documentos: {
+      doc1: null, doc2: null, doc3: null,
+      doc4: null, doc5: null, doc6: null, doc7: null, doc8: null,
+      doc9: null, doc10: null, doc11: null, doc12: null, doc13: null, doc14: null
+    },
+    fecha_presentacion: {
+      dia: '',
+      mes: '',
+      año: ''
+    },
+    representante_legal: ''
   });
-  const [submissionDate, setSubmissionDate] = useState({
-    day: '',
-    month: '',
-    year: ''
-  });
-  const [legalRepresentative, setLegalRepresentative] = useState('');
+
+  const [errors, setErrors] = useState({});
+  const { updateStepFormData, updateStepFile } = useForm();
+
+  // Listen for validation events
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso6') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso6',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors]);
 
   const handleFileChange = (docNumber, file) => {
-    setDocuments(prev => ({
-      ...prev,
+    const newDocumentos = {
+      ...localFormData.documentos,
       [`doc${docNumber}`]: file
-    }));
+    };
+    
+    const newFormData = {
+      ...localFormData,
+      documentos: newDocumentos
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFile('paso6', `doc${docNumber}`, file);
+    
+    // Clear error for this document
+    if (errors[`doc${docNumber}`]) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[`doc${docNumber}`];
+        return newErrors;
+      });
+    }
   };
 
   const handleDateChange = (field, value) => {
-    setSubmissionDate(prev => ({
-      ...prev,
+    const newFecha = {
+      ...localFormData.fecha_presentacion,
       [field]: value
-    }));
+    };
+    
+    const newFormData = {
+      ...localFormData,
+      fecha_presentacion: newFecha
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso6', 'fecha_presentacion', newFecha);
+    
+    // Clear date errors
+    if (errors.fecha_presentacion) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors.fecha_presentacion;
+        return newErrors;
+      });
+    }
   };
 
+  const handleNonResidentInfoChange = (value) => {
+    const newFormData = {
+      ...localFormData,
+      no_residente_info: value
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso6', 'no_residente_info', value);
+    
+    // Clear textarea error when user types
+    if (errors.no_residente_info) {
+      setErrors(prev => ({
+        ...prev,
+        no_residente_info: ""
+      }));
+    }
+  };
+
+  const handleLegalRepresentativeChange = (value) => {
+    const newFormData = {
+      ...localFormData,
+      representante_legal: value
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso6', 'representante_legal', value);
+    
+    if (errors.representante_legal) {
+      setErrors(prev => ({
+        ...prev,
+        representante_legal: ""
+      }));
+    }
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    // Validate non-resident info (textarea) - now required
+    if (!localFormData.no_residente_info.trim()) {
+      newErrors.no_residente_info = "Debe describir cómo los beneficios del proyecto favorecerán a los habitantes de Arica";
+    }
+
+    // Validate required documents (all except doc12 which is optional)
+    const requiredDocs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
+    requiredDocs.forEach(docNumber => {
+      if (!localFormData.documentos[`doc${docNumber}`]) {
+        newErrors[`doc${docNumber}`] = "Documento requerido";
+      }
+    });
+
+    // Validate date
+    const { dia, mes, año } = localFormData.fecha_presentacion;
+    if (!dia || !mes || !año) {
+      newErrors.fecha_presentacion = "Fecha de presentación requerida";
+    } else {
+      // Basic date validation
+      const dayNum = parseInt(dia);
+      const yearNum = parseInt(año);
+      if (dayNum < 1 || dayNum > 31) {
+        newErrors.fecha_presentacion = "Día inválido";
+      }
+      if (yearNum < 2023 || yearNum > 2030) {
+        newErrors.fecha_presentacion = "Año inválido";
+      }
+    }
+
+    // Validate legal representative
+    if (!localFormData.representante_legal.trim()) {
+      newErrors.representante_legal = "Nombre del representante legal requerido";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const getError = (field) => errors[field];
+
   const FileUploadWithLabel = ({ docNumber, label, isOptional = false }) => {
-    const hasFile = documents[`doc${docNumber}`];
+    const hasFile = localFormData.documentos[`doc${docNumber}`];
+    const hasError = getError(`doc${docNumber}`);
     
     return (
       <tr className="hover:bg-gray-50">
@@ -37,13 +179,13 @@ const Formulario2A6 = () => {
           <div className="space-y-2 relative">
             <label className="block">
               <input
-                className="block w-full text-sm text-gray-500
+                className={`block w-full text-sm text-gray-500
                           file:mr-4 file:py-2 file:px-4
                           file:rounded-full file:border-0
                           file:text-sm file:font-semibold
                           file:bg-blue-50 file:text-blue-700
                           hover:file:bg-blue-100
-                          cursor-pointer"
+                          cursor-pointer ${hasError ? 'border-red-500 border-2 rounded-lg' : ''}`}
                 type="file"
                 onChange={(e) => handleFileChange(docNumber, e.target.files[0])}
               />
@@ -57,8 +199,11 @@ const Formulario2A6 = () => {
             )}
             {hasFile && (
               <p className="text-xs text-green-600 font-medium truncate">
-                {documents[`doc${docNumber}`].name}
+                {localFormData.documentos[`doc${docNumber}`].name}
               </p>
+            )}
+            {hasError && (
+              <p className="text-xs text-red-500 mt-1">{hasError}</p>
             )}
             {isOptional && (
               <p className="text-xs text-gray-500 italic">
@@ -73,7 +218,6 @@ const Formulario2A6 = () => {
             <span className="text-xs text-gray-500 italic ml-2">(Opcional)</span>
           )}
         </td>
-
       </tr>
     );
   };
@@ -81,9 +225,11 @@ const Formulario2A6 = () => {
   return (
     <div className="w-full mx-auto p-6 bg-white space-y-8">
       {/* Section VI - Non-resident institutions */}
-      <div className="border border-gray-300 rounded-lg p-6">
+      <div className={`border rounded-lg p-6 ${
+        getError('no_residente_info') ? 'border-red-500 bg-red-50' : 'border-gray-300'
+      }`}>
         <h2 className="text-lg font-bold mb-4">
-          VI.- INSTITUCIONES QUE NO TENGAN DOMICILIO EN LA COMUNA
+          VI.- INSTITUCIONES QUE NO TENGAN DOMICILIO EN LA COMUNA *
         </h2>
         <p className="text-sm text-gray-700 mb-4">
           Las organizaciones que no cuenten con sede en la comuna de Arica, deberán señalar a continuación 
@@ -92,13 +238,20 @@ const Formulario2A6 = () => {
         </p>
         
         <textarea
-          value={nonResidentInfo}
-          onChange={(e) => setNonResidentInfo(e.target.value)}
-          className="w-full h-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+          value={localFormData.no_residente_info}
+          onChange={(e) => handleNonResidentInfoChange(e.target.value)}
+          className={`w-full h-32 px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+            getError('no_residente_info') ? 'border-red-500' : 'border-gray-300'
+          }`}
           placeholder="Describa cómo los beneficios del proyecto favorecerán a los habitantes de la comuna de Arica..."
+          style={{ color: "#000" }}
         />
+        {getError('no_residente_info') && (
+          <p className="text-red-500 text-xs mt-2">{getError('no_residente_info')}</p>
+        )}
       </div>
 
+      {/* Rest of the component remains the same */}
       {/* Required Documents Table */}
       <div className="text-black border border-gray-300 rounded-lg overflow-hidden">
         <h2 className="text-blue-800 text-lg font-bold p-4 bg-gray-50 border-b border-gray-300">
@@ -118,90 +271,21 @@ const Formulario2A6 = () => {
               </tr>
             </thead>
             <tbody>
-              {/* Document 1*/}
-              <FileUploadWithLabel
-                docNumber={1}
-                label="1. Fotocopia del RUT de la organización postulante."
-              />
-
-              {/* Document 2 */}
-              <FileUploadWithLabel
-                docNumber={2}
-                label="2. Fotocopia de la Cédula de Identidad del representante legal."
-              />
-
-              {/* Document 3 */}
-              <FileUploadWithLabel
-                docNumber={3}
-                label="3. Documento que acredite domicilio de la organización postulante."
-              />
-
-              {/* Document 14*/}
-              <FileUploadWithLabel
-                docNumber={14}
-                label="4. Certificado que acredite que tanto la Personalidad Jurídica y el Directorio se encuentran vigentes, emitido por el Servicio de Registro Civil e Identificación, cuya fecha de emisión no sea anterior a 60 días a la fecha de presentación del mismo."
-              />
-
-              {/* Document 4*/}
-              <FileUploadWithLabel
-                docNumber={4}
-                label="5. Certificado de inscripción en el Registro de Personas Jurídicas receptoras de fondos públicos, cuya fecha de emisión no sea anterior a 60 días a la fecha de presentación del mismo. (www.registros19662.cl)."
-              />
-
-              {/* Document 5 */}
-              <FileUploadWithLabel
-                docNumber={5}
-                label="6. Documento que acredite haber presentado rendiciones de cuenta o que ésta se encuentra aprobada, según sea el caso, respecto de aquellos proyectos financiados con aportes provenientes de subvención, presupuesto participativo, FONDEVE o cualquier otro aporte municipal."
-              />
-
-              {/* Document 6 */}
-              <FileUploadWithLabel
-                docNumber={6}
-                label="7. Constancia de publicación en un sitio electrónico de la rendición de fondos públicos o municipales entregados por subvenciones u otros aportes."
-              />
-
-              {/* Document 7 */}
-              <FileUploadWithLabel
-                docNumber={7}
-                label="8. Copia de instrumento bancario o financiero, ya sea libreta de ahorro, cuenta corriente o vista, a nombre de la organización postulante, que contenga el tipo y número de cuenta, y el nombre de la institución bancaria o financiera."
-              />
-
-              {/* Document 8 */}
-              <FileUploadWithLabel
-                docNumber={8}
-                label="9. Copia de los Estatutos de la organización y sus modificaciones, si las hubiere (salvo organizaciones regidas por la Ley 19.418 y las entidades que hayan acompañado sus estatutos en postulaciones anteriores, y siempre que éstos se mantengan vigentes)."
-              />
-
-              {/* Document 9 */}
-              <FileUploadWithLabel
-                docNumber={9}
-                label="10. Tres (3) cotizaciones por ítem de gastos, en que se funde y justifique el cálculo del financiamiento solicitado. Si la solicitud consiste en financiar gasto en prestación de servicios, adjuntar currículum vitae debidamente firmado y certificado de título debidamente registrado y reconocido, si este ha sido obtenido en el extranjero, y si la solicitud consiste en financiar gasto en personal, adjuntar contrato de trabajo, liquidaciones de sueldo y documentos que respalden el pago de las leyes sociales."
-              />
-
-              {/* Document 10 */}
-              <FileUploadWithLabel
-                docNumber={10}
-                label="11. Listado de los beneficiarios directos del proyecto (Ej.: Registro de Socios)."
-              />
-
-              {/* Document 11 */}
-              <FileUploadWithLabel
-                docNumber={11}
-                label="12. Informes de la Comisión Técnica."
-              />
-
-              {/* Document 12 */}
-              <FileUploadWithLabel
-                docNumber={12}
-                label="13. Memoria del proyecto o programa."
-                isOptional={true}
-              />
-
-              {/* Document 13 */}
-              <FileUploadWithLabel
-                docNumber={13}
-                label="14. Antecedentes varios según estime la organización."
-              />
+              {/* All the FileUploadWithLabel components remain the same */}
+              <FileUploadWithLabel docNumber={1} label="1. Fotocopia del RUT de la organización postulante." />
+              <FileUploadWithLabel docNumber={2} label="2. Fotocopia de la Cédula de Identidad del representante legal." />
+              <FileUploadWithLabel docNumber={3} label="3. Documento que acredite domicilio de la organización postulante." />
+              <FileUploadWithLabel docNumber={14} label="4. Certificado que acredite que tanto la Personalidad Jurídica y el Directorio se encuentran vigentes, emitido por el Servicio de Registro Civil e Identificación, cuya fecha de emisión no sea anterior a 60 días a la fecha de presentación del mismo." />
+              <FileUploadWithLabel docNumber={4} label="5. Certificado de inscripción en el Registro de Personas Jurídicas receptoras de fondos públicos, cuya fecha de emisión no sea anterior a 60 días a la fecha de presentación del mismo. (www.registros19662.cl)." />
+              <FileUploadWithLabel docNumber={5} label="6. Documento que acredite haber presentado rendiciones de cuenta o que ésta se encuentra aprobada, respecto de aquellos proyectos financiados con aportes provenientes de subvención, presupuesto participativo, FONDEVE o cualquier otro aporte municipal." />
+              <FileUploadWithLabel docNumber={6} label="7. Constancia de publicación en un sitio electrónico de la rendición de fondos públicos o municipales entregados por subvenciones u otros aportes." />
+              <FileUploadWithLabel docNumber={7} label="8. Copia de instrumento bancario o financiero, ya sea libreta de ahorro, cuenta corriente o vista, a nombre de la organización postulante, que contenga el tipo y número de cuenta, y el nombre de la institución bancaria o financiera." />
+              <FileUploadWithLabel docNumber={8} label="9. Copia de los Estatutos de la organización y sus modificaciones, si las hubiere (salvo organizaciones regidas por la Ley 19.418 y las entidades que hayan acompañado sus estatutos en postulaciones anteriores, y siempre que éstos se mantengan vigentes)." />
+              <FileUploadWithLabel docNumber={9} label="10. Tres (3) cotizaciones por ítem de gastos, en que se funde y justifique el cálculo del financiamiento solicitado. Si la solicitud consiste en financiar gasto en prestación de servicios, adjuntar currículum vitae debidamente firmado y certificado de título debidamente registrado y reconocido, si este ha sido obtenido en el extranjero, y si la solicitud consiste en financiar gasto en personal, adjuntar contrato de trabajo, liquidaciones de sueldo y documentos que respalden el pago de las leyes sociales." />
+              <FileUploadWithLabel docNumber={10} label="11. Listado de los beneficiarios directos del proyecto (Ej.: Registro de Socios)." />
+              <FileUploadWithLabel docNumber={11} label="12. Informes de la Comisión Técnica." />
+              <FileUploadWithLabel docNumber={12} label="13. Memoria del proyecto o programa." isOptional={true} />
+              <FileUploadWithLabel docNumber={13} label="14. Antecedentes varios según estime la organización." />
             </tbody>
           </table>
         </div>
@@ -217,39 +301,57 @@ const Formulario2A6 = () => {
           <span className="text-sm">ARICA,</span>
           <input
             type="text"
-            value={submissionDate.day}
-            onChange={(e) => handleDateChange('day', e.target.value)}
-            className="w-16 px-2 py-1 border border-gray-300 rounded text-center"
+            value={localFormData.fecha_presentacion.dia}
+            onChange={(e) => handleDateChange('dia', e.target.value)}
+            className={`w-16 px-2 py-1 border rounded text-center ${
+              getError('fecha_presentacion') ? 'border-red-500' : 'border-gray-300'
+            }`}
             placeholder="día"
             maxLength={2}
+            style={{ color: "#000" }}
           />
           <span className="text-sm">de</span>
           <input
             type="text"
-            value={submissionDate.month}
-            onChange={(e) => handleDateChange('month', e.target.value)}
-            className="w-24 px-2 py-1 border border-gray-300 rounded text-center"
+            value={localFormData.fecha_presentacion.mes}
+            onChange={(e) => handleDateChange('mes', e.target.value)}
+            className={`w-24 px-2 py-1 border rounded text-center ${
+              getError('fecha_presentacion') ? 'border-red-500' : 'border-gray-300'
+            }`}
             placeholder="mes"
+            style={{ color: "#000" }}
           />
           <span className="text-sm">de</span>
           <input
             type="text"
-            value={submissionDate.year}
-            onChange={(e) => handleDateChange('year', e.target.value)}
-            className="w-20 px-2 py-1 border border-gray-300 rounded text-center"
+            value={localFormData.fecha_presentacion.año}
+            onChange={(e) => handleDateChange('año', e.target.value)}
+            className={`w-20 px-2 py-1 border rounded text-center ${
+              getError('fecha_presentacion') ? 'border-red-500' : 'border-gray-300'
+            }`}
             placeholder="año"
             maxLength={4}
+            style={{ color: "#000" }}
           />
         </div>
+        {getError('fecha_presentacion') && (
+          <p className="text-red-500 text-xs text-center mb-4">{getError('fecha_presentacion')}</p>
+        )}
 
         <div className="text-center border-t border-gray-300 pt-6">
           <input
             type="text"
-            value={legalRepresentative}
-            onChange={(e) => setLegalRepresentative(e.target.value)}
-            className="w-96 px-3 py-2 border border-gray-300 rounded text-center mb-2"
+            value={localFormData.representante_legal}
+            onChange={(e) => handleLegalRepresentativeChange(e.target.value)}
+            className={`w-96 px-3 py-2 border rounded text-center mb-2 ${
+              getError('representante_legal') ? 'border-red-500' : 'border-gray-300'
+            }`}
             placeholder="Nombre, firma y timbre del Representante Legal"
+            style={{ color: "#000" }}
           />
+          {getError('representante_legal') && (
+            <p className="text-red-500 text-xs mb-2">{getError('representante_legal')}</p>
+          )}
           <p className="text-xs text-gray-500">Nombre, firma y timbre del Representante Legal</p>
         </div>
       </div>

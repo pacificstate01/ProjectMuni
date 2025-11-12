@@ -5,25 +5,26 @@ import { useForm } from "../../context/numero_context";
 
 const Formulario2A1 = () => {
   const navigate = useNavigate();
-  const { setStepData, setStepErrors } = useForm();
+  const { updateStepFormData } = useForm();
   
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
-  const [formData, setFormData] = useState({
+  const [localFormData, setLocalFormData] = useState({
     institucion: "",
-    numeroDecreto: "",
-    fechaDecreto: "",
+    numero_decreto: "",
+    fecha_decreto: "",
     rut: "",
     domicilio: "",
     telefono: "",
     correo: "",
     banco: "",
-    tipoCuenta: "",
+    tipo_cuenta: "",
+    numero_cuenta: "",
     objetivos: "",
-    certificadoNumero: "",
-    certificadoFecha: "",
-    certificadoInstitucion: "",
+    certificado_numero: "",
+    certificado_fecha: "",
+    certificado_institucion: "",
     directiva: [
       { cargo: "", nombre: "", cedula: "", telefono: "" }
     ]
@@ -32,11 +33,9 @@ const Formulario2A1 = () => {
   // Listen for validation events from parent
   useEffect(() => {
     const handleValidateStep = (event) => {
-      // Only validate if this event is for our step (paso1)
       if (event.detail.step === 'paso1') {
         const isValid = validateForm();
         
-        // Send validation result to parent
         const validationEvent = new CustomEvent('stepValidation', {
           detail: {
             step: 'paso1',
@@ -52,16 +51,17 @@ const Formulario2A1 = () => {
     return () => {
       window.removeEventListener('validateStep', handleValidateStep);
     };
-  }, [formData, errors]);
+  }, [localFormData, errors]);
 
-  // Update form fields
   const handleInputChange = (field, value) => {
-    setFormData(prev => ({
+    setLocalFormData(prev => ({
       ...prev,
       [field]: value
     }));
     
-    // Clear error when user starts typing
+    // Update context
+    updateStepFormData('paso1', field, value);
+    
     if (errors[field]) {
       setErrors(prev => ({
         ...prev,
@@ -72,31 +72,43 @@ const Formulario2A1 = () => {
 
   // Table row operations
   const addRow = () => {
-    setFormData(prev => ({
+    const newDirectiva = [...localFormData.directiva, { cargo: "", nombre: "", cedula: "", telefono: "" }];
+    
+    setLocalFormData(prev => ({
       ...prev,
-      directiva: [...prev.directiva, { cargo: "", nombre: "", cedula: "", telefono: "" }]
+      directiva: newDirectiva
     }));
+    
+    // Update context with new directiva
+    updateStepFormData('paso1', 'directiva', newDirectiva);
   };
 
   const removeRow = (index) => {
-    if (formData.directiva.length > 1) {
-      setFormData(prev => ({
+    if (localFormData.directiva.length > 1) {
+      const newDirectiva = localFormData.directiva.filter((_, i) => i !== index);
+      
+      setLocalFormData(prev => ({
         ...prev,
-        directiva: prev.directiva.filter((_, i) => i !== index)
+        directiva: newDirectiva
       }));
+      
+      // Update context
+      updateStepFormData('paso1', 'directiva', newDirectiva);
     }
   };
 
   const updateRow = (index, field, value) => {
-    const newDirectiva = [...formData.directiva];
+    const newDirectiva = [...localFormData.directiva];
     newDirectiva[index][field] = value;
     
-    setFormData(prev => ({
+    setLocalFormData(prev => ({
       ...prev,
       directiva: newDirectiva
     }));
 
-    // Clear row errors
+    // Update context
+    updateStepFormData('paso1', 'directiva', newDirectiva);
+
     const errorKey = `directiva_${index}_${field}`;
     if (errors[errorKey]) {
       setErrors(prev => ({
@@ -110,11 +122,15 @@ const Formulario2A1 = () => {
 
   const handleOptionSelect = (option) => {
     setSelectedOption(option);
-    setFormData(prev => ({ ...prev, tipoCuenta: option }));
+    
+    // Update both local state and context
+    setLocalFormData(prev => ({ ...prev, tipo_cuenta: option }));
+    updateStepFormData('paso1', 'tipo_cuenta', option);
+    
     setIsOpen(false);
     
-    if (errors.tipoCuenta) {
-      setErrors(prev => ({ ...prev, tipoCuenta: "" }));
+    if (errors.tipo_cuenta) {
+      setErrors(prev => ({ ...prev, tipo_cuenta: "" }));
     }
   };
 
@@ -124,37 +140,38 @@ const Formulario2A1 = () => {
 
     // Required field validation
     const requiredFields = [
-      'institucion', 'numeroDecreto', 'fechaDecreto', 'rut', 
-      'domicilio', 'telefono', 'correo', 'banco', 'tipoCuenta',
-      'objetivos', 'certificadoNumero', 'certificadoFecha', 'certificadoInstitucion'
+      'institucion', 'numero_decreto', 'fecha_decreto', 'rut', 
+      'domicilio', 'telefono', 'correo', 'banco', 'tipo_cuenta',
+      'numero_cuenta', 'objetivos', 'certificado_numero', 'certificado_fecha', 
+      'certificado_institucion'
     ];
 
     requiredFields.forEach(field => {
-      if (!formData[field]?.toString().trim()) {
+      if (!localFormData[field]?.toString().trim()) {
         newErrors[field] = `Campo requerido`;
       }
     });
 
     // Email validation
-    if (formData.correo && !/\S+@\S+\.\S+/.test(formData.correo)) {
+    if (localFormData.correo && !/\S+@\S+\.\S+/.test(localFormData.correo)) {
       newErrors.correo = "Ingrese un correo electrónico válido";
     }
 
     // RUT validation (Chilean format)
-    if (formData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(formData.rut)) {
+    if (localFormData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(localFormData.rut)) {
       newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
     }
 
     // Phone validation
-    if (formData.telefono && !/^\+?[\d\s-]{9,}$/.test(formData.telefono)) {
+    if (localFormData.telefono && !/^\+?[\d\s-]{9,}$/.test(localFormData.telefono)) {
       newErrors.telefono = "Ingrese un número de teléfono válido";
     }
 
-    // Directiva validation - but we won't show individual row errors
-    formData.directiva.forEach((row, index) => {
+    // Directiva validation
+    localFormData.directiva.forEach((row, index) => {
       if (!row.cargo.trim()) {
         newErrors[`directiva_cargo`] = "Complete todos los cargos en la tabla";
-        return; // Only set one error for the entire table
+        return;
       }
       if (!row.nombre.trim()) {
         newErrors[`directiva_nombre`] = "Complete todos los nombres en la tabla";
@@ -171,7 +188,6 @@ const Formulario2A1 = () => {
     });
 
     setErrors(newErrors);
-    setStepErrors(newErrors);
     
     const isValid = Object.keys(newErrors).length === 0;
     return isValid;
@@ -194,7 +210,7 @@ const Formulario2A1 = () => {
             </label>
             <input
               type="text"
-              value={formData.institucion}
+              value={localFormData.institucion}
               onChange={(e) => handleInputChange("institucion", e.target.value)}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("institucion") ? "border-red-500" : "border-gray-300"
@@ -208,40 +224,38 @@ const Formulario2A1 = () => {
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700 h-10">
-              2. Número del Decreto o Resolución que otorga la Personalidad
-              Jurídica: *
+              2. Número del Decreto o Resolución que otorga la Personalidad Jurídica: *
             </label>
             <input
               type="text"
-              value={formData.numeroDecreto}
-              onChange={(e) => handleInputChange("numeroDecreto", e.target.value)}
+              value={localFormData.numero_decreto}
+              onChange={(e) => handleInputChange("numero_decreto", e.target.value)}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("numeroDecreto") ? "border-red-500" : "border-gray-300"
+                getError("numero_decreto") ? "border-red-500" : "border-gray-300"
               }`}
               style={{ color: "#000" }}
             />
-            {getError("numeroDecreto") && (
-              <p className="text-red-500 text-xs mt-1">{getError("numeroDecreto")}</p>
+            {getError("numero_decreto") && (
+              <p className="text-red-500 text-xs mt-1">{getError("numero_decreto")}</p>
             )}
           </div>
         </div>
 
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            2.1 Fecha del Decreto o Resolución que otorga la Personalidad
-            Jurídica: *
+            2.1 Fecha del Decreto o Resolución que otorga la Personalidad Jurídica: *
           </label>
           <input
             type="date"
-            value={formData.fechaDecreto}
-            onChange={(e) => handleInputChange("fechaDecreto", e.target.value)}
+            value={localFormData.fecha_decreto}
+            onChange={(e) => handleInputChange("fecha_decreto", e.target.value)}
             className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              getError("fechaDecreto") ? "border-red-500" : "border-gray-300"
+              getError("fecha_decreto") ? "border-red-500" : "border-gray-300"
             }`}
             style={{ color: "#000" }}
           />
-          {getError("fechaDecreto") && (
-            <p className="text-red-500 text-xs mt-1">{getError("fechaDecreto")}</p>
+          {getError("fecha_decreto") && (
+            <p className="text-red-500 text-xs mt-1">{getError("fecha_decreto")}</p>
           )}
         </div>
 
@@ -252,7 +266,7 @@ const Formulario2A1 = () => {
             </label>
             <input
               type="text"
-              value={formData.rut}
+              value={localFormData.rut}
               onChange={(e) => handleInputChange("rut", e.target.value)}
               placeholder="12.345.678-9"
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
@@ -271,7 +285,7 @@ const Formulario2A1 = () => {
             </label>
             <input
               type="text"
-              value={formData.domicilio}
+              value={localFormData.domicilio}
               onChange={(e) => handleInputChange("domicilio", e.target.value)}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("domicilio") ? "border-red-500" : "border-gray-300"
@@ -289,7 +303,7 @@ const Formulario2A1 = () => {
             </label>
             <input
               type="text"
-              value={formData.telefono}
+              value={localFormData.telefono}
               onChange={(e) => handleInputChange("telefono", e.target.value)}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("telefono") ? "border-red-500" : "border-gray-300"
@@ -307,7 +321,7 @@ const Formulario2A1 = () => {
             </label>
             <input
               type="email"
-              value={formData.correo}
+              value={localFormData.correo}
               onChange={(e) => handleInputChange("correo", e.target.value)}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("correo") ? "border-red-500" : "border-gray-300"
@@ -326,7 +340,7 @@ const Formulario2A1 = () => {
             <div className="space-y-2">
               <div className="max-w-sm">
                 <select 
-                  value={formData.banco}
+                  value={localFormData.banco}
                   onChange={(e) => handleInputChange("banco", e.target.value)}
                   className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                     getError("banco") ? "border-red-500" : "border-gray-300"
@@ -355,11 +369,11 @@ const Formulario2A1 = () => {
                 type="button"
                 onClick={() => setIsOpen(!isOpen)}
                 className={`w-full px-3 py-2 text-left border rounded-md outline-none focus:outline-none focus:border-gray-300 hover:border-gray-300 flex items-center justify-between ${
-                  getError("tipoCuenta") ? "border-red-500" : "border-gray-300"
+                  getError("tipo_cuenta") ? "border-red-500" : "border-gray-300"
                 }`}
               >
-                <span className={`${!formData.tipoCuenta ? "text-gray-500" : "text-black"}`}>
-                  {formData.tipoCuenta || "Tipo de cuenta"}
+                <span className={`${!localFormData.tipo_cuenta ? "text-gray-500" : "text-black"}`}>
+                  {localFormData.tipo_cuenta || "Tipo de cuenta"}
                 </span>
                 <svg
                   className={`w-4 h-4 text-gray-500 transition-transform ${
@@ -391,12 +405,12 @@ const Formulario2A1 = () => {
                     >
                       <div
                         className={`w-4 h-4 border-2 rounded-full flex items-center justify-center mr-3 ${
-                          formData.tipoCuenta === option
+                          localFormData.tipo_cuenta === option
                             ? "border-blue-600 bg-blue-600"
                             : "border-gray-300"
                         }`}
                       >
-                        {formData.tipoCuenta === option && (
+                        {localFormData.tipo_cuenta === option && (
                           <div className="w-1.5 h-1.5 bg-white rounded-full"></div>
                         )}
                       </div>
@@ -406,8 +420,27 @@ const Formulario2A1 = () => {
                 </div>
               )}
             </div>
-            {getError("tipoCuenta") && (
-              <p className="text-red-500 text-xs mt-1">{getError("tipoCuenta")}</p>
+            {getError("tipo_cuenta") && (
+              <p className="text-red-500 text-xs mt-1">{getError("tipo_cuenta")}</p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700">
+              8.2 Número de cuenta *
+            </label>
+            <input
+              type="text"
+              value={localFormData.numero_cuenta}
+              onChange={(e) => handleInputChange("numero_cuenta", e.target.value)}
+              placeholder="Número de cuenta bancaria"
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("numero_cuenta") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
+            />
+            {getError("numero_cuenta") && (
+              <p className="text-red-500 text-xs mt-1">{getError("numero_cuenta")}</p>
             )}
           </div>
         </div>
@@ -418,7 +451,7 @@ const Formulario2A1 = () => {
             relacionen con los objetivos del proyecto: *
           </label>
           <textarea
-            value={formData.objetivos}
+            value={localFormData.objetivos}
             onChange={(e) => handleInputChange("objetivos", e.target.value)}
             rows="4"
             className={`block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border focus:ring-blue-500 focus:border-blue-500 ${
@@ -436,7 +469,6 @@ const Formulario2A1 = () => {
             10. Miembros de la Directiva: *
           </h3>
 
-          {/* Show table-level errors if any */}
           {(getError("directiva_cargo") || getError("directiva_nombre") || getError("directiva_cedula") || getError("directiva_telefono")) && (
             <div className="bg-red-50 border border-red-200 rounded p-2">
               <p className="text-red-600 text-sm font-medium">Complete todos los campos en la tabla de directiva</p>
@@ -465,7 +497,7 @@ const Formulario2A1 = () => {
                 </tr>
               </thead>
               <tbody>
-                {formData.directiva.map((row, index) => (
+                {localFormData.directiva.map((row, index) => (
                   <tr key={index}>
                     <td className="border border-gray-300 p-0">
                       <input
@@ -512,7 +544,7 @@ const Formulario2A1 = () => {
                       />
                     </td>
                     <td className="border border-gray-300 p-2 text-center">
-                      {formData.directiva.length > 1 && (
+                      {localFormData.directiva.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removeRow(index)}
@@ -527,8 +559,6 @@ const Formulario2A1 = () => {
               </tbody>
             </table>
           </div>
-
-          {/* REMOVED: Individual row error messages */}
 
           <button
             type="button"
@@ -547,45 +577,45 @@ const Formulario2A1 = () => {
             <div>
               <input
                 type="text"
-                value={formData.certificadoNumero}
-                onChange={(e) => handleInputChange("certificadoNumero", e.target.value)}
+                value={localFormData.certificado_numero}
+                onChange={(e) => handleInputChange("certificado_numero", e.target.value)}
                 placeholder="Número"
                 className={`placeholder-gray-400 w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  getError("certificadoNumero") ? "border-red-500" : "border-gray-300"
+                  getError("certificado_numero") ? "border-red-500" : "border-gray-300"
                 }`}
                 style={{ color: "#000" }}
               />
-              {getError("certificadoNumero") && (
-                <p className="text-red-500 text-xs mt-1">{getError("certificadoNumero")}</p>
+              {getError("certificado_numero") && (
+                <p className="text-red-500 text-xs mt-1">{getError("certificado_numero")}</p>
               )}
             </div>
             <div>
               <input
                 type="date"
-                value={formData.certificadoFecha}
-                onChange={(e) => handleInputChange("certificadoFecha", e.target.value)}
+                value={localFormData.certificado_fecha}
+                onChange={(e) => handleInputChange("certificado_fecha", e.target.value)}
                 className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  getError("certificadoFecha") ? "border-red-500" : "border-gray-300"
+                  getError("certificado_fecha") ? "border-red-500" : "border-gray-300"
                 }`}
                 style={{ color: "#000" }}
               />
-              {getError("certificadoFecha") && (
-                <p className="text-red-500 text-xs mt-1">{getError("certificadoFecha")}</p>
+              {getError("certificado_fecha") && (
+                <p className="text-red-500 text-xs mt-1">{getError("certificado_fecha")}</p>
               )}
             </div>
             <div>
               <input
                 type="text"
-                value={formData.certificadoInstitucion}
-                onChange={(e) => handleInputChange("certificadoInstitucion", e.target.value)}
+                value={localFormData.certificado_institucion}
+                onChange={(e) => handleInputChange("certificado_institucion", e.target.value)}
                 placeholder="Institución"
                 className={`placeholder-gray-400 w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                  getError("certificadoInstitucion") ? "border-red-500" : "border-gray-300"
+                  getError("certificado_institucion") ? "border-red-500" : "border-gray-300"
                 }`}
                 style={{ color: "#000" }}
               />
-              {getError("certificadoInstitucion") && (
-                <p className="text-red-500 text-xs mt-1">{getError("certificadoInstitucion")}</p>
+              {getError("certificado_institucion") && (
+                <p className="text-red-500 text-xs mt-1">{getError("certificado_institucion")}</p>
               )}
             </div>
           </div>

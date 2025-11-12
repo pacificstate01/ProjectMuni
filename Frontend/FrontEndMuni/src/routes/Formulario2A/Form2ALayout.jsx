@@ -1,75 +1,60 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import styles from "../../css/login.module.css";
 
 const Form2ALayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { formData, updateFormData, errors = {}, setStepErrors } = useForm();
-  
+  const { stepData, errors = {} } = useForm();
+
   const currentStep = location.pathname.split("/").pop();
-  const isPaso1 = currentStep === "paso1";
   const isLastStep = currentStep === "paso6";
-  const [error, setError] = useState("");
   const [stepValidation, setStepValidation] = useState({});
-  const yearInputRef = useRef(null);
+
+  // Get current year (last 2 digits)
+  const currentYear = new Date().getFullYear().toString().slice(-2);
 
   // Listen for validation events from child components
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step, errors: stepErrors } = event.detail;
-      setStepValidation(prev => ({ ...prev, [step]: isValid }));
-      if (stepErrors) {
-        setStepErrors(stepErrors);
-      }
+      setStepValidation((prev) => ({ ...prev, [step]: isValid }));
     };
 
-    window.addEventListener('stepValidation', handleStepValidation);
+    window.addEventListener("stepValidation", handleStepValidation);
     return () => {
-      window.removeEventListener('stepValidation', handleStepValidation);
+      window.removeEventListener("stepValidation", handleStepValidation);
     };
-  }, [setStepErrors]);
+  }, []);
 
   // Efecto para poner color negro en los inputs
   useEffect(() => {
     const fixInputTextColor = () => {
-      const allInputs = document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), textarea, select');
-      allInputs.forEach(input => {
+      const allInputs = document.querySelectorAll(
+        'input:not([type="checkbox"]):not([type="radio"]), textarea, select'
+      );
+      allInputs.forEach((input) => {
         input.style.color = "#000";
       });
     };
     fixInputTextColor();
   }, [currentStep]);
 
-  const handleYearInputChange = (e) => {
-    let val = e.target.value.replace(/\D/g, "").slice(0, 2);
-    if (val === "" || (val.length === 2 && parseInt(val) >= 25)) {
-      updateFormData("yearNumber", val);
-      setError("");
-    } else if (val.length === 2) {
-      setError("El año debe ser 25 o mayor");
-    } else {
-      updateFormData("yearNumber", val);
-      setError("");
-    }
-  };
-
   const handleSiguiente = (e) => {
     // Trigger validation for current step
-    const validationEvent = new CustomEvent('validateStep', { 
-      detail: { step: currentStep } 
+    const validationEvent = new CustomEvent("validateStep", {
+      detail: { step: currentStep },
     });
     window.dispatchEvent(validationEvent);
 
     // Wait a bit for validation to complete, then check if valid
     setTimeout(() => {
-      const currentStepNumber = parseInt(currentStep.replace('paso',''));
+      const currentStepNumber = parseInt(currentStep.replace("paso", ""));
       const nextStep = currentStepNumber + 1;
-      
+
       if (stepValidation[currentStep]) {
-        setStepErrors({}); // Clear errors if valid
-        if(nextStep <= 6){
+        if (nextStep <= 6) {
           navigate(`/form2a/paso${nextStep}`);
         }
       } else {
@@ -80,9 +65,9 @@ const Form2ALayout = () => {
   };
 
   const handleAtras = (e) => {
-    const currentStepNumber = parseInt(currentStep.replace('paso',''));
+    const currentStepNumber = parseInt(currentStep.replace("paso", ""));
     const prevStep = currentStepNumber - 1;
-    if(prevStep >= 1){
+    if (prevStep >= 1) {
       navigate(`/form2a/paso${prevStep}`);
     }
   };
@@ -127,34 +112,25 @@ const Form2ALayout = () => {
           </div>
 
           <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
-          <p className="mt-2 text-blue-800 text-lg font-bold">FORMULARIO DE POSTULACIÓN F-2.A</p>
+          <p className="mt-2 text-blue-800 text-lg font-bold">
+            FORMULARIO DE POSTULACIÓN F-2.A
+          </p>
           <div className="mt-2">
-            <span className="text-blue-800 text-lg font-bold">SUBVENCIONES MUNICIPALES AÑO 20</span>
-            {isPaso1 ? (
-              <div className="inline-block">
-                <span className="text-blue-800 text-lg font-bold">
-                  {formData.yearNumber && formData.yearNumber.length === 2
-                    ? formData.yearNumber
-                    : new Date().getFullYear().toString().slice(-2)
-                  }
-                </span>
-                {error && <span className="text-red-500 text-sm ml-2">{error}</span>}
-              </div>
-            ) : (
-              <span className="text-blue-800 text-lg font-bold">
-                {formData.yearNumber && formData.yearNumber.length === 2
-                  ? formData.yearNumber
-                  : new Date().getFullYear().toString().slice(-2)
-                }
-              </span>
-            )}
+            <span className="text-blue-800 text-lg font-bold">
+              SUBVENCIONES MUNICIPALES AÑO 20
+            </span>
+            <span className="text-blue-800 text-lg font-bold ml-1">
+              {currentYear}
+            </span>
           </div>
         </div>
 
         {/* Show global errors */}
         {hasErrors && (
           <div className="bg-red-50 border border-red-200 rounded-md p-4 mx-8 mt-4">
-            <h3 className="text-red-800 font-semibold">Por favor, complete todos los campos requeridos:</h3>
+            <h3 className="text-red-800 font-semibold">
+              Por favor, complete todos los campos requeridos:
+            </h3>
             <ul className="list-disc list-inside text-red-600 mt-2">
               {Object.values(errors).map((error, index) => (
                 <li key={index}>{error}</li>
@@ -166,10 +142,10 @@ const Form2ALayout = () => {
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           <Outlet />
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
-            {!isPaso1 && (
+            {currentStep !== "paso1" && (
               <button
                 onClick={handleAtras}
-                className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden border border-gray-300 ${styles.gradientBorderYellow}`}
+                className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-red-200 via-red-300 to-yellow-200 group-hover:from-red-200 group-hover:via-red-300 group-hover:to-yellow-200 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-red-100 dark:focus:ring-red-400"
                 type="button"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
@@ -182,7 +158,7 @@ const Form2ALayout = () => {
             {!isLastStep && (
               <button
                 onClick={handleSiguiente}
-                className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder}`}
+                className="relative inline-flex items-center justify-center  py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-cyan-500 to-blue-500 group-hover:from-cyan-500 group-hover:to-blue-500 hover:text-white dark:text-white focus:ring-4 focus:outline-none focus:ring-cyan-200 dark:focus:ring-cyan-800"
                 type="button"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
@@ -192,16 +168,30 @@ const Form2ALayout = () => {
                 </span>
               </button>
             )}
-            {isLastStep && (
+            {currentStep === "paso6" && (
               <button
-                onClick={() => {/* Handle form submission */}}
-                className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorderGreen}`}
+                onClick={() => {
+                  const validationEvent = new CustomEvent("validateStep", {
+                    detail: { step: currentStep },
+                  });
+                  window.dispatchEvent(validationEvent);
+
+                  setTimeout(() => {
+                    if (stepValidation[currentStep]) {
+                      console.log("All steps valid, ready to submit!");
+                      // handleFinalSubmission();
+                    } else {
+                      window.scrollTo(0, 0);
+                    }
+                  }, 100);
+                }}
+                className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-teal-300 to-lime-300 group-hover:from-teal-300 group-hover:to-lime-300 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-lime-200 dark:focus:ring-lime-800"
                 type="button"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-green-500 to-green-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
                 <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
                 <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Enviar
+                  Enviar Formulario
                 </span>
               </button>
             )}
