@@ -1,10 +1,16 @@
 import { useNavigate } from "react-router-dom";
 import styles from "../../css/login.module.css";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A3 = () => {
-  const [selectedItem, setSelectedItem] = useState("");
+  const [localFormData, setLocalFormData] = useState({
+    area_destino: "",
+    colaboracion_municipal: ""
+  });
+  
+  const [errors, setErrors] = useState({});
+  const { updateStepFormData } = useForm();
 
   const tableData = [
     [
@@ -28,11 +34,82 @@ const Formulario2A3 = () => {
     ["El desarrollo de actividades de interés común en el ámbito local."],
   ];
 
+  // Listen for validation events
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso3') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso3',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors]);
+
   const handleSelectItem = (item) => {
-    setSelectedItem(item === selectedItem ? "" : item);
+    const newSelectedItem = item === localFormData.area_destino ? "" : item;
+    const newFormData = {
+      ...localFormData,
+      area_destino: newSelectedItem
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso3', 'area_destino', newSelectedItem);
+    
+    if (errors.area_destino) {
+      setErrors(prev => ({
+        ...prev,
+        area_destino: ""
+      }));
+    }
   };
 
-  const isSelected = (item) => item === selectedItem;
+  const handleCollaborationChange = (e) => {
+    const text = e.target.value;
+    const newFormData = {
+      ...localFormData,
+      colaboracion_municipal: text
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso3', 'colaboracion_municipal', text);
+    
+    if (errors.colaboracion_municipal) {
+      setErrors(prev => ({
+        ...prev,
+        colaboracion_municipal: ""
+      }));
+    }
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!localFormData.area_destino.trim()) {
+      newErrors.area_destino = "Debe seleccionar un área de destino";
+    }
+
+    if (!localFormData.colaboracion_municipal.trim()) {
+      newErrors.colaboracion_municipal = "Debe describir la forma de colaboración";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const isSelected = (item) => item === localFormData.area_destino;
+  const getError = (field) => errors[field];
 
   return (
     <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg shadow-md">
@@ -41,67 +118,104 @@ const Formulario2A3 = () => {
         funciones de las municipalidades)
       </h2>
 
-      {/* Single Selection Table */}
-      <div className="overflow-hidden border border-gray-300 rounded-lg">
-        <table className="w-full">
-          <tbody>
-            {tableData.map((row, rowIndex) => (
-              <tr
-                key={rowIndex}
-                className="border-b border-gray-300 last:border-b-0"
-              >
-                {row.map((cell, cellIndex) => (
-                  <td
-                    key={cellIndex}
-                    className={`p-4 border-r border-gray-300 last:border-r-0 cursor-pointer hover:bg-blue-50 transition-colors ${
-                      isSelected(cell)
-                        ? "bg-blue-100 border-blue-300"
-                        : "bg-white"
-                    }`}
-                    onClick={() => handleSelectItem(cell)}
-                  >
-                    <div className="flex items-start space-x-3">
-                      {/* Radio Button */}
-                      <div
-                        className={`flex-shrink-0 w-5 h-5 mt-1 rounded-full border-2 flex items-center justify-center ${
-                          isSelected(cell)
-                            ? "bg-blue-500 border-blue-500"
-                            : "border-gray-400"
-                        }`}
-                      >
-                        {isSelected(cell) && (
-                          <div className="w-2 h-2 bg-white rounded-full"></div>
-                        )}
-                      </div>
+      {/* Area Selection */}
+      <div className="mb-4">
+        <h3 className="text-lg font-medium text-gray-900 mb-2">
+          Seleccione el área de destino: *
+        </h3>
+        
+        {/* Single Selection Table */}
+        <div className="overflow-hidden border border-gray-300 rounded-lg">
+          <table className="w-full">
+            <tbody>
+              {tableData.map((row, rowIndex) => (
+                <tr
+                  key={rowIndex}
+                  className="border-b border-gray-300 last:border-b-0"
+                >
+                  {row.map((cell, cellIndex) => (
+                    <td
+                      key={cellIndex}
+                      className={`p-4 border-r border-gray-300 last:border-r-0 cursor-pointer hover:bg-blue-50 transition-colors ${
+                        isSelected(cell)
+                          ? "bg-blue-100 border-blue-300"
+                          : "bg-white"
+                      } ${
+                        getError("area_destino") ? "border-red-300" : ""
+                      }`}
+                      onClick={() => handleSelectItem(cell)}
+                    >
+                      <div className="flex items-start space-x-3">
+                        {/* Radio Button */}
+                        <div
+                          className={`flex-shrink-0 w-5 h-5 mt-1 rounded-full border-2 flex items-center justify-center ${
+                            isSelected(cell)
+                              ? "bg-blue-500 border-blue-500"
+                              : "border-gray-400"
+                          }`}
+                        >
+                          {isSelected(cell) && (
+                            <div className="w-2 h-2 bg-white rounded-full"></div>
+                          )}
+                        </div>
 
-                      {/* Cell Text */}
-                      <span
-                        className={`text-sm leading-relaxed ${
-                          isSelected(cell)
-                            ? "text-blue-800 font-medium"
-                            : "text-gray-700"
-                        }`}
-                      >
-                        {cell}
-                      </span>
-                    </div>
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                        {/* Cell Text */}
+                        <span
+                          className={`text-sm leading-relaxed ${
+                            isSelected(cell)
+                              ? "text-blue-800 font-medium"
+                              : "text-gray-700"
+                          }`}
+                        >
+                          {cell}
+                        </span>
+                      </div>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        
+        {getError("area_destino") && (
+          <p className="text-red-500 text-xs mt-2">{getError("area_destino")}</p>
+        )}
       </div>
 
       {/* Selected Item Display */}
-      {selectedItem && (
-        <div className="mt-8 p-4 bg-green-50 border border-green-200 rounded-lg">
+      {localFormData.area_destino && (
+        <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg">
           <h3 className="text-lg font-semibold text-green-800 mb-2">
             Área seleccionada:
           </h3>
-          <p className="text-green-700 font-medium">{selectedItem}</p>
+          <p className="text-green-700 font-medium">{localFormData.area_destino}</p>
         </div>
       )}
+
+      {/* Collaboration Textarea */}
+      <div className="mt-6">
+        <label
+          htmlFor="colaboracion"
+          className="block mb-2 text-sm font-medium text-gray-900"
+        >
+          INDICAR LA FORMA EN QUE LA INSTITUCIÓN COLABORA DIRECTAMENTE EN EL CUMPLIMIENTO DE LAS FUNCIONES MUNICIPALES: *
+        </label>
+        <textarea
+          id="colaboracion"
+          rows="4"
+          value={localFormData.colaboracion_municipal}
+          onChange={handleCollaborationChange}
+          className={`block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border focus:ring-blue-500 focus:border-blue-500 ${
+            getError("colaboracion_municipal") ? "border-red-500" : "border-gray-300"
+          }`}
+          placeholder="Describa cómo su institución colabora con las funciones municipales..."
+          style={{ color: "#000" }}
+        ></textarea>
+        {getError("colaboracion_municipal") && (
+          <p className="text-red-500 text-xs mt-1">{getError("colaboracion_municipal")}</p>
+        )}
+      </div>
 
       {/* Instructions */}
       <div className="mt-6 text-center text-gray-600 text-sm">
@@ -109,20 +223,6 @@ const Formulario2A3 = () => {
           💡 Haga clic en una celda para seleccionarla (solo se puede
           seleccionar una)
         </p>
-      </div>
-      <div className="p-4">
-        <label
-          for="message"
-          class="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
-        >
-          INDICAR LA FORMA EN QUE LA INSTITUCIÓN COLABORA DIRECTAMENTE EN EL CUMPLIMIENTO DE LAS FUNCIONES MUNICIPALES:
-        </label>
-        <textarea
-          id="message"
-          rows="4"
-          class="block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border border-gray-300 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-blue-500 dark:focus:border-blue-500"
-          placeholder="..."
-      ></textarea>
       </div>
     </div>
   );
