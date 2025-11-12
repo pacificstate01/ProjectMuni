@@ -1,15 +1,43 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useForm } from "../../context/numero_context";
 
 const Formulario2A5 = () => {
-  // Initialize with three empty rows. Each row has its own state for data and errors.
-  const [rows, setRows] = useState([
-    { year: '', project: '', financing: '', amount: '', deliveryDate: '', submissionDate: '', website: '', errors: {} },
-    { year: '', project: '', financing: '', amount: '', deliveryDate: '', submissionDate: '', website: '', errors: {} },
-    { year: '', project: '', financing: '', amount: '', deliveryDate: '', submissionDate: '', website: '', errors: {} },
-    { year: '', project: '', financing: '', amount: '', deliveryDate: '', submissionDate: '', website: '', errors: {} },
-    { year: '', project: '', financing: '', amount: '', deliveryDate: '', submissionDate: '', website: '', errors: {} },
-    { year: '', project: '', financing: '', amount: '', deliveryDate: '', submissionDate: '', website: '', errors: {} },
-  ]);
+  const [localFormData, setLocalFormData] = useState({
+    historial_proyectos: [
+      { year: '', project: '', financing: '', amount: '', delivery_date: '', submission_date: '', website: '' },
+      { year: '', project: '', financing: '', amount: '', delivery_date: '', submission_date: '', website: '' },
+      { year: '', project: '', financing: '', amount: '', delivery_date: '', submission_date: '', website: '' },
+      { year: '', project: '', financing: '', amount: '', delivery_date: '', submission_date: '', website: '' },
+      { year: '', project: '', financing: '', amount: '', delivery_date: '', submission_date: '', website: '' },
+      { year: '', project: '', financing: '', amount: '', delivery_date: '', submission_date: '', website: '' },
+    ]
+  });
+
+  const [errors, setErrors] = useState({});
+  const { updateStepFormData } = useForm();
+
+  // Listen for validation events
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso5') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso5',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors]);
 
   /**
    * Handles changes for the year input field.
@@ -18,18 +46,33 @@ const Formulario2A5 = () => {
    */
   const handleYearChange = (index, value) => {
     const digits = value.replace(/[^0-9]/g, '').slice(0, 2);
-    const updatedRows = rows.map((row, i) => {
+    const fullYear = digits ? `20${digits}` : '';
+    
+    const updatedHistorial = localFormData.historial_proyectos.map((row, i) => {
       if (i === index) {
-        // Clear year-dependent errors when year is changed.
-        const newErrors = { ...row.errors };
-        delete newErrors.year;
-        delete newErrors.deliveryDate;
-        delete newErrors.submissionDate;
-        return { ...row, year: digits ? `20${digits}` : '', errors: newErrors };
+        return { ...row, year: fullYear };
       }
       return row;
     });
-    setRows(updatedRows);
+    
+    const newFormData = {
+      ...localFormData,
+      historial_proyectos: updatedHistorial
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso5', 'historial_proyectos', updatedHistorial);
+    
+    // Clear errors for this row
+    if (errors[`year_${index}`]) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[`year_${index}`];
+        delete newErrors[`delivery_date_${index}`];
+        delete newErrors[`submission_date_${index}`];
+        return newErrors;
+      });
+    }
   };
 
   /**
@@ -37,7 +80,7 @@ const Formulario2A5 = () => {
    * @param {number} index - The index of the row to validate.
    */
   const handleYearBlur = (index) => {
-    const row = rows[index];
+    const row = localFormData.historial_proyectos[index];
     let error = null;
 
     if (row.year) { // Only validate if there is input
@@ -53,25 +96,30 @@ const Formulario2A5 = () => {
       }
     }
     
-    const updatedRows = rows.map((r, i) => (
-      i === index ? { ...r, errors: { ...r.errors, year: error } } : r
-    ));
-    setRows(updatedRows);
+    if (error) {
+      setErrors(prev => ({ ...prev, [`year_${index}`]: error }));
+    } else {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[`year_${index}`];
+        return newErrors;
+      });
+    }
   };
   
   /**
    * Validates date fields to ensure they match the selected year.
    * @param {number} index - The index of the row to validate.
-   * @param {'deliveryDate' | 'submissionDate'} fieldName - The date field to validate.
+   * @param {'delivery_date' | 'submission_date'} fieldName - The date field to validate.
    */
   const handleDateBlur = (index, fieldName) => {
-    const row = rows[index];
+    const row = localFormData.historial_proyectos[index];
     const dateValue = row[fieldName];
     const yearValue = row.year;
     let error = null;
 
     if (dateValue) { // Only validate if there is a date
-      if (!yearValue || row.errors.year) {
+      if (!yearValue || errors[`year_${index}`]) {
         error = "Ingrese un año válido primero.";
       } else {
         const dateYear = new Date(dateValue).getUTCFullYear();
@@ -80,19 +128,24 @@ const Formulario2A5 = () => {
         }
       }
       // Additional validation: submission date cannot be before delivery date
-      if (fieldName === 'submissionDate' && row.deliveryDate && !error) {
-        const submission = new Date(row.submissionDate);
-        const delivery = new Date(row.deliveryDate);
+      if (fieldName === 'submission_date' && row.delivery_date && !error) {
+        const submission = new Date(row.submission_date);
+        const delivery = new Date(row.delivery_date);
         if (submission < delivery) {
           error = "No puede ser anterior a la fecha de entrega.";
         }
       }
     }
 
-    const updatedRows = rows.map((r, i) => (
-      i === index ? { ...r, errors: { ...r.errors, [fieldName]: error } } : r
-    ));
-    setRows(updatedRows);
+    if (error) {
+      setErrors(prev => ({ ...prev, [`${fieldName}_${index}`]: error }));
+    } else {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[`${fieldName}_${index}`];
+        return newErrors;
+      });
+    }
   };
 
   /**
@@ -102,16 +155,79 @@ const Formulario2A5 = () => {
    * @param {string} value - The new value for the field.
    */
   const handleInputChange = (index, field, value) => {
-    const updatedRows = rows.map((row, i) => {
+    const updatedHistorial = localFormData.historial_proyectos.map((row, i) => {
       if (i === index) {
-        const newErrors = { ...row.errors };
-        delete newErrors[field]; // Clear error on new input
-        return { ...row, [field]: value, errors: newErrors };
+        return { ...row, [field]: value };
       }
       return row;
     });
-    setRows(updatedRows);
+    
+    const newFormData = {
+      ...localFormData,
+      historial_proyectos: updatedHistorial
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('paso5', 'historial_proyectos', updatedHistorial);
+    
+    // Clear error for this field
+    if (errors[`${field}_${index}`]) {
+      setErrors(prev => {
+        const newErrors = { ...prev };
+        delete newErrors[`${field}_${index}`];
+        return newErrors;
+      });
+    }
   };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    // Validate that at least one row has complete data (ALL fields filled)
+    const hasCompleteData = localFormData.historial_proyectos.some(row => 
+      row.year && row.project && row.financing && row.amount && row.delivery_date && row.submission_date && row.website
+    );
+
+    if (!hasCompleteData) {
+      newErrors.general = "Debe completar al menos un proyecto completo en el historial (todos los campos son obligatorios)";
+    }
+
+    // Validate individual rows that have SOME data (partial validation)
+    localFormData.historial_proyectos.forEach((row, index) => {
+      const hasSomeData = row.year || row.project || row.financing || row.amount || row.delivery_date || row.submission_date || row.website;
+      
+      if (hasSomeData) {
+        // If user started filling this row, validate ALL required fields
+        if (!row.year) {
+          newErrors[`year_${index}`] = "Año requerido";
+        }
+        if (!row.project) {
+          newErrors[`project_${index}`] = "Nombre del proyecto requerido";
+        }
+        if (!row.financing) {
+          newErrors[`financing_${index}`] = "Origen del financiamiento requerido";
+        }
+        if (!row.amount) {
+          newErrors[`amount_${index}`] = "Monto requerido";
+        }
+        if (!row.delivery_date) {
+          newErrors[`delivery_date_${index}`] = "Fecha de entrega requerida";
+        }
+        if (!row.submission_date) {
+          newErrors[`submission_date_${index}`] = "Fecha de presentación requerida";
+        }
+        if (!row.website) {
+          newErrors[`website_${index}`] = "Sitio web requerido";
+        }
+      }
+      // If row is completely empty, no validation needed
+    });
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const getError = (field, index) => errors[`${field}_${index}`];
 
   return (
     <div className="w-full mx-auto p-6 bg-white">
@@ -124,28 +240,35 @@ const Formulario2A5 = () => {
         respecto de otros proyectos.
       </p>
 
+      {/* General Error */}
+      {errors.general && (
+        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+          <p className="text-red-600 text-sm">{errors.general}</p>
+        </div>
+      )}
+
       {/* Table */}
       <div className="text-black overflow-x-auto border border-gray-300 rounded-lg">
         <table className="min-w-full text-sm">
           <thead className="bg-gray-50">
             <tr>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center" rowSpan={2}>
-                AÑO
+                AÑO *
               </th>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center" rowSpan={2}>
-                NOMBRE PROYECTO O PROGRAMA
+                NOMBRE PROYECTO O PROGRAMA *
               </th>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center" rowSpan={2}>
-                ORIGEN DEL FINANCIAMIENTO<br />
+                ORIGEN DEL FINANCIAMIENTO *<br />
                 <span className="text-xs font-normal">
                   (Subvención I.M.A. o aporte de una institución pública)
                 </span>
               </th>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center" rowSpan={2}>
-                MONTO DEL APORTE
+                MONTO DEL APORTE *
               </th>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center" rowSpan={2}>
-                FECHA DE ENTREGA DEL APORTE
+                FECHA DE ENTREGA DEL APORTE *
               </th>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center" colSpan={2}>
                 RENDICIONES
@@ -153,19 +276,19 @@ const Formulario2A5 = () => {
             </tr>
             <tr>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                Fecha de presentación de rendición
+                Fecha de presentación de rendición *
               </th>
               <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                Sitio web publicación rendición
+                Sitio web publicación rendición *
               </th>
             </tr>
           </thead>
           <tbody>
-            {rows.map((row, index) => (
+            {localFormData.historial_proyectos.map((row, index) => (
               <tr key={index} className="hover:bg-gray-50">
                 {/* Year */}
                 <td className="border border-gray-300 p-1 align-top">
-                  <div className={`flex items-center justify-center bg-white border border-transparent rounded focus-within:ring-2 ${row.errors.year ? 'ring-red-500' : 'focus-within:ring-blue-500'}`}>
+                  <div className={`flex items-center justify-center bg-white border border-transparent rounded focus-within:ring-2 ${getError('year', index) ? 'ring-red-500' : 'focus-within:ring-blue-500'}`}>
                     <span className="text-gray-500 font-mono pl-2">20</span>
                     <input
                       type="text"
@@ -175,10 +298,11 @@ const Formulario2A5 = () => {
                       className="w-12 p-2 border-0 focus:outline-none text-left font-mono bg-transparent"
                       maxLength={2}
                       placeholder="YY"
+                      style={{ color: "#000" }}
                     />
                   </div>
-                  {row.errors.year && (
-                    <p className="text-xs text-red-500 mt-1 text-center">{row.errors.year}</p>
+                  {getError('year', index) && (
+                    <p className="text-xs text-red-500 mt-1 text-center">{getError('year', index)}</p>
                   )}
                 </td>
                 
@@ -190,7 +314,11 @@ const Formulario2A5 = () => {
                     onChange={(e) => handleInputChange(index, 'project', e.target.value)}
                     className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                     placeholder="Nombre del proyecto..."
+                    style={{ color: "#000" }}
                   />
+                  {getError('project', index) && (
+                    <p className="text-xs text-red-500 mt-1">{getError('project', index)}</p>
+                  )}
                 </td>
                 
                 {/* Financing Source */}
@@ -201,7 +329,11 @@ const Formulario2A5 = () => {
                     onChange={(e) => handleInputChange(index, 'financing', e.target.value)}
                     className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                     placeholder="Fuente de financiamiento..."
+                    style={{ color: "#000" }}
                   />
+                  {getError('financing', index) && (
+                    <p className="text-xs text-red-500 mt-1">{getError('financing', index)}</p>
+                  )}
                 </td>
                 
                 {/* Amount */}
@@ -212,42 +344,48 @@ const Formulario2A5 = () => {
                     onChange={(e) => handleInputChange(index, 'amount', e.target.value)}
                     className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                     placeholder="Ej: 500000"
+                    style={{ color: "#000" }}
                   />
+                  {getError('amount', index) && (
+                    <p className="text-xs text-red-500 mt-1">{getError('amount', index)}</p>
+                  )}
                 </td>
 
                 {/* Delivery Date */}
                 <td className="border border-gray-300 p-1 align-top">
-                   <div className={`bg-white border border-transparent rounded focus-within:ring-2 ${row.errors.deliveryDate ? 'ring-red-500' : 'focus-within:ring-blue-500'}`}>
+                   <div className={`bg-white border border-transparent rounded focus-within:ring-2 ${getError('delivery_date', index) ? 'ring-red-500' : 'focus-within:ring-blue-500'}`}>
                     <input
                       type="date"
-                      value={row.deliveryDate}
-                      onChange={(e) => handleInputChange(index, 'deliveryDate', e.target.value)}
-                      onBlur={() => handleDateBlur(index, 'deliveryDate')}
+                      value={row.delivery_date}
+                      onChange={(e) => handleInputChange(index, 'delivery_date', e.target.value)}
+                      onBlur={() => handleDateBlur(index, 'delivery_date')}
                       className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
                       min={row.year ? `${row.year}-01-01` : undefined}
                       max={row.year ? `${row.year}-12-31` : undefined}
+                      style={{ color: "#000" }}
                     />
                   </div>
-                  {row.errors.deliveryDate && (
-                    <p className="text-xs text-red-500 mt-1">{row.errors.deliveryDate}</p>
+                  {getError('delivery_date', index) && (
+                    <p className="text-xs text-red-500 mt-1">{getError('delivery_date', index)}</p>
                   )}
                 </td>
                 
                 {/* Submission Date */}
                 <td className="border border-gray-300 p-1 align-top">
-                  <div className={`bg-white border border-transparent rounded focus-within:ring-2 ${row.errors.submissionDate ? 'ring-red-500' : 'focus-within:ring-blue-500'}`}>
+                  <div className={`bg-white border border-transparent rounded focus-within:ring-2 ${getError('submission_date', index) ? 'ring-red-500' : 'focus-within:ring-blue-500'}`}>
                     <input
                       type="date"
-                      value={row.submissionDate}
-                      onChange={(e) => handleInputChange(index, 'submissionDate', e.target.value)}
-                      onBlur={() => handleDateBlur(index, 'submissionDate')}
+                      value={row.submission_date}
+                      onChange={(e) => handleInputChange(index, 'submission_date', e.target.value)}
+                      onBlur={() => handleDateBlur(index, 'submission_date')}
                       className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
                       min={row.year ? `${row.year}-01-01` : undefined}
                       max={row.year ? `${row.year}-12-31` : undefined}
+                      style={{ color: "#000" }}
                     />
                   </div>
-                   {row.errors.submissionDate && (
-                    <p className="text-xs text-red-500 mt-1">{row.errors.submissionDate}</p>
+                   {getError('submission_date', index) && (
+                    <p className="text-xs text-red-500 mt-1">{getError('submission_date', index)}</p>
                   )}
                 </td>
                 
@@ -259,7 +397,11 @@ const Formulario2A5 = () => {
                     onChange={(e) => handleInputChange(index, 'website', e.target.value)}
                     className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                     placeholder="https://..."
+                    style={{ color: "#000" }}
                   />
+                  {getError('website', index) && (
+                    <p className="text-xs text-red-500 mt-1">{getError('website', index)}</p>
+                  )}
                 </td>
               </tr>
             ))}
@@ -270,7 +412,7 @@ const Formulario2A5 = () => {
       {/* Instructions */}
       <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
         <p className="text-sm text-yellow-800">
-          <strong>Instrucciones:</strong> En la columna "AÑO", escriba los últimos dos dígitos de uno de los últimos tres años (ej: 25 para 2025). Las fechas deben corresponder al año ingresado.
+          <strong>Instrucciones:</strong> Complete al menos un proyecto completo (todos los campos son obligatorios). Los demás pueden dejarse vacíos. En la columna "AÑO", escriba los últimos dos dígitos de uno de los últimos tres años (ej: 25 para 2025). Las fechas deben corresponder al año ingresado.
         </p>
       </div>
     </div>
@@ -278,4 +420,3 @@ const Formulario2A5 = () => {
 }
 
 export default Formulario2A5;
-
