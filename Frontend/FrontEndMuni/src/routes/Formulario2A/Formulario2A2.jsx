@@ -1,20 +1,103 @@
 import { useNavigate } from "react-router-dom";
 import styles from "../../css/login.module.css";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 
 const Formulario2A2 = () => {
   const navigate = useNavigate();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
+  const [errors, setErrors] = useState({});
 
   const handleOptionSelect = (option) => {
     setSelectedOption(option);
     setIsOpen(false);
   };
+  const { updateStepFormData, updateStepFile } = useForm();
+  
+  const [localFormData, setLocalFormData] = useState({
+    nombre: "", rut: "", domicilio: "", comuna: "", telefono: "", correo: ""
+  });
 
+  const [file, setFile] = useState(null);
 
-  const { formData, updateFormData } = useForm();
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    
+    setLocalFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
+    
+    updateStepFormData('paso2', name, value);
+
+    if (errors[name]) {
+      setErrors(prev => ({
+        ...prev,
+        [name]: ""
+      }));
+    }
+  };
+
+  const handleFileChange = (e) => {
+    const selectedFile = e.target.files[0];
+    setFile(selectedFile);
+    updateStepFile('paso2', 'documento_representacion', selectedFile);
+    
+    if (errors.file) {
+      setErrors(prev => ({
+        ...prev,
+        file: ""
+      }));
+    }
+  };
+
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso2') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso2',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors, file]);
+
+  const validateForm = () => {
+    const newErrors = {};
+    
+    if (!localFormData.nombre.trim()) newErrors.nombre = "Nombre requerido";
+    if (!localFormData.rut.trim()) newErrors.rut = "RUT requerido";
+    if (!localFormData.domicilio.trim()) newErrors.domicilio = "Domicilio requerido";
+    if (!localFormData.comuna.trim()) newErrors.comuna = "Comuna requerida";
+    if (!localFormData.telefono.trim()) newErrors.telefono = "Teléfono requerido";
+    if (!localFormData.correo.trim()) newErrors.correo = "Correo requerido";
+    if (!file) newErrors.file = "Documento requerido";
+    
+    if (localFormData.correo && !/\S+@\S+\.\S+/.test(localFormData.correo)) {
+      newErrors.correo = "Correo electrónico inválido";
+    }
+
+    if (localFormData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(localFormData.rut)) {
+      newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const getError = (field) => errors[field];
 
   return (
     <div className="max-w-2xl mx-auto p-6 bg-white rounded-lg shadow-md">
@@ -22,86 +105,146 @@ const Formulario2A2 = () => {
         II. IDENTIFICACIÓN DEL REPRESENTANTE LEGAL:
       </h2>
 
-     
+      <div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700 h-10">
-              1. Nombre:
+              1. Nombre: *
             </label>
             <input
               type="text"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              name="nombre"
+              value={localFormData.nombre}
+              onChange={handleInputChange}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("nombre") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
             />
+            {getError("nombre") && (
+              <p className="text-red-500 text-xs mt-1">{getError("nombre")}</p>
+            )}
           </div>
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700 h-10">
-              2. RUT:
+              2. RUT: *
             </label>
             <input
               type="text"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              name="rut"
+              value={localFormData.rut}
+              onChange={handleInputChange}
+              placeholder="12.345.678-9"
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("rut") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
             />
+            {getError("rut") && (
+              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
+            )}
           </div>
         </div>
 
         <div className="space-y-2">
           <label
             htmlFor="file_input"
-            className="block mb-2 text-sm font-medium text-gray-900 dark:text-white"
+            className="block mb-2 text-sm font-medium text-gray-900"
           >
-            3. Indicar documento que acredita representación:
+            3. Indicar documento que acredita representación: *
           </label>
           <input
-            className="block w-full text-sm text-gray-900 border border-gray-300 rounded-lg cursor-pointer bg-gray-50 dark:text-gray-400 focus:outline-none dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400"
+            className={`block w-full text-sm text-gray-900 border rounded-lg cursor-pointer bg-gray-50 focus:outline-none ${
+              getError("file") ? "border-red-500" : "border-gray-300"
+            }`}
             id="file_input"
             type="file"
+            onChange={handleFileChange}
           />
+          {getError("file") && (
+            <p className="text-red-500 text-xs mt-1">{getError("file")}</p>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              4. Domicilio:
+              4. Domicilio: *
             </label>
             <input
               type="text"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              name="domicilio"
+              value={localFormData.domicilio}
+              onChange={handleInputChange}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("domicilio") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
             />
+            {getError("domicilio") && (
+              <p className="text-red-500 text-xs mt-1">{getError("domicilio")}</p>
+            )}
           </div>
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              5. Comuna:
+              5. Comuna: *
             </label>
             <input
               type="text"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              name="comuna"
+              value={localFormData.comuna}
+              onChange={handleInputChange}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("comuna") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
             />
+            {getError("comuna") && (
+              <p className="text-red-500 text-xs mt-1">{getError("comuna")}</p>
+            )}
           </div>
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              6. Telefono
+              6. Teléfono: *
             </label>
             <input
               type="text"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              name="telefono"
+              value={localFormData.telefono}
+              onChange={handleInputChange}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("telefono") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
             />
+            {getError("telefono") && (
+              <p className="text-red-500 text-xs mt-1">{getError("telefono")}</p>
+            )}
           </div>
           
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              7. Correo Electronico
+              7. Correo Electrónico: *
             </label>
             <input
-              type="text"
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              type="email"
+              name="correo"
+              value={localFormData.correo}
+              onChange={handleInputChange}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("correo") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
             />
+            {getError("correo") && (
+              <p className="text-red-500 text-xs mt-1">{getError("correo")}</p>
+            )}
           </div>
         </div>
-
-        
+      </div>
     </div>
   );
 };
