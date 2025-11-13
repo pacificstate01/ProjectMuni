@@ -5,11 +5,12 @@ import { useForm } from "../../context/numero_context";
 
 const Formulario2A1 = () => {
   const navigate = useNavigate();
-  const { updateStepFormData } = useForm();
+  const { updateStepFormData, getFormData } = useForm();
   
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
+  const existingData = getFormData('form2A').paso1;
   const [localFormData, setLocalFormData] = useState({
     institucion: "",
     numero_decreto: "",
@@ -27,7 +28,8 @@ const Formulario2A1 = () => {
     certificado_institucion: "",
     directiva: [
       { cargo: "", nombre: "", cedula: "", telefono: "" }
-    ]
+    ],
+    ...existingData.formData
   });
 
   // Listen for validation events from parent
@@ -60,7 +62,7 @@ const Formulario2A1 = () => {
     }));
     
     // Update context
-    updateStepFormData('paso1', field, value);
+    updateStepFormData('form2A','paso1', field, value);
     
     if (errors[field]) {
       setErrors(prev => ({
@@ -80,7 +82,7 @@ const Formulario2A1 = () => {
     }));
     
     // Update context with new directiva
-    updateStepFormData('paso1', 'directiva', newDirectiva);
+    updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
   };
 
   const removeRow = (index) => {
@@ -93,7 +95,7 @@ const Formulario2A1 = () => {
       }));
       
       // Update context
-      updateStepFormData('paso1', 'directiva', newDirectiva);
+      updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
     }
   };
 
@@ -107,7 +109,7 @@ const Formulario2A1 = () => {
     }));
 
     // Update context
-    updateStepFormData('paso1', 'directiva', newDirectiva);
+    updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
 
     const errorKey = `directiva_${index}_${field}`;
     if (errors[errorKey]) {
@@ -125,7 +127,7 @@ const Formulario2A1 = () => {
     
     // Update both local state and context
     setLocalFormData(prev => ({ ...prev, tipo_cuenta: option }));
-    updateStepFormData('paso1', 'tipo_cuenta', option);
+    updateStepFormData('form2A','paso1', 'tipo_cuenta', option);
     
     setIsOpen(false);
     
