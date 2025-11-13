@@ -5,52 +5,72 @@ const FormContext = createContext();
 
 // Create the provider component
 export const FormProvider = ({ children }) => {
-  const [stepData, setStepData] = useState({
+  const [allFormsData, setAllFormsData] = useState({
+    form2A:{
     paso1: { formData: {}, files: {} },
     paso2: { formData: {}, files: {} },
     paso3: { formData: {}, files: {} },
     paso4: { formData: {}, files: {} },
     paso5: { formData: {}, files: {} },
     paso6: { formData: {}, files: {} }
-
+  },
+  form2B:{
+    paso1: { formData: {}, files: {} },
+    paso2: { formData: {}, files: {} },
+    paso3: { formData: {}, files: {} },
+    paso4: { formData: {}, files: {} },
+    paso5: { formData: {}, files: {} },
+    paso6: { formData: {}, files: {} },
+    paso7: { formData: {}, files: {} }
+  }
   });
 
-  const updateStepFormData = (step, field, value) => {
-    setStepData(prev => ({
+  const updateStepFormData = (formName, step, field, value) => {
+    setAllFormsData(prev => ({
       ...prev,
-      [step]:{
-        ...prev[step],
-        formData: {
-          ...prev[step].formData,
-          [field]: value
+      [formName]: {
+        ...prev[formName],
+        [step]: {
+          ...prev[formName][step],
+          formData: {
+            ...prev[formName][step].formData,
+            [field]: value
+          }
         }
       }
     }));
   };
-  const updateStepFile = (step, fieldName, file) => {
-    setStepData(prev => ({
+  
+  const updateStepFile = (formName, step, fieldName, file) => {
+    setAllFormsData(prev => ({
       ...prev,
-      [step]: {
-        ...prev[step],
-        files: {
-          ...prev[step].files,
-          [fieldName]: file
+      [formName]: {
+        ...prev[formName],
+        [step]: {
+          ...prev[formName][step],
+          files: {
+            ...prev[formName][step].files,
+            [fieldName]: file
+          }
         }
       }
     }));
   };
-
-  const getAllData = () => {
-    return stepData;
+  
+  const getFormData = (formName) => {
+    return allFormsData[formName];
   };
-
+  
+  const getAllFormsData = () => {
+    return allFormsData;
+  };
 
   return (
-    <FormContext.Provider value={{ 
-      stepData, 
-      updateStepFormData, 
-      updateStepFile,
-      getAllData,
+    <FormContext.Provider value={{
+      updateStepFormData,
+      updateStepFile, 
+      getFormData,
+      getAllFormsData,
     }}>
       {children}
     </FormContext.Provider>

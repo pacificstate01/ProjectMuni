@@ -4,14 +4,14 @@ import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A3 = () => {
+  const [errors, setErrors] = useState({});
+  const { updateStepFormData,getFormData } = useForm();
+  const existingData = getFormData('form2A').paso3;
   const [localFormData, setLocalFormData] = useState({
     area_destino: "",
-    colaboracion_municipal: ""
+    colaboracion_municipal: "",
+    ...existingData.formData
   });
-  
-  const [errors, setErrors] = useState({});
-  const { updateStepFormData } = useForm();
-
   const tableData = [
     [
       "Educación y Cultura",
@@ -65,7 +65,7 @@ const Formulario2A3 = () => {
     };
     
     setLocalFormData(newFormData);
-    updateStepFormData('paso3', 'area_destino', newSelectedItem);
+    updateStepFormData('form2A','paso3', 'area_destino', newSelectedItem);
     
     if (errors.area_destino) {
       setErrors(prev => ({
@@ -83,7 +83,7 @@ const Formulario2A3 = () => {
     };
     
     setLocalFormData(newFormData);
-    updateStepFormData('paso3', 'colaboracion_municipal', text);
+    updateStepFormData('form2A','paso3', 'colaboracion_municipal', text);
     
     if (errors.colaboracion_municipal) {
       setErrors(prev => ({
