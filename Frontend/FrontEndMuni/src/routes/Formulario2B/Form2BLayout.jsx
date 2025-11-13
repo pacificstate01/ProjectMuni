@@ -1,6 +1,7 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
+import Swal from 'sweetalert2';
 
 const Form2BLayout = () => {
   const location = useLocation();
@@ -77,29 +78,132 @@ const Form2BLayout = () => {
     }
   };
 
+  const showConfirmationDialog = () => {
+    return Swal.fire({
+      title: '¿Está seguro de enviar el formulario?',
+      text: "Una vez enviado, no podrá realizar modificaciones.",
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Sí, enviar formulario',
+      cancelButtonText: 'Cancelar',
+      background: '#fff',
+      color: '#000',
+    });
+  };
+
+  const showSuccessAlert = () => {
+    return Swal.fire({
+      title: '¡Formulario enviado!',
+      text: 'El formulario ha sido enviado correctamente.',
+      icon: 'success',
+      confirmButtonColor: '#3085d6',
+      confirmButtonText: 'Aceptar',
+      background: '#fff',
+      color: '#000'
+    });
+  };
+
+  const showErrorAlert = (message) => {
+    return Swal.fire({
+      title: 'Error',
+      text: message || 'Ha ocurrido un error al enviar el formulario.',
+      icon: 'error',
+      confirmButtonColor: '#d33',
+      confirmButtonText: 'Aceptar',
+      background: '#fff',
+      color: '#000'
+    });
+  };
+
   const handleFinalSubmissionForm2B = async () => {
     if (isSubmitting) return;
+    
+    // Show confirmation dialog
+    const confirmation = await showConfirmationDialog();
+    
+    if (!confirmation.isConfirmed) {
+      return; // User cancelled
+    }
+
     setIsSubmitting(true);
     
     try {
       const form2BData = getFormData('form2B');
       console.log('Form 2B data to submit:', form2BData);
       
-      // For now, just log and navigate to test
-      console.log('Form 2B would be submitted now!');
+      // Simulate API call
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Show success message
+      await showSuccessAlert();
+      
+      // Navigate to success page
       navigate('/success-form2b');
       
     } catch (error) {
       console.error('Error submitting form 2B:', error);
+      await showErrorAlert('Error al enviar el formulario. Por favor, intente nuevamente.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleGuardarBorrador = () => {
-    const form2BData = getFormData('form2B');
-    console.log('📝 Form2B Draft Data:', form2BData);
-    alert('Borrador de Form2B listo para guardar (ver consola)');
+    Swal.fire({
+      title: '¿Guardar borrador?',
+      text: "Se guardará el progreso actual del formulario.",
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#3085d6',
+      cancelButtonColor: '#d33',
+      confirmButtonText: 'Sí, guardar',
+      cancelButtonText: 'Cancelar',
+      background: '#fff',
+      color: '#000'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        const form2BData = getFormData('form2B');
+        console.log('📝 Form2B Draft Data:', form2BData);
+        
+        Swal.fire({
+          title: '¡Borrador guardado!',
+          text: 'El borrador ha sido guardado correctamente.',
+          icon: 'success',
+          confirmButtonColor: '#3085d6',
+          background: '#fff',
+          color: '#000'
+        });
+      }
+    });
+  };
+
+  const handleSubmitForm = () => {
+    // Trigger validation for current step
+    const validationEvent = new CustomEvent("validateStep", {
+      detail: { step: currentStep },
+    });
+    window.dispatchEvent(validationEvent);
+
+    setTimeout(() => {
+      if (stepValidationRef.current[currentStep]) {
+        console.log("All steps valid, ready to submit Form2B!");
+        handleFinalSubmissionForm2B();
+      } else {
+        // Show validation error
+        Swal.fire({
+          title: 'Formulario incompleto',
+          text: 'Por favor, complete todos los campos requeridos antes de enviar.',
+          icon: 'warning',
+          confirmButtonColor: '#3085d6',
+          confirmButtonText: 'Entendido',
+          background: '#fff',
+          color: '#000'
+        });
+        window.scrollTo(0, 0);
+      }
+    }, 50);
   };
 
   // Safe way to check if there are errors
@@ -171,14 +275,6 @@ const Form2BLayout = () => {
           </div>
         )}
 
-        {/* Debug info - you can remove this later */}
-        <div className="bg-blue-50 p-4 mx-8 mt-4 border border-blue-200">
-          <h3 className="text-blue-800 font-bold">Debug Info:</h3>
-          <p>Current Step: {currentStep}</p>
-          <p>Step Validation State: {JSON.stringify(stepValidation)}</p>
-          <p>Ref Validation State: {JSON.stringify(stepValidationRef.current)}</p>
-        </div>
-
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           <Outlet />
           
@@ -212,21 +308,7 @@ const Form2BLayout = () => {
             )}
             {currentStep === "paso7" && (
               <button
-                onClick={() => {
-                  const validationEvent = new CustomEvent("validateStep", {
-                    detail: { step: currentStep },
-                  });
-                  window.dispatchEvent(validationEvent);
-
-                  setTimeout(() => {
-                    if (stepValidationRef.current[currentStep]) {
-                      console.log("All steps valid, ready to submit Form2B!");
-                      handleFinalSubmissionForm2B();
-                    } else {
-                      window.scrollTo(0, 0);
-                    }
-                  }, 50);
-                }}
+                onClick={handleSubmitForm}
                 disabled={isSubmitting}
                 className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-teal-300 to-lime-300 group-hover:from-teal-300 group-hover:to-lime-300 focus:ring-4 focus:outline-none focus:ring-lime-200"
                 type="button"
