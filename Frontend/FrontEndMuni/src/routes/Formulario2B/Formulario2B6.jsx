@@ -1,26 +1,45 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import styles from "../../css/login.module.css";
+import { useForm } from "../../context/numero_context";
 
 const Formulario2B6 = () => {
-  const navigate = useNavigate();
+  const { updateStepFormData, getFormData } = useForm();
   
-  // State for form data
-  const [formData, setFormData] = useState({
+
+  const existingData = getFormData('form2B').paso6;
+
+  const [localFormData, setLocalFormData] = useState({
     resultados: Array(5).fill({
       resultado: '',
       nivelExito: '',
       mediosVerificacion: ''
-    })
+    }),
+    ...existingData.formData 
   });
 
-  const [errors, setErrors] = useState({
-    resultados: Array(5).fill({
-      resultado: '',
-      nivelExito: '',
-      mediosVerificacion: ''
-    })
-  });
+  const [errors, setErrors] = useState({});
+
+  
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso6') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso6',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors]);
 
   // Validation functions
   const validateText = (value) => {
@@ -28,20 +47,12 @@ const Formulario2B6 = () => {
   };
 
   const validateForm = () => {
-    const newErrors = {
-      resultados: Array(formData.resultados.length).fill({
-        resultado: '',
-        nivelExito: '',
-        mediosVerificacion: ''
-      })
-    };
-
-    let isValid = true;
+    const newErrors = {};
     let hasAtLeastOneResult = false;
     let hasCompleteResults = true;
 
     // Validate resultados
-    formData.resultados.forEach((resultado, index) => {
+    localFormData.resultados.forEach((resultado, index) => {
       // Check if this result has any data
       const hasData = resultado.resultado.trim() || resultado.nivelExito.trim() || 
                      resultado.mediosVerificacion.trim();
@@ -51,164 +62,115 @@ const Formulario2B6 = () => {
 
         // Validate resultado description
         if (!resultado.resultado.trim()) {
-          newErrors.resultados[index].resultado = 'La descripción del resultado es obligatoria';
-          isValid = false;
+          newErrors[`resultado_${index}`] = 'La descripción del resultado es obligatoria';
           hasCompleteResults = false;
         } else if (resultado.resultado.trim().length < 10) {
-          newErrors.resultados[index].resultado = 'La descripción debe tener al menos 10 caracteres';
-          isValid = false;
+          newErrors[`resultado_${index}`] = 'La descripción debe tener al menos 10 caracteres';
         } else if (resultado.resultado.trim().length > 300) {
-          newErrors.resultados[index].resultado = 'La descripción no puede exceder los 300 caracteres';
-          isValid = false;
+          newErrors[`resultado_${index}`] = 'La descripción no puede exceder los 300 caracteres';
         }
 
         // Validate nivel de éxito
         if (!resultado.nivelExito.trim()) {
-          newErrors.resultados[index].nivelExito = 'El nivel de éxito es obligatorio';
-          isValid = false;
+          newErrors[`nivelExito_${index}`] = 'El nivel de éxito es obligatorio';
           hasCompleteResults = false;
         } else if (resultado.nivelExito.trim().length < 5) {
-          newErrors.resultados[index].nivelExito = 'El nivel de éxito debe tener al menos 5 caracteres';
-          isValid = false;
+          newErrors[`nivelExito_${index}`] = 'El nivel de éxito debe tener al menos 5 caracteres';
         } else if (resultado.nivelExito.trim().length > 200) {
-          newErrors.resultados[index].nivelExito = 'El nivel de éxito no puede exceder los 200 caracteres';
-          isValid = false;
+          newErrors[`nivelExito_${index}`] = 'El nivel de éxito no puede exceder los 200 caracteres';
         }
 
         // Validate medios de verificación
         if (!resultado.mediosVerificacion.trim()) {
-          newErrors.resultados[index].mediosVerificacion = 'Los medios de verificación son obligatorios';
-          isValid = false;
+          newErrors[`mediosVerificacion_${index}`] = 'Los medios de verificación son obligatorios';
           hasCompleteResults = false;
         } else if (resultado.mediosVerificacion.trim().length < 10) {
-          newErrors.resultados[index].mediosVerificacion = 'Los medios de verificación deben tener al menos 10 caracteres';
-          isValid = false;
+          newErrors[`mediosVerificacion_${index}`] = 'Los medios de verificación deben tener al menos 10 caracteres';
         } else if (resultado.mediosVerificacion.trim().length > 300) {
-          newErrors.resultados[index].mediosVerificacion = 'Los medios de verificación no pueden exceder los 300 caracteres';
-          isValid = false;
+          newErrors[`mediosVerificacion_${index}`] = 'Los medios de verificación no pueden exceder los 300 caracteres';
         }
       }
     });
 
     if (!hasAtLeastOneResult) {
-      newErrors.resultados[0].resultado = 'Debe completar al menos un resultado esperado';
-      isValid = false;
+      newErrors.resultado_0 = 'Debe completar al menos un resultado esperado';
     } else if (!hasCompleteResults) {
       // If user started filling a row but didn't complete it
-      newErrors.resultados[0].resultado = 'Debe completar todos los campos para cada resultado';
-      isValid = false;
+      newErrors.resultado_0 = 'Debe completar todos los campos para cada resultado';
     }
 
     setErrors(newErrors);
-    return isValid;
+    return Object.keys(newErrors).length === 0;
   };
 
-  // Expose validation function to parent layout
-  useEffect(() => {
-    window.validateStep6 = validateForm;
-    
-    return () => {
-      delete window.validateStep6;
-    };
-  }, [formData]);
-
   const handleResultadoChange = (index, field, value) => {
-    const nuevosResultados = [...formData.resultados];
+    const nuevosResultados = [...localFormData.resultados];
     
     nuevosResultados[index] = {
       ...nuevosResultados[index],
       [field]: validateText(value)
     };
     
-    setFormData(prev => ({
-      ...prev,
+    const newFormData = {
+      ...localFormData,
       resultados: nuevosResultados
-    }));
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('form2B', 'paso6', 'resultados', nuevosResultados);
 
     // Clear errors for this field
-    if (errors.resultados[index] && errors.resultados[index][field]) {
-      const newErrors = [...errors.resultados];
-      newErrors[index] = {
-        ...newErrors[index],
-        [field]: ''
-      };
+    const errorKey = `${field}_${index}`;
+    if (errors[errorKey]) {
       setErrors(prev => ({
         ...prev,
-        resultados: newErrors
+        [errorKey]: ''
       }));
     }
   };
 
   const agregarFila = () => {
-    setFormData(prev => ({
-      ...prev,
-      resultados: [...prev.resultados, { resultado: '', nivelExito: '', mediosVerificacion: '' }]
-    }));
-
-    // Add empty error object for new row
-    setErrors(prev => ({
-      ...prev,
-      resultados: [...prev.resultados, { resultado: '', nivelExito: '', mediosVerificacion: '' }]
-    }));
+    const nuevosResultados = [...localFormData.resultados, { 
+      resultado: '', 
+      nivelExito: '', 
+      mediosVerificacion: '' 
+    }];
+    
+    const newFormData = {
+      ...localFormData,
+      resultados: nuevosResultados
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('form2B', 'paso6', 'resultados', nuevosResultados);
   };
 
   const eliminarFila = (index) => {
-    if (formData.resultados.length > 1) {
-      setFormData(prev => ({
-        ...prev,
-        resultados: prev.resultados.filter((_, i) => i !== index)
-      }));
-
-      // Remove error object for deleted row
-      setErrors(prev => ({
-        ...prev,
-        resultados: prev.resultados.filter((_, i) => i !== index)
-      }));
-    }
-  };
-
-  const handleSiguiente = () => {
-    if (validateForm()) {
-      // Prepare data for backend - filter out empty results
-      const resultadosFiltrados = formData.resultados
-        .map((resultado, index) => ({
-          ...resultado,
-          numero: index + 1
-        }))
-        .filter(resultado => 
-          resultado.resultado.trim() && 
-          resultado.nivelExito.trim() && 
-          resultado.mediosVerificacion.trim()
-        );
-
-      const submissionData = {
-        medicionLogro: {
-          resultados: resultadosFiltrados,
-          timestamp: new Date().toISOString()
-        }
-      };
-
-      // Save to localStorage (temporary - replace with actual API call)
-      const existingData = JSON.parse(localStorage.getItem('form2b_paso5') || '{}');
-      const allData = { ...existingData, ...submissionData };
-      localStorage.setItem('form2b_paso6', JSON.stringify(allData));
+    if (localFormData.resultados.length > 1) {
+      const nuevosResultados = localFormData.resultados.filter((_, i) => i !== index);
       
-      console.log('Form data ready for backend:', submissionData);
-      navigate('/form2b/paso7');
+      const newFormData = {
+        ...localFormData,
+        resultados: nuevosResultados
+      };
+      
+      setLocalFormData(newFormData);
+      updateStepFormData('form2B', 'paso6', 'resultados', nuevosResultados);
     }
-  };
-
-  const handleAtras = () => {
-    navigate('/form2b/paso5');
   };
 
   // Character counters for textareas
   const getCharacterCount = (index, field) => {
-    return formData.resultados[index]?.[field]?.length || 0;
+    return localFormData.resultados[index]?.[field]?.length || 0;
+  };
+
+  const getError = (field, index = null) => {
+    const errorKey = index !== null ? `${field}_${index}` : field;
+    return errors[errorKey];
   };
 
   return (
-    <div data-step-validation="validateStep6" className="p-8">
+    <div className="p-8">
       <div className="space-y-8">
         {/* 8. MEDICIÓN DE LOGRO Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
@@ -255,22 +217,23 @@ const Formulario2B6 = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {formData.resultados.map((resultado, index) => (
+                  {localFormData.resultados.map((resultado, index) => (
                     <tr key={index} className="hover:bg-gray-50">
                       <td className="border border-gray-300 px-4 py-3">
                         <textarea
                           value={resultado.resultado}
                           onChange={(e) => handleResultadoChange(index, 'resultado', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black resize-none ${
-                            errors.resultados[index]?.resultado ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none resize-none ${
+                            getError('resultado', index) ? 'bg-red-50' : ''
                           }`}
                           rows="3"
                           placeholder="Describa el resultado esperado..."
                           maxLength={300}
+                          style={{ color: "#000" }}
                         />
-                        {errors.resultados[index]?.resultado && (
+                        {getError('resultado', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.resultados[index].resultado}
+                            {getError('resultado', index)}
                           </div>
                         )}
                         <div className="text-right text-xs text-gray-500 mt-1">
@@ -281,16 +244,17 @@ const Formulario2B6 = () => {
                         <textarea
                           value={resultado.nivelExito}
                           onChange={(e) => handleResultadoChange(index, 'nivelExito', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black resize-none ${
-                            errors.resultados[index]?.nivelExito ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none resize-none ${
+                            getError('nivelExito', index) ? 'bg-red-50' : ''
                           }`}
                           rows="3"
                           placeholder="Meta cuantificable..."
                           maxLength={200}
+                          style={{ color: "#000" }}
                         />
-                        {errors.resultados[index]?.nivelExito && (
+                        {getError('nivelExito', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.resultados[index].nivelExito}
+                            {getError('nivelExito', index)}
                           </div>
                         )}
                         <div className="text-right text-xs text-gray-500 mt-1">
@@ -301,16 +265,17 @@ const Formulario2B6 = () => {
                         <textarea
                           value={resultado.mediosVerificacion}
                           onChange={(e) => handleResultadoChange(index, 'mediosVerificacion', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black resize-none ${
-                            errors.resultados[index]?.mediosVerificacion ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none resize-none ${
+                            getError('mediosVerificacion', index) ? 'bg-red-50' : ''
                           }`}
                           rows="3"
                           placeholder="Medios de verificación..."
                           maxLength={300}
+                          style={{ color: "#000" }}
                         />
-                        {errors.resultados[index]?.mediosVerificacion && (
+                        {getError('mediosVerificacion', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.resultados[index].mediosVerificacion}
+                            {getError('mediosVerificacion', index)}
                           </div>
                         )}
                         <div className="text-right text-xs text-gray-500 mt-1">
@@ -322,7 +287,7 @@ const Formulario2B6 = () => {
                           type="button"
                           onClick={() => eliminarFila(index)}
                           className="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-sm disabled:bg-gray-300 disabled:cursor-not-allowed"
-                          disabled={formData.resultados.length === 1}
+                          disabled={localFormData.resultados.length === 1}
                         >
                           Eliminar
                         </button>
@@ -346,31 +311,9 @@ const Formulario2B6 = () => {
           </div>
         </div>
 
-        {/* Navigation Buttons */}
-        <div className="grid grid-cols-2 gap-4 mt-10">
-          <button
-            onClick={handleAtras}
-            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden border border-gray-300 ${styles.gradientBorderYellow}`}
-            type="button"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-              Atrás
-            </span>
-          </button>
-
-          <button
-            onClick={handleSiguiente}
-            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder}`}
-            type="button"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-              Siguiente
-            </span>
-          </button>
+        {/* Note: Navigation buttons are now handled by the parent Form2BLayout */}
+        <div className="text-center text-gray-600 text-sm">
+          <p>Use los botones "Siguiente" y "Atrás" en la parte inferior del formulario para navegar</p>
         </div>
       </div>
     </div>

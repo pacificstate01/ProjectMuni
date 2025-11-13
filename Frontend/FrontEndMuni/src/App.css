@@ -4,7 +4,30 @@
   padding: 2rem;
   text-align: center;
 }
+/* styles/sweetalert-fix.css */
+.swal2-styled.swal2-confirm,
+.swal2-styled.swal2-cancel {
+  opacity: 1 !important;
+  visibility: visible !important;
+  background-color: initial !important;
+}
 
+.swal2-styled.swal2-confirm {
+  background-color: #3085d6 !important;
+}
+
+.swal2-styled.swal2-cancel {
+  background-color: #d33 !important;
+}
+
+/* Remove any transparency */
+.swal2-actions {
+  opacity: 1 !important;
+}
+
+.swal2-footer, .swal2-actions {
+  visibility: visible !important;
+}
 .logo {
   height: 6em;
   padding: 1.5em;

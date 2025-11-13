@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import styles from "../../css/login.module.css";
+import { useForm } from "../../context/numero_context";
 
 const Formulario2B5 = () => {
-  const navigate = useNavigate();
+  const { updateStepFormData, getFormData } = useForm();
   
-  // State for form data
-  const [formData, setFormData] = useState({
+  
+  const existingData = getFormData('form2B').paso5;
+
+  const [localFormData, setLocalFormData] = useState({
     actividades: Array(10).fill({
       actividad: '',
       fechaInicio: '',
@@ -18,23 +19,34 @@ const Formulario2B5 = () => {
       registroFotografico: '',
       mediosDifusion: '',
       hitoComunicacional: ''
-    }
+    },
+    ...existingData.formData 
   });
 
-  const [errors, setErrors] = useState({
-    actividades: Array(10).fill({
-      actividad: '',
-      fechaInicio: '',
-      fechaTermino: '',
-      responsable: '',
-      antecedente: ''
-    }),
-    planDifusion: {
-      registroFotografico: '',
-      mediosDifusion: '',
-      hitoComunicacional: ''
-    }
-  });
+  const [errors, setErrors] = useState({});
+
+ 
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso5') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso5',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors]);
 
   // Validation functions
   const validateText = (value) => {
@@ -42,26 +54,11 @@ const Formulario2B5 = () => {
   };
 
   const validateForm = () => {
-    const newErrors = {
-      actividades: Array(10).fill({
-        actividad: '',
-        fechaInicio: '',
-        fechaTermino: '',
-        responsable: '',
-        antecedente: ''
-      }),
-      planDifusion: {
-        registroFotografico: '',
-        mediosDifusion: '',
-        hitoComunicacional: ''
-      }
-    };
-
-    let isValid = true;
+    const newErrors = {};
     let hasAtLeastOneActivity = false;
 
     // Validate actividades
-    formData.actividades.forEach((actividad, index) => {
+    localFormData.actividades.forEach((actividad, index) => {
       // Check if this activity has any data
       const hasData = actividad.actividad.trim() || actividad.fechaInicio || 
                      actividad.fechaTermino || actividad.responsable.trim();
@@ -71,109 +68,80 @@ const Formulario2B5 = () => {
 
         // Validate actividad description
         if (!actividad.actividad.trim()) {
-          newErrors.actividades[index].actividad = 'La descripción de la actividad es obligatoria';
-          isValid = false;
+          newErrors[`actividad_${index}`] = 'La descripción de la actividad es obligatoria';
         } else if (actividad.actividad.trim().length < 10) {
-          newErrors.actividades[index].actividad = 'La descripción debe tener al menos 10 caracteres';
-          isValid = false;
+          newErrors[`actividad_${index}`] = 'La descripción debe tener al menos 10 caracteres';
         } else if (actividad.actividad.trim().length > 200) {
-          newErrors.actividades[index].actividad = 'La descripción no puede exceder los 200 caracteres';
-          isValid = false;
+          newErrors[`actividad_${index}`] = 'La descripción no puede exceder los 200 caracteres';
         }
 
         // Validate fecha inicio
         if (!actividad.fechaInicio) {
-          newErrors.actividades[index].fechaInicio = 'La fecha de inicio es obligatoria';
-          isValid = false;
+          newErrors[`fechaInicio_${index}`] = 'La fecha de inicio es obligatoria';
         }
 
         // Validate fecha término
         if (!actividad.fechaTermino) {
-          newErrors.actividades[index].fechaTermino = 'La fecha de término es obligatoria';
-          isValid = false;
+          newErrors[`fechaTermino_${index}`] = 'La fecha de término es obligatoria';
         } else if (actividad.fechaInicio && actividad.fechaTermino) {
           const inicio = new Date(actividad.fechaInicio);
           const termino = new Date(actividad.fechaTermino);
           if (termino < inicio) {
-            newErrors.actividades[index].fechaTermino = 'La fecha de término no puede ser anterior a la fecha de inicio';
-            isValid = false;
+            newErrors[`fechaTermino_${index}`] = 'La fecha de término no puede ser anterior a la fecha de inicio';
           }
         }
 
         // Validate responsable
         if (!actividad.responsable.trim()) {
-          newErrors.actividades[index].responsable = 'El responsable es obligatorio';
-          isValid = false;
+          newErrors[`responsable_${index}`] = 'El responsable es obligatorio';
         } else if (actividad.responsable.trim().length < 3) {
-          newErrors.actividades[index].responsable = 'El nombre del responsable debe tener al menos 3 caracteres';
-          isValid = false;
+          newErrors[`responsable_${index}`] = 'El nombre del responsable debe tener al menos 3 caracteres';
         } else if (actividad.responsable.trim().length > 100) {
-          newErrors.actividades[index].responsable = 'El nombre no puede exceder los 100 caracteres';
-          isValid = false;
+          newErrors[`responsable_${index}`] = 'El nombre no puede exceder los 100 caracteres';
         }
 
         // Validate antecedente (optional but with length limits)
         if (actividad.antecedente.trim().length > 200) {
-          newErrors.actividades[index].antecedente = 'Los antecedentes no pueden exceder los 200 caracteres';
-          isValid = false;
+          newErrors[`antecedente_${index}`] = 'Los antecedentes no pueden exceder los 200 caracteres';
         }
       }
     });
 
     if (!hasAtLeastOneActivity) {
-      newErrors.actividades[0].actividad = 'Debe completar al menos una actividad';
-      isValid = false;
+      newErrors.actividad_0 = 'Debe completar al menos una actividad';
     }
 
     // Validate plan de difusión
-    if (!formData.planDifusion.registroFotografico.trim()) {
-      newErrors.planDifusion.registroFotografico = 'El plan de registro fotográfico es obligatorio';
-      isValid = false;
-    } else if (formData.planDifusion.registroFotografico.trim().length < 20) {
-      newErrors.planDifusion.registroFotografico = 'La descripción debe tener al menos 20 caracteres';
-      isValid = false;
-    } else if (formData.planDifusion.registroFotografico.trim().length > 500) {
-      newErrors.planDifusion.registroFotografico = 'La descripción no puede exceder los 500 caracteres';
-      isValid = false;
+    if (!localFormData.planDifusion.registroFotografico.trim()) {
+      newErrors.registroFotografico = 'El plan de registro fotográfico es obligatorio';
+    } else if (localFormData.planDifusion.registroFotografico.trim().length < 20) {
+      newErrors.registroFotografico = 'La descripción debe tener al menos 20 caracteres';
+    } else if (localFormData.planDifusion.registroFotografico.trim().length > 500) {
+      newErrors.registroFotografico = 'La descripción no puede exceder los 500 caracteres';
     }
 
-    if (!formData.planDifusion.mediosDifusion.trim()) {
-      newErrors.planDifusion.mediosDifusion = 'Los medios de difusión son obligatorios';
-      isValid = false;
-    } else if (formData.planDifusion.mediosDifusion.trim().length < 20) {
-      newErrors.planDifusion.mediosDifusion = 'La descripción debe tener al menos 20 caracteres';
-      isValid = false;
-    } else if (formData.planDifusion.mediosDifusion.trim().length > 500) {
-      newErrors.planDifusion.mediosDifusion = 'La descripción no puede exceder los 500 caracteres';
-      isValid = false;
+    if (!localFormData.planDifusion.mediosDifusion.trim()) {
+      newErrors.mediosDifusion = 'Los medios de difusión son obligatorios';
+    } else if (localFormData.planDifusion.mediosDifusion.trim().length < 20) {
+      newErrors.mediosDifusion = 'La descripción debe tener al menos 20 caracteres';
+    } else if (localFormData.planDifusion.mediosDifusion.trim().length > 500) {
+      newErrors.mediosDifusion = 'La descripción no puede exceder los 500 caracteres';
     }
 
-    if (!formData.planDifusion.hitoComunicacional.trim()) {
-      newErrors.planDifusion.hitoComunicacional = 'El hito comunicacional es obligatorio';
-      isValid = false;
-    } else if (formData.planDifusion.hitoComunicacional.trim().length < 20) {
-      newErrors.planDifusion.hitoComunicacional = 'La descripción debe tener al menos 20 caracteres';
-      isValid = false;
-    } else if (formData.planDifusion.hitoComunicacional.trim().length > 500) {
-      newErrors.planDifusion.hitoComunicacional = 'La descripción no puede exceder los 500 caracteres';
-      isValid = false;
+    if (!localFormData.planDifusion.hitoComunicacional.trim()) {
+      newErrors.hitoComunicacional = 'El hito comunicacional es obligatorio';
+    } else if (localFormData.planDifusion.hitoComunicacional.trim().length < 20) {
+      newErrors.hitoComunicacional = 'La descripción debe tener al menos 20 caracteres';
+    } else if (localFormData.planDifusion.hitoComunicacional.trim().length > 500) {
+      newErrors.hitoComunicacional = 'La descripción no puede exceder los 500 caracteres';
     }
 
     setErrors(newErrors);
-    return isValid;
+    return Object.keys(newErrors).length === 0;
   };
 
-  // Expose validation function to parent layout
-  useEffect(() => {
-    window.validateStep5 = validateForm;
-    
-    return () => {
-      delete window.validateStep5;
-    };
-  }, [formData]);
-
   const handleActividadChange = (index, field, value) => {
-    const nuevasActividades = [...formData.actividades];
+    const nuevasActividades = [...localFormData.actividades];
     
     if (field === 'actividad' || field === 'responsable' || field === 'antecedente') {
       nuevasActividades[index] = {
@@ -187,21 +155,20 @@ const Formulario2B5 = () => {
       };
     }
     
-    setFormData(prev => ({
-      ...prev,
+    const newFormData = {
+      ...localFormData,
       actividades: nuevasActividades
-    }));
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('form2B', 'paso5', 'actividades', nuevasActividades);
 
     // Clear errors for this field
-    if (errors.actividades[index][field]) {
-      const newErrors = [...errors.actividades];
-      newErrors[index] = {
-        ...newErrors[index],
-        [field]: ''
-      };
+    const errorKey = `${field}_${index}`;
+    if (errors[errorKey]) {
       setErrors(prev => ({
         ...prev,
-        actividades: newErrors
+        [errorKey]: ''
       }));
     }
   };
@@ -209,76 +176,42 @@ const Formulario2B5 = () => {
   const handlePlanDifusionChange = (field, value) => {
     const cleanedValue = validateText(value);
     
-    setFormData(prev => ({
-      ...prev,
-      planDifusion: {
-        ...prev.planDifusion,
-        [field]: cleanedValue
-      }
-    }));
+    const newPlanDifusion = {
+      ...localFormData.planDifusion,
+      [field]: cleanedValue
+    };
+    
+    const newFormData = {
+      ...localFormData,
+      planDifusion: newPlanDifusion
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('form2B', 'paso5', 'planDifusion', newPlanDifusion);
 
     // Clear errors
-    if (errors.planDifusion[field]) {
+    if (errors[field]) {
       setErrors(prev => ({
         ...prev,
-        planDifusion: {
-          ...prev.planDifusion,
-          [field]: ''
-        }
+        [field]: ''
       }));
     }
   };
 
-  const handleSiguiente = () => {
-    if (validateForm()) {
-      // Prepare data for backend - filter out empty activities
-      const actividadesFiltradas = formData.actividades
-        .map((actividad, index) => ({
-          ...actividad,
-          numero: index + 1
-        }))
-        .filter(actividad => 
-          actividad.actividad.trim() || 
-          actividad.fechaInicio || 
-          actividad.fechaTermino || 
-          actividad.responsable.trim()
-        );
-
-      const submissionData = {
-        planAccion: {
-          actividades: actividadesFiltradas,
-          planDifusion: {
-            registroFotografico: formData.planDifusion.registroFotografico.trim(),
-            mediosDifusion: formData.planDifusion.mediosDifusion.trim(),
-            hitoComunicacional: formData.planDifusion.hitoComunicacional.trim()
-          },
-          timestamp: new Date().toISOString()
-        }
-      };
-
-      // Save to localStorage (temporary - replace with actual API call)
-      const existingData = JSON.parse(localStorage.getItem('form2b_paso4') || '{}');
-      const allData = { ...existingData, ...submissionData };
-      localStorage.setItem('form2b_paso5', JSON.stringify(allData));
-      
-      console.log('Form data ready for backend:', submissionData);
-      navigate('/form2b/paso6');
-    }
-  };
-
-  const handleAtras = () => {
-    navigate('/form2b/paso4');
-  };
-
   // Character counters for plan de difusión
   const characterCounts = {
-    registroFotografico: formData.planDifusion.registroFotografico.length,
-    mediosDifusion: formData.planDifusion.mediosDifusion.length,
-    hitoComunicacional: formData.planDifusion.hitoComunicacional.length
+    registroFotografico: localFormData.planDifusion.registroFotografico.length,
+    mediosDifusion: localFormData.planDifusion.mediosDifusion.length,
+    hitoComunicacional: localFormData.planDifusion.hitoComunicacional.length
+  };
+
+  const getError = (field, index = null) => {
+    const errorKey = index !== null ? `${field}_${index}` : field;
+    return errors[errorKey];
   };
 
   return (
-    <div data-step-validation="validateStep5" className="p-8">
+    <div className="p-8">
       <div className="space-y-8">
         {/* 6. PLAN DE ACCIÓN Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
@@ -316,7 +249,7 @@ const Formulario2B5 = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {formData.actividades.map((actividad, index) => (
+                  {localFormData.actividades.map((actividad, index) => (
                     <tr key={index} className="hover:bg-gray-50">
                       <td className="border border-gray-300 px-4 py-2 font-medium text-gray-700">
                         {index + 1}.
@@ -326,15 +259,16 @@ const Formulario2B5 = () => {
                           type="text"
                           value={actividad.actividad}
                           onChange={(e) => handleActividadChange(index, 'actividad', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black ${
-                            errors.actividades[index]?.actividad ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
+                            getError('actividad', index) ? 'bg-red-50' : ''
                           }`}
                           placeholder="Descripción de la actividad"
                           maxLength={200}
+                          style={{ color: "#000" }}
                         />
-                        {errors.actividades[index]?.actividad && (
+                        {getError('actividad', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.actividades[index].actividad}
+                            {getError('actividad', index)}
                           </div>
                         )}
                       </td>
@@ -343,13 +277,14 @@ const Formulario2B5 = () => {
                           type="date"
                           value={actividad.fechaInicio}
                           onChange={(e) => handleActividadChange(index, 'fechaInicio', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black ${
-                            errors.actividades[index]?.fechaInicio ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
+                            getError('fechaInicio', index) ? 'bg-red-50' : ''
                           }`}
+                          style={{ color: "#000" }}
                         />
-                        {errors.actividades[index]?.fechaInicio && (
+                        {getError('fechaInicio', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.actividades[index].fechaInicio}
+                            {getError('fechaInicio', index)}
                           </div>
                         )}
                       </td>
@@ -358,13 +293,14 @@ const Formulario2B5 = () => {
                           type="date"
                           value={actividad.fechaTermino}
                           onChange={(e) => handleActividadChange(index, 'fechaTermino', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black ${
-                            errors.actividades[index]?.fechaTermino ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
+                            getError('fechaTermino', index) ? 'bg-red-50' : ''
                           }`}
+                          style={{ color: "#000" }}
                         />
-                        {errors.actividades[index]?.fechaTermino && (
+                        {getError('fechaTermino', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.actividades[index].fechaTermino}
+                            {getError('fechaTermino', index)}
                           </div>
                         )}
                       </td>
@@ -373,15 +309,16 @@ const Formulario2B5 = () => {
                           type="text"
                           value={actividad.responsable}
                           onChange={(e) => handleActividadChange(index, 'responsable', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black ${
-                            errors.actividades[index]?.responsable ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
+                            getError('responsable', index) ? 'bg-red-50' : ''
                           }`}
                           placeholder="Nombre del responsable"
                           maxLength={100}
+                          style={{ color: "#000" }}
                         />
-                        {errors.actividades[index]?.responsable && (
+                        {getError('responsable', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.actividades[index].responsable}
+                            {getError('responsable', index)}
                           </div>
                         )}
                       </td>
@@ -390,15 +327,16 @@ const Formulario2B5 = () => {
                           type="text"
                           value={actividad.antecedente}
                           onChange={(e) => handleActividadChange(index, 'antecedente', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none text-black ${
-                            errors.actividades[index]?.antecedente ? 'bg-red-50' : ''
+                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
+                            getError('antecedente', index) ? 'bg-red-50' : ''
                           }`}
                           placeholder="Otros antecedentes"
                           maxLength={200}
+                          style={{ color: "#000" }}
                         />
-                        {errors.actividades[index]?.antecedente && (
+                        {getError('antecedente', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {errors.actividades[index].antecedente}
+                            {getError('antecedente', index)}
                           </div>
                         )}
                       </td>
@@ -428,16 +366,17 @@ const Formulario2B5 = () => {
                 </label>
                 <textarea
                   rows={3}
-                  value={formData.planDifusion.registroFotografico}
+                  value={localFormData.planDifusion.registroFotografico}
                   onChange={(e) => handlePlanDifusionChange('registroFotografico', e.target.value)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
-                    errors.planDifusion.registroFotografico ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
+                    getError('registroFotografico') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="Describa el plan de registro fotográfico de las actividades..."
                   maxLength={500}
+                  style={{ color: "#000" }}
                 />
                 <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{errors.planDifusion.registroFotografico}</span>
+                  <span className="text-red-500 text-sm">{getError('registroFotografico')}</span>
                   <span className="text-gray-500 text-sm">
                     {characterCounts.registroFotografico}/500 caracteres
                   </span>
@@ -451,16 +390,17 @@ const Formulario2B5 = () => {
                 </label>
                 <textarea
                   rows={3}
-                  value={formData.planDifusion.mediosDifusion}
+                  value={localFormData.planDifusion.mediosDifusion}
                   onChange={(e) => handlePlanDifusionChange('mediosDifusion', e.target.value)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
-                    errors.planDifusion.mediosDifusion ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
+                    getError('mediosDifusion') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="Describa los medios de difusión que utilizará (redes sociales, prensa, radio, etc.)..."
                   maxLength={500}
+                  style={{ color: "#000" }}
                 />
                 <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{errors.planDifusion.mediosDifusion}</span>
+                  <span className="text-red-500 text-sm">{getError('mediosDifusion')}</span>
                   <span className="text-gray-500 text-sm">
                     {characterCounts.mediosDifusion}/500 caracteres
                   </span>
@@ -474,16 +414,17 @@ const Formulario2B5 = () => {
                 </label>
                 <textarea
                   rows={3}
-                  value={formData.planDifusion.hitoComunicacional}
+                  value={localFormData.planDifusion.hitoComunicacional}
                   onChange={(e) => handlePlanDifusionChange('hitoComunicacional', e.target.value)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
-                    errors.planDifusion.hitoComunicacional ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
+                    getError('hitoComunicacional') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="Describa al menos un hito donde se mencione a la Municipalidad de Árica como origen del financiamiento..."
                   maxLength={500}
+                  style={{ color: "#000" }}
                 />
                 <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{errors.planDifusion.hitoComunicacional}</span>
+                  <span className="text-red-500 text-sm">{getError('hitoComunicacional')}</span>
                   <span className="text-gray-500 text-sm">
                     {characterCounts.hitoComunicacional}/500 caracteres
                   </span>
@@ -493,31 +434,9 @@ const Formulario2B5 = () => {
           </div>
         </div>
 
-        {/* Navigation Buttons */}
-        <div className="grid grid-cols-2 gap-4 mt-10">
-          <button
-            onClick={handleAtras}
-            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden border border-gray-300 ${styles.gradientBorderYellow}`}
-            type="button"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-              Atrás
-            </span>
-          </button>
-
-          <button
-            onClick={handleSiguiente}
-            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder}`}
-            type="button"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-              Siguiente
-            </span>
-          </button>
+        {/* Note: Navigation buttons are now handled by the parent Form2BLayout */}
+        <div className="text-center text-gray-600 text-sm">
+          <p>Use los botones "Siguiente" y "Atrás" en la parte inferior del formulario para navegar</p>
         </div>
       </div>
     </div>

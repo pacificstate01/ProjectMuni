@@ -1,24 +1,44 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import styles from "../../css/login.module.css";
+import { useForm } from "../../context/numero_context";
 
 const Formulario2B3 = () => {
-  const navigate = useNavigate();
+  const { updateStepFormData, getFormData } = useForm();
+  
+  // ✅ Load existing data from context
+  const existingData = getFormData('form2B').paso3;
 
-  // State for form data
-  const [formData, setFormData] = useState({
+  const [localFormData, setLocalFormData] = useState({
     numeroBeneficiariosDirectos: '',
     caracteristicasBeneficiariosDirectos: '',
     numeroBeneficiariosIndirectos: '',
-    caracteristicasBeneficiariosIndirectos: ''
+    caracteristicasBeneficiariosIndirectos: '',
+    ...existingData.formData // ✅ Load saved data
   });
 
-  const [errors, setErrors] = useState({
-    numeroBeneficiariosDirectos: '',
-    caracteristicasBeneficiariosDirectos: '',
-    numeroBeneficiariosIndirectos: '',
-    caracteristicasBeneficiariosIndirectos: ''
-  });
+  const [errors, setErrors] = useState({});
+
+  // ✅ Listen for validation events from parent layout
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === 'paso3') {
+        const isValid = validateForm();
+        
+        const validationEvent = new CustomEvent('stepValidation', {
+          detail: {
+            step: 'paso3',
+            isValid: isValid,
+            errors: errors
+          }
+        });
+        window.dispatchEvent(validationEvent);
+      }
+    };
+
+    window.addEventListener('validateStep', handleValidateStep);
+    return () => {
+      window.removeEventListener('validateStep', handleValidateStep);
+    };
+  }, [localFormData, errors]);
 
   // Validation functions
   const validateText = (value) => {
@@ -30,83 +50,58 @@ const Formulario2B3 = () => {
   };
 
   const validateForm = () => {
-    const newErrors = {
-      numeroBeneficiariosDirectos: '',
-      caracteristicasBeneficiariosDirectos: '',
-      numeroBeneficiariosIndirectos: '',
-      caracteristicasBeneficiariosIndirectos: ''
-    };
-
-    let isValid = true;
+    const newErrors = {};
 
     // Validate número beneficiarios directos
-    if (!formData.numeroBeneficiariosDirectos.trim()) {
+    if (!localFormData.numeroBeneficiariosDirectos.trim()) {
       newErrors.numeroBeneficiariosDirectos = 'El número de beneficiarios directos es obligatorio';
-      isValid = false;
-    } else if (parseInt(formData.numeroBeneficiariosDirectos) < 0) {
+    } else if (parseInt(localFormData.numeroBeneficiariosDirectos) < 0) {
       newErrors.numeroBeneficiariosDirectos = 'El número no puede ser negativo';
-      isValid = false;
-    } else if (parseInt(formData.numeroBeneficiariosDirectos) > 100000) {
+    } else if (parseInt(localFormData.numeroBeneficiariosDirectos) > 100000) {
       newErrors.numeroBeneficiariosDirectos = 'El número es demasiado alto';
-      isValid = false;
     }
 
     // Validate características beneficiarios directos
-    if (!formData.caracteristicasBeneficiariosDirectos.trim()) {
+    if (!localFormData.caracteristicasBeneficiariosDirectos.trim()) {
       newErrors.caracteristicasBeneficiariosDirectos = 'Las características de beneficiarios directos son obligatorias';
-      isValid = false;
-    } else if (formData.caracteristicasBeneficiariosDirectos.trim().length < 30) {
+    } else if (localFormData.caracteristicasBeneficiariosDirectos.trim().length < 30) {
       newErrors.caracteristicasBeneficiariosDirectos = 'La descripción debe tener al menos 30 caracteres';
-      isValid = false;
-    } else if (formData.caracteristicasBeneficiariosDirectos.trim().length > 1500) {
+    } else if (localFormData.caracteristicasBeneficiariosDirectos.trim().length > 1500) {
       newErrors.caracteristicasBeneficiariosDirectos = 'La descripción no puede exceder los 1500 caracteres';
-      isValid = false;
     }
 
     // Validate número beneficiarios indirectos
-    if (!formData.numeroBeneficiariosIndirectos.trim()) {
+    if (!localFormData.numeroBeneficiariosIndirectos.trim()) {
       newErrors.numeroBeneficiariosIndirectos = 'El número de beneficiarios indirectos es obligatorio';
-      isValid = false;
-    } else if (parseInt(formData.numeroBeneficiariosIndirectos) < 0) {
+    } else if (parseInt(localFormData.numeroBeneficiariosIndirectos) < 0) {
       newErrors.numeroBeneficiariosIndirectos = 'El número no puede ser negativo';
-      isValid = false;
-    } else if (parseInt(formData.numeroBeneficiariosIndirectos) > 1000000) {
+    } else if (parseInt(localFormData.numeroBeneficiariosIndirectos) > 1000000) {
       newErrors.numeroBeneficiariosIndirectos = 'El número es demasiado alto';
-      isValid = false;
     }
 
     // Validate características beneficiarios indirectos
-    if (!formData.caracteristicasBeneficiariosIndirectos.trim()) {
+    if (!localFormData.caracteristicasBeneficiariosIndirectos.trim()) {
       newErrors.caracteristicasBeneficiariosIndirectos = 'Las características de beneficiarios indirectos son obligatorias';
-      isValid = false;
-    } else if (formData.caracteristicasBeneficiariosIndirectos.trim().length < 30) {
+    } else if (localFormData.caracteristicasBeneficiariosIndirectos.trim().length < 30) {
       newErrors.caracteristicasBeneficiariosIndirectos = 'La descripción debe tener al menos 30 caracteres';
-      isValid = false;
-    } else if (formData.caracteristicasBeneficiariosIndirectos.trim().length > 1500) {
+    } else if (localFormData.caracteristicasBeneficiariosIndirectos.trim().length > 1500) {
       newErrors.caracteristicasBeneficiariosIndirectos = 'La descripción no puede exceder los 1500 caracteres';
-      isValid = false;
     }
 
     setErrors(newErrors);
-    return isValid;
+    return Object.keys(newErrors).length === 0;
   };
-
-  // Expose validation function to parent layout
-  useEffect(() => {
-    window.validateStep3 = validateForm;
-    
-    return () => {
-      delete window.validateStep3;
-    };
-  }, [formData]);
 
   const handleInputChange = (field, value, isNumber = false) => {
     const cleanedValue = isNumber ? validateNumber(value) : validateText(value);
     
-    setFormData(prev => ({
-      ...prev,
+    const newFormData = {
+      ...localFormData,
       [field]: cleanedValue
-    }));
+    };
+    
+    setLocalFormData(newFormData);
+    updateStepFormData('form2B', 'paso3', field, cleanedValue);
 
     // Clear error when user starts typing
     if (errors[field]) {
@@ -117,47 +112,16 @@ const Formulario2B3 = () => {
     }
   };
 
-  const handleSiguiente = () => {
-    if (validateForm()) {
-      // Prepare data for backend
-      const submissionData = {
-        publicoObjetivo: {
-          beneficiariosDirectos: {
-            numero: parseInt(formData.numeroBeneficiariosDirectos) || 0,
-            caracteristicas: formData.caracteristicasBeneficiariosDirectos.trim(),
-            descripcion: "Socios y personas de la comunidad directamente involucradas"
-          },
-          beneficiariosIndirectos: {
-            numero: parseInt(formData.numeroBeneficiariosIndirectos) || 0,
-            caracteristicas: formData.caracteristicasBeneficiariosIndirectos.trim(),
-            descripcion: "Comunidad del entorno indirectamente influenciada"
-          },
-          timestamp: new Date().toISOString()
-        }
-      };
-
-      // Save to localStorage (temporary - replace with actual API call)
-      const existingData = JSON.parse(localStorage.getItem('form2b_paso2') || '{}');
-      const allData = { ...existingData, ...submissionData };
-      localStorage.setItem('form2b_paso3', JSON.stringify(allData));
-      
-      console.log('Form data ready for backend:', submissionData);
-      navigate('/form2b/paso4');
-    }
-  };
-
-  const handleAtras = () => {
-    navigate('/form2b/paso2');
-  };
-
   // Character counters
   const characterCounts = {
-    caracteristicasBeneficiariosDirectos: formData.caracteristicasBeneficiariosDirectos.length,
-    caracteristicasBeneficiariosIndirectos: formData.caracteristicasBeneficiariosIndirectos.length
+    caracteristicasBeneficiariosDirectos: localFormData.caracteristicasBeneficiariosDirectos.length,
+    caracteristicasBeneficiariosIndirectos: localFormData.caracteristicasBeneficiariosIndirectos.length
   };
 
+  const getError = (field) => errors[field];
+
   return (
-    <div data-step-validation="validateStep3" className="p-8">
+    <div className="p-8">
       <div className="space-y-8">
         {/* 3. PÚBLICO OBJETIVO Section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
@@ -188,16 +152,17 @@ const Formulario2B3 = () => {
                 </label>
                 <input
                   type="text"
-                  value={formData.numeroBeneficiariosDirectos}
+                  value={localFormData.numeroBeneficiariosDirectos}
                   onChange={(e) => handleInputChange('numeroBeneficiariosDirectos', e.target.value, true)}
-                  className={`w-32 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black ${
-                    errors.numeroBeneficiariosDirectos ? 'border-red-500' : 'border-gray-300'
+                  className={`w-32 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                    getError('numeroBeneficiariosDirectos') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="0"
                   maxLength={6}
+                  style={{ color: "#000" }}
                 />
-                {errors.numeroBeneficiariosDirectos && (
-                  <span className="text-red-500 text-sm ml-2">{errors.numeroBeneficiariosDirectos}</span>
+                {getError('numeroBeneficiariosDirectos') && (
+                  <span className="text-red-500 text-sm ml-2">{getError('numeroBeneficiariosDirectos')}</span>
                 )}
               </div>
 
@@ -211,16 +176,17 @@ const Formulario2B3 = () => {
                 </p>
                 <textarea
                   rows={6}
-                  value={formData.caracteristicasBeneficiariosDirectos}
+                  value={localFormData.caracteristicasBeneficiariosDirectos}
                   onChange={(e) => handleInputChange('caracteristicasBeneficiariosDirectos', e.target.value)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
-                    errors.caracteristicasBeneficiariosDirectos ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
+                    getError('caracteristicasBeneficiariosDirectos') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="Describa las características sociodemográficas, tramo etario, criterios de selección y grupos específicos de los beneficiarios directos..."
                   maxLength={1500}
+                  style={{ color: "#000" }}
                 />
                 <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{errors.caracteristicasBeneficiariosDirectos}</span>
+                  <span className="text-red-500 text-sm">{getError('caracteristicasBeneficiariosDirectos')}</span>
                   <span className="text-gray-500 text-sm">
                     {characterCounts.caracteristicasBeneficiariosDirectos}/1500 caracteres
                   </span>
@@ -242,16 +208,17 @@ const Formulario2B3 = () => {
                 </label>
                 <input
                   type="text"
-                  value={formData.numeroBeneficiariosIndirectos}
+                  value={localFormData.numeroBeneficiariosIndirectos}
                   onChange={(e) => handleInputChange('numeroBeneficiariosIndirectos', e.target.value, true)}
-                  className={`w-32 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black ${
-                    errors.numeroBeneficiariosIndirectos ? 'border-red-500' : 'border-gray-300'
+                  className={`w-32 border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                    getError('numeroBeneficiariosIndirectos') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="0"
                   maxLength={7}
+                  style={{ color: "#000" }}
                 />
-                {errors.numeroBeneficiariosIndirectos && (
-                  <span className="text-red-500 text-sm ml-2">{errors.numeroBeneficiariosIndirectos}</span>
+                {getError('numeroBeneficiariosIndirectos') && (
+                  <span className="text-red-500 text-sm ml-2">{getError('numeroBeneficiariosIndirectos')}</span>
                 )}
               </div>
 
@@ -265,16 +232,17 @@ const Formulario2B3 = () => {
                 </p>
                 <textarea
                   rows={6}
-                  value={formData.caracteristicasBeneficiariosIndirectos}
+                  value={localFormData.caracteristicasBeneficiariosIndirectos}
                   onChange={(e) => handleInputChange('caracteristicasBeneficiariosIndirectos', e.target.value)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-black resize-vertical ${
-                    errors.caracteristicasBeneficiariosIndirectos ? 'border-red-500' : 'border-gray-300'
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
+                    getError('caracteristicasBeneficiariosIndirectos') ? 'border-red-500' : 'border-gray-300'
                   }`}
                   placeholder="Describa las características de la comunidad, el entorno y el impacto esperado del proyecto en los beneficiarios indirectos..."
                   maxLength={1500}
+                  style={{ color: "#000" }}
                 />
                 <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{errors.caracteristicasBeneficiariosIndirectos}</span>
+                  <span className="text-red-500 text-sm">{getError('caracteristicasBeneficiariosIndirectos')}</span>
                   <span className="text-gray-500 text-sm">
                     {characterCounts.caracteristicasBeneficiariosIndirectos}/1500 caracteres
                   </span>
@@ -284,33 +252,9 @@ const Formulario2B3 = () => {
           </div>
         </div>
 
-        {/* Navigation Buttons */}
-        <div className="grid grid-cols-2 gap-4 mt-10">
-          {/* Atrás Button */}
-          <button
-            onClick={handleAtras}
-            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden border border-gray-300 ${styles.gradientBorderYellow}`}
-            type="button"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-              Atrás
-            </span>
-          </button>
-
-          {/* Siguiente Button */}
-          <button
-            onClick={handleSiguiente}
-            className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder}`}
-            type="button"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-            <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-            <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-              Siguiente
-            </span>
-          </button>
+        {/* Note: Navigation buttons are now handled by the parent Form2BLayout */}
+        <div className="text-center text-gray-600 text-sm">
+          <p>Use los botones "Siguiente" y "Atrás" en la parte inferior del formulario para navegar</p>
         </div>
       </div>
     </div>
