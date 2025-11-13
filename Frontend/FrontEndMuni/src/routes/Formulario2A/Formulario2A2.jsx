@@ -8,18 +8,37 @@ const Formulario2A2 = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
+  const { updateStepFormData, updateStepFile, getFormData } = useForm();
+  
+  const existingData = getFormData('form2A').paso2;
+  
+  const [localFormData, setLocalFormData] = useState({
+    nombre: "", 
+    rut: "", 
+    domicilio: "", 
+    comuna: "", 
+    telefono: "", 
+    correo: "",
+    ...existingData.formData
+  });
+
+  const [file, setFile] = useState(existingData.files?.documento_representacion || null);
+  const [fileName, setFileName] = useState(""); 
+
+  
+  useEffect(() => {
+    if (existingData.files?.documento_representacion) {
+      const contextFile = existingData.files.documento_representacion;
+      setFile(contextFile);
+      
+      setFileName(contextFile.name || "Documento cargado");
+    }
+  }, [existingData.files?.documento_representacion]);
 
   const handleOptionSelect = (option) => {
     setSelectedOption(option);
     setIsOpen(false);
   };
-  const { updateStepFormData, updateStepFile } = useForm();
-  
-  const [localFormData, setLocalFormData] = useState({
-    nombre: "", rut: "", domicilio: "", comuna: "", telefono: "", correo: ""
-  });
-
-  const [file, setFile] = useState(null);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -29,7 +48,7 @@ const Formulario2A2 = () => {
       [name]: value
     }));
     
-    updateStepFormData('paso2', name, value);
+    updateStepFormData('form2A','paso2', name, value);
 
     if (errors[name]) {
       setErrors(prev => ({
@@ -41,14 +60,30 @@ const Formulario2A2 = () => {
 
   const handleFileChange = (e) => {
     const selectedFile = e.target.files[0];
-    setFile(selectedFile);
-    updateStepFile('paso2', 'documento_representacion', selectedFile);
+    if (selectedFile) {
+      setFile(selectedFile);
+      setFileName(selectedFile.name); 
+      updateStepFile('form2A','paso2', 'documento_representacion', selectedFile);
+      
+      if (errors.file) {
+        setErrors(prev => ({
+          ...prev,
+          file: ""
+        }));
+      }
+    }
+  };
+
+  
+  const handleClearFile = () => {
+    setFile(null);
+    setFileName("");
+    updateStepFile('form2A','paso2', 'documento_representacion', null);
     
-    if (errors.file) {
-      setErrors(prev => ({
-        ...prev,
-        file: ""
-      }));
+    // Clear any file input element
+    const fileInput = document.getElementById('file_input');
+    if (fileInput) {
+      fileInput.value = '';
     }
   };
 
@@ -83,7 +118,10 @@ const Formulario2A2 = () => {
     if (!localFormData.comuna.trim()) newErrors.comuna = "Comuna requerida";
     if (!localFormData.telefono.trim()) newErrors.telefono = "Teléfono requerido";
     if (!localFormData.correo.trim()) newErrors.correo = "Correo requerido";
-    if (!file) newErrors.file = "Documento requerido";
+    
+    if (!file) {
+      newErrors.file = "Documento requerido";
+    }
     
     if (localFormData.correo && !/\S+@\S+\.\S+/.test(localFormData.correo)) {
       newErrors.correo = "Correo electrónico inválido";
@@ -154,6 +192,27 @@ const Formulario2A2 = () => {
           >
             3. Indicar documento que acredita representación: *
           </label>
+          
+          {file && (
+            <div className="mb-2 p-3 bg-green-50 border border-green-200 rounded-lg flex justify-between items-center">
+              <div>
+                <p className="text-green-700 text-sm font-medium">
+                  📎 {fileName}
+                </p>
+                <p className="text-green-600 text-xs">
+                  Documento cargado correctamente
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleClearFile}
+                className="text-red-600 hover:text-red-800 text-sm font-medium"
+              >
+                ✕ Eliminar
+              </button>
+            </div>
+          )}
+          
           <input
             className={`block w-full text-sm text-gray-900 border rounded-lg cursor-pointer bg-gray-50 focus:outline-none ${
               getError("file") ? "border-red-500" : "border-gray-300"
@@ -162,6 +221,9 @@ const Formulario2A2 = () => {
             type="file"
             onChange={handleFileChange}
           />
+          <p className="text-gray-500 text-xs mt-1">
+            {file ? "Seleccione otro archivo para reemplazar" : "Seleccione un archivo"}
+          </p>
           {getError("file") && (
             <p className="text-red-500 text-xs mt-1">{getError("file")}</p>
           )}
