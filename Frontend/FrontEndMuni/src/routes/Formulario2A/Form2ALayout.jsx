@@ -1,25 +1,30 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react"; // Added useRef
 import styles from "../../css/login.module.css";
 
 const Form2ALayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { stepData, errors = {} } = useForm();
+  const { getFormData } = useForm(); // Fixed: getFormData is now available
 
   const currentStep = location.pathname.split("/").pop();
   const isLastStep = currentStep === "paso6";
   const [stepValidation, setStepValidation] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  // ✅ ADDED: Ref for immediate validation access
+  const stepValidationRef = useRef({});
 
   // Get current year (last 2 digits)
   const currentYear = new Date().getFullYear().toString().slice(-2);
 
-  // Listen for validation events from child components
+  // Listen for validation events from child components - UPDATED
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step, errors: stepErrors } = event.detail;
       setStepValidation((prev) => ({ ...prev, [step]: isValid }));
+      stepValidationRef.current[step] = isValid; // ✅ Update ref immediately
     };
 
     window.addEventListener("stepValidation", handleStepValidation);
@@ -41,6 +46,7 @@ const Form2ALayout = () => {
     fixInputTextColor();
   }, [currentStep]);
 
+  // ✅ FIXED: handleSiguiente with ref
   const handleSiguiente = (e) => {
     // Trigger validation for current step
     const validationEvent = new CustomEvent("validateStep", {
@@ -48,20 +54,21 @@ const Form2ALayout = () => {
     });
     window.dispatchEvent(validationEvent);
 
-    // Wait a bit for validation to complete, then check if valid
+    // Use the ref for immediate access
     setTimeout(() => {
       const currentStepNumber = parseInt(currentStep.replace("paso", ""));
       const nextStep = currentStepNumber + 1;
 
-      if (stepValidation[currentStep]) {
+      // ✅ Use the ref instead of state
+      if (stepValidationRef.current[currentStep]) {
         if (nextStep <= 6) {
           navigate(`/form2a/paso${nextStep}`);
         }
       } else {
-        // Scroll to top to show errors (removed the alert)
+        // Scroll to top to show errors
         window.scrollTo(0, 0);
       }
-    }, 100);
+    }, 50); // Small delay just to ensure event processing
   };
 
   const handleAtras = (e) => {
@@ -73,7 +80,27 @@ const Form2ALayout = () => {
   };
 
   // Safe way to check if there are errors
-  const hasErrors = errors && Object.keys(errors).length > 0;
+  const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false);
+
+  // ✅ FIXED: handleFinalSubmissionForm2A
+  const handleFinalSubmissionForm2A = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    
+    try {
+      const form2AData = getFormData('form2A');
+      console.log('Form data to submit:', form2AData);
+      
+      // For now, just log and navigate to test
+      console.log('Form 2A would be submitted now!');
+      navigate('/success-form2a');
+      
+    } catch (error) {
+      console.error('Error submitting form 2A:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -131,11 +158,7 @@ const Form2ALayout = () => {
             <h3 className="text-red-800 font-semibold">
               Por favor, complete todos los campos requeridos:
             </h3>
-            <ul className="list-disc list-inside text-red-600 mt-2">
-              {Object.values(errors).map((error, index) => (
-                <li key={index}>{error}</li>
-              ))}
-            </ul>
+            <p className="text-red-600 mt-2">Hay errores en uno o más pasos del formulario.</p>
           </div>
         )}
 
@@ -177,21 +200,22 @@ const Form2ALayout = () => {
                   window.dispatchEvent(validationEvent);
 
                   setTimeout(() => {
-                    if (stepValidation[currentStep]) {
+                    if (stepValidationRef.current[currentStep]) {
                       console.log("All steps valid, ready to submit!");
-                      // handleFinalSubmission();
+                      handleFinalSubmissionForm2A();
                     } else {
                       window.scrollTo(0, 0);
                     }
-                  }, 100);
+                  }, 50);
                 }}
+                disabled={isSubmitting}
                 className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-teal-300 to-lime-300 group-hover:from-teal-300 group-hover:to-lime-300 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-lime-200 dark:focus:ring-lime-800"
                 type="button"
               >
                 <div className="absolute inset-0 bg-gradient-to-r from-green-500 to-green-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
                 <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
                 <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Enviar Formulario
+                  {isSubmitting ? 'Enviando...' : 'Enviar Formulario'}
                 </span>
               </button>
             )}

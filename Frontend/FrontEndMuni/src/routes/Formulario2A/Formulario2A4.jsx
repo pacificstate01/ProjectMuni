@@ -2,6 +2,10 @@ import React, { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A4 = () => {
+  const [errors, setErrors] = useState({});
+  const { updateStepFormData,getFormData } = useForm();
+  const existingData = getFormData('form2A').paso4;
+
   const [localFormData, setLocalFormData] = useState({
     monto_total: "",
     numero_cuotas: "",
@@ -18,11 +22,11 @@ const Formulario2A4 = () => {
       septiembre: "",
       octubre: "",
       noviembre: "",
+      diciembre: ""
     },
+    ...existingData.formData
   });
 
-  const [errors, setErrors] = useState({});
-  const { updateStepFormData } = useForm();
 
   // Listen for validation events
   useEffect(() => {
@@ -55,7 +59,7 @@ const Formulario2A4 = () => {
         [name]: value,
       };
       setLocalFormData(newFormData);
-      updateStepFormData('paso4', name, value);
+      updateStepFormData('form2A','paso4', name, value);
       
       if (errors[name]) {
         setErrors(prev => ({ ...prev, [name]: "" }));
@@ -72,7 +76,7 @@ const Formulario2A4 = () => {
         numero_cuotas: value,
       };
       setLocalFormData(newFormData);
-      updateStepFormData('paso4', 'numero_cuotas', value);
+      updateStepFormData('form2A','paso4', 'numero_cuotas', value);
 
       // Validation logic
       if (value === "") {
@@ -100,7 +104,7 @@ const Formulario2A4 = () => {
         programa_caja: newProgramaCaja,
       };
       setLocalFormData(newFormData);
-      updateStepFormData('paso4', 'programa_caja', newProgramaCaja);
+      updateStepFormData('form2A','paso4', 'programa_caja', newProgramaCaja);
     }
   };
 
@@ -110,7 +114,7 @@ const Formulario2A4 = () => {
       plazo_maximo: plazo,
     };
     setLocalFormData(newFormData);
-    updateStepFormData('paso4', 'plazo_maximo', plazo);
+    updateStepFormData('form2A','paso4', 'plazo_maximo', plazo);
     
     if (errors.plazo_maximo) {
       setErrors(prev => ({ ...prev, plazo_maximo: "" }));

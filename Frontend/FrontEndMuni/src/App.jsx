@@ -8,6 +8,7 @@ import {
   Outlet,
 } from "react-router-dom";
 import { AuthProvider } from "./context/authContext.jsx";
+import { FormProvider } from "./context/numero_context";
 //LOGIN, REGISTRO
 import Login from "./routes/login.jsx";
 import Registro from "./routes/register.jsx";
@@ -48,6 +49,7 @@ const ProtectedAdminRoute = () => {
 function App() {
   return (
     <AuthProvider>
+      <FormProvider>
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Login />} />
@@ -85,6 +87,7 @@ function App() {
 
         </Routes>
       </BrowserRouter>
+      </FormProvider>
     </AuthProvider>
   );
 }

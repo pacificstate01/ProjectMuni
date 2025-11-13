@@ -2,6 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A6 = () => {
+  const { updateStepFormData, updateStepFile, getFormData } = useForm();
+  
+  
+  const existingData = getFormData('form2A').paso6;
+
   const [localFormData, setLocalFormData] = useState({
     no_residente_info: '',
     documentos: {
@@ -14,11 +19,26 @@ const Formulario2A6 = () => {
       mes: '',
       año: ''
     },
-    representante_legal: ''
+    representante_legal: '',
+    ...existingData.formData 
   });
 
   const [errors, setErrors] = useState({});
-  const { updateStepFormData, updateStepFile } = useForm();
+
+
+  useEffect(() => {
+    if (existingData.files) {
+      const newDocumentos = { ...localFormData.documentos };
+      Object.keys(existingData.files).forEach(docKey => {
+        newDocumentos[docKey] = existingData.files[docKey];
+      });
+      
+      setLocalFormData(prev => ({
+        ...prev,
+        documentos: newDocumentos
+      }));
+    }
+  }, [existingData.files]);
 
   // Listen for validation events
   useEffect(() => {
@@ -55,7 +75,7 @@ const Formulario2A6 = () => {
     };
     
     setLocalFormData(newFormData);
-    updateStepFile('paso6', `doc${docNumber}`, file);
+    updateStepFile('form2A','paso6', `doc${docNumber}`, file);
     
     // Clear error for this document
     if (errors[`doc${docNumber}`]) {
@@ -79,7 +99,7 @@ const Formulario2A6 = () => {
     };
     
     setLocalFormData(newFormData);
-    updateStepFormData('paso6', 'fecha_presentacion', newFecha);
+    updateStepFormData('form2A','paso6', 'fecha_presentacion', newFecha);
     
     // Clear date errors
     if (errors.fecha_presentacion) {
@@ -98,7 +118,7 @@ const Formulario2A6 = () => {
     };
     
     setLocalFormData(newFormData);
-    updateStepFormData('paso6', 'no_residente_info', value);
+    updateStepFormData('form2A','paso6', 'no_residente_info', value);
     
     // Clear textarea error when user types
     if (errors.no_residente_info) {
@@ -116,7 +136,7 @@ const Formulario2A6 = () => {
     };
     
     setLocalFormData(newFormData);
-    updateStepFormData('paso6', 'representante_legal', value);
+    updateStepFormData('form2A','paso6', 'representante_legal', value);
     
     if (errors.representante_legal) {
       setErrors(prev => ({
@@ -142,19 +162,24 @@ const Formulario2A6 = () => {
       }
     });
 
-    // Validate date
+    
     const { dia, mes, año } = localFormData.fecha_presentacion;
     if (!dia || !mes || !año) {
       newErrors.fecha_presentacion = "Fecha de presentación requerida";
     } else {
-      // Basic date validation
       const dayNum = parseInt(dia);
       const yearNum = parseInt(año);
+      const month = mes.toLowerCase();
+      
+      const validMonths = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 
+                          'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+      
       if (dayNum < 1 || dayNum > 31) {
-        newErrors.fecha_presentacion = "Día inválido";
-      }
-      if (yearNum < 2023 || yearNum > 2030) {
-        newErrors.fecha_presentacion = "Año inválido";
+        newErrors.fecha_presentacion = "Día inválido (1-31)";
+      } else if (!validMonths.includes(month)) {
+        newErrors.fecha_presentacion = "Mes inválido (ej: enero, febrero...)";
+      } else if (yearNum < 2023 || yearNum > 2030) {
+        newErrors.fecha_presentacion = "Año inválido (2023-2030)";
       }
     }
 
@@ -170,8 +195,9 @@ const Formulario2A6 = () => {
   const getError = (field) => errors[field];
 
   const FileUploadWithLabel = ({ docNumber, label, isOptional = false }) => {
-    const hasFile = localFormData.documentos[`doc${docNumber}`];
-    const hasError = getError(`doc${docNumber}`);
+    const docKey = `doc${docNumber}`;
+    const hasFile = localFormData.documentos[docKey];
+    const hasError = getError(docKey);
     
     return (
       <tr className="hover:bg-gray-50">
@@ -190,18 +216,21 @@ const Formulario2A6 = () => {
                 onChange={(e) => handleFileChange(docNumber, e.target.files[0])}
               />
             </label>
+            
+          
             {hasFile && (
-              <div className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center border-2 border-white">
-                <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
+              <>
+                <div className="absolute -top-1 -right-1 w-5 h-5 bg-green-500 rounded-full flex items-center justify-center border-2 border-white">
+                  <svg className="w-3 h-3 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                  </svg>
+                </div>
+                <p className="text-xs text-green-600 font-medium truncate">
+                  {hasFile.name || "Documento cargado"}
+                </p>
+              </>
             )}
-            {hasFile && (
-              <p className="text-xs text-green-600 font-medium truncate">
-                {localFormData.documentos[`doc${docNumber}`].name}
-              </p>
-            )}
+            
             {hasError && (
               <p className="text-xs text-red-500 mt-1">{hasError}</p>
             )}
@@ -251,7 +280,6 @@ const Formulario2A6 = () => {
         )}
       </div>
 
-      {/* Rest of the component remains the same */}
       {/* Required Documents Table */}
       <div className="text-black border border-gray-300 rounded-lg overflow-hidden">
         <h2 className="text-blue-800 text-lg font-bold p-4 bg-gray-50 border-b border-gray-300">
@@ -271,7 +299,6 @@ const Formulario2A6 = () => {
               </tr>
             </thead>
             <tbody>
-              {/* All the FileUploadWithLabel components remain the same */}
               <FileUploadWithLabel docNumber={1} label="1. Fotocopia del RUT de la organización postulante." />
               <FileUploadWithLabel docNumber={2} label="2. Fotocopia de la Cédula de Identidad del representante legal." />
               <FileUploadWithLabel docNumber={3} label="3. Documento que acredite domicilio de la organización postulante." />
