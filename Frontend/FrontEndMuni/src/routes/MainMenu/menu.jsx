@@ -10,12 +10,12 @@ const MainMenu = () => {
     navigate(path);
   };
 
+
   const handleSalir = (e) => {
     e.preventDefault();
-    logout(); // Clear user data
-    navigate('/'); // Redirect to login page
+    // Navigate to the dedicated logout route
+    window.location.href = '/logout';
   };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
       {/* Header */}

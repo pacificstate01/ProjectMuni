@@ -6,8 +6,6 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Mock login function - now checks for registered users
-  // In AuthContext.js - update the login function
 const login = async (userrut, password) => {
   return new Promise((resolve, reject) => {
     setTimeout(() => {
