@@ -10,8 +10,10 @@ import {
 import { AuthProvider } from "./context/authContext.jsx";
 import { FormProvider } from "./context/numero_context";
 
+import ProtectedRoute from './routes/ProtectedRoute.jsx';
 //LOGIN, REGISTRO
 import Login from "./routes/login.jsx";
+import Logout from "./routes/logout.jsx";
 import Registro from "./routes/register.jsx";
 //FORM2A
 import Form2ALayout from "./routes/Formulario2A/Form2ALayout.jsx";
@@ -33,6 +35,7 @@ import Formulario2B7 from "./routes/Formulario2B/Formulario2B7.jsx";
 
 // MAIN MENU
 import MainMenu from "./routes/MainMenu/menu.jsx";
+import SinPermiso from "./routes/SinPermiso.jsx"
 // POSTULACIONES
 import ListaPostulaciones from "./routes/MainMenu/ListaPostulaciones.jsx";
 //CUENTA
@@ -40,7 +43,6 @@ import Cuenta from "./routes/MainMenu/cuenta.jsx";
 //ADMIN
 import Admin from "./routes/MainMenu/Admin.jsx";
 import AdminDashboard from './routes/Administrador/AdminDashboard.jsx'
-
 
 
 const ProtectedAdminRoute = () => {
@@ -54,38 +56,40 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Login />} />
+          <Route path="/logout" element={<Logout />} /> 
           <Route path="/registro" element={<Registro />} />
-          <Route path="/menu" element={<MainMenu />} />
-          <Route path="/cuenta" element={<Cuenta />} />
-          <Route path="/postulaciones" element={<ListaPostulaciones />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route element={<ProtectedAdminRoute />}>
-            <Route path="/admin/dashboard" element={<AdminDashboard />} />
-          </Route>
-          //FORMF2A
-          <Route path="/form2a" element={<Form2ALayout />}>
-            <Route index element={<Navigate to="paso1" replace />} />
-            <Route path="paso1" element={<Formulario2A1 />} />
-            <Route path="paso2" element={<Formulario2A2 />} />
-            <Route path="paso3" element={<Formulario2A3 />} />
-            <Route path="paso4" element={<Formulario2A4 />} />
-            <Route path="paso5" element={<Formulario2A5 />} />
-            <Route path="paso6" element={<Formulario2A6 />} />
-          </Route>
+          <Route path="/sinpermiso" element={< SinPermiso />}/>
+          <Route element = {<ProtectedRoute/>}>
+            <Route path="/menu" element={<MainMenu />} />
+            <Route path="/cuenta" element={<Cuenta />} />
+            <Route path="/postulaciones" element={<ListaPostulaciones />} />
+            <Route path="/admin" element={<Admin />} />
+            <Route element={<ProtectedAdminRoute />}>
+              <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            </Route>
+            //FORMF2A
+            <Route path="/form2a" element={<Form2ALayout />}>
+              <Route index element={<Navigate to="paso1" replace />} />
+              <Route path="paso1" element={<Formulario2A1 />} />
+              <Route path="paso2" element={<Formulario2A2 />} />
+              <Route path="paso3" element={<Formulario2A3 />} />
+              <Route path="paso4" element={<Formulario2A4 />} />
+              <Route path="paso5" element={<Formulario2A5 />} />
+              <Route path="paso6" element={<Formulario2A6 />} />
+            </Route>
 
-          //FORMF2B
-          <Route path="/form2b" element={<Form2BLayout/>}>
-            <Route index element={<Navigate to="paso1" replace />} />
-            <Route path="paso1" element={<Formulario2B1 />} />
-            <Route path="paso2" element={<Formulario2B2 />} />
-            <Route path="paso3" element={<Formulario2B3 />} />
-            <Route path="paso4" element={<Formulario2B4 />} />
-            <Route path="paso5" element={<Formulario2B5 />} />
-            <Route path="paso6" element={<Formulario2B6 />} />
-            <Route path="paso7" element={<Formulario2B7 />} />
-          
+            //FORMF2B
+            <Route path="/form2b" element={<Form2BLayout/>}>
+              <Route index element={<Navigate to="paso1" replace />} />
+              <Route path="paso1" element={<Formulario2B1 />} />
+              <Route path="paso2" element={<Formulario2B2 />} />
+              <Route path="paso3" element={<Formulario2B3 />} />
+              <Route path="paso4" element={<Formulario2B4 />} />
+              <Route path="paso5" element={<Formulario2B5 />} />
+              <Route path="paso6" element={<Formulario2B6 />} />
+              <Route path="paso7" element={<Formulario2B7 />} />
+            </Route>
           </Route>
-
         </Routes>
       </BrowserRouter>
       </FormProvider>
