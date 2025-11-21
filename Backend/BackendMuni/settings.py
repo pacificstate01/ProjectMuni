@@ -53,7 +53,8 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',
-    'users'
+    'users',
+    'subvencion'
 ]
 AUTH_USER_MODEL = 'users.CustomUser'
 MIDDLEWARE = [
@@ -70,8 +71,12 @@ MIDDLEWARE = [
 RESTFRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
-    )
+    ),
+    'DEFAULT_PERMISSION_CLASSES': (
+        'rest_framework.permissions.IsAuthenticated',  # Make sure this is here
+    ),
 }
+CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173"
    
