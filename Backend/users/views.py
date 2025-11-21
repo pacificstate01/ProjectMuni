@@ -30,5 +30,11 @@ def register_user(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def get_current_user(request):
+    print("=== DEBUG AUTHENTICATION ===")
+    print(f"User: {request.user}")
+    print(f"User is authenticated: {request.user.is_authenticated}")
+    print(f"Authorization header: {request.META.get('HTTP_AUTHORIZATION', 'NOT FOUND')}")
+    print("============================")
+    
     serializer = UserSerializer(request.user)
     return Response(serializer.data)
