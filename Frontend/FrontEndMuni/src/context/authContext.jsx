@@ -1,98 +1,68 @@
 import { createContext, useContext, useState, useEffect } from 'react';
-
+import { authAPI } from '../services/api';
 const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-const login = async (userrut, password) => {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      const storedUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-      
-      // Try to find user by complete RUT (RUT + DV), email, or passport
-      const existingUser = storedUsers.find(user => {
-        // Check if login matches complete RUT (e.g., "209730283")
-        if (user.rutCompleto === userrut) return true;
-        
-        // Check if login matches email
-        if (user.email === userrut) return true;
-        
-        // Check if login matches passport
-        if (user.passport === userrut) return true;
-        
-        // For backwards compatibility, also check individual RUT field
-        if (user.rut === userrut) return true;
-        
-        return false;
+  const login = async (userrut, password) => {
+    try {
+      const response = await authAPI.login({
+        username: userrut,
+        password: password
       });
-
-      if (!existingUser) {
-        reject(new Error("Usuario no encontrado. Por favor regístrate primero."));
-        return;
-      }
-
-      const mockUser = {
-        id: existingUser.id,
-        nombre: existingUser.primerNombre || 'Usuario',
-        apellidos: `${existingUser.primerApellido} ${existingUser.segundoApellido}`,
-        email: existingUser.email,
-        tipoPersona: existingUser.personType || 'natural',
-        ...existingUser
-      };
+  
+      const { access, refresh } = response.data;
       
-      setUser(mockUser);
-      localStorage.setItem('user', JSON.stringify(mockUser));
-      localStorage.setItem('token', 'mock-jwt-token-12345');
-      resolve(mockUser);
-    }, 1000);
-  });
-};
+      // Store tokens
+      localStorage.setItem('access_token', access);
+      localStorage.setItem('refresh_token', refresh);
+      
+      // Get user info
+      const userResponse = await authAPI.getUserInfo();
+      const userData = userResponse.data;
+      
+      setUser(userData);
+      localStorage.setItem('user', JSON.stringify(userData));
+      
+      return { success: true, user: userData };
+    } catch (error) {
+      const errorMessage = error.response?.data?.detail || 'Error de autenticación';
+      return { success: false, error: errorMessage };
+    }
+  };
 
   // Mock register function - saves user to registered users list
   const register = async (userData) => {
-    return new Promise((resolve, reject) => {
-      setTimeout(() => {
-        try {
-          const newUser = {
-            id: Date.now(),
-            ...userData,
-            nombre: userData.primerNombre,
-            apellidos: `${userData.primerApellido} ${userData.segundoApellido}`,
-          };
-          
-          // Save to registered users list
-          const storedUsers = JSON.parse(localStorage.getItem('registeredUsers') || '[]');
-          
-          // Check if user already exists (by email or RUT)
-          const userExists = storedUsers.some(user => 
-            user.email === userData.email || 
-            (userData.rut && user.rut === userData.rut) ||
-            (userData.passport && user.passport === userData.passport)
-          );
-          
-          if (userExists) {
-            reject(new Error("El usuario ya está registrado"));
-            return;
-          }
-          
-          storedUsers.push(newUser);
-          localStorage.setItem('registeredUsers', JSON.stringify(storedUsers));
-          
-        
-          resolve(newUser);
-        } catch (error) {
-          reject(new Error("Error en el registro"));
-        }
-      }, 1000);
-    });
+    try {
+      const response = await authAPI.register(userData);
+      const { access, refresh } = response.data;
+      
+      // Auto-login after registration
+      localStorage.setItem('access_token', access);
+      localStorage.setItem('refresh_token', refresh);
+      
+      const userResponse = await authAPI.getUserInfo();
+      const newUser = userResponse.data;
+      
+      setUser(newUser);
+      localStorage.setItem('user', JSON.stringify(newUser));
+      
+      return { success: true, user: newUser };
+    } catch (error) {
+      const errorMessage = error.response?.data || { 
+        detail: 'Error en el registro' 
+      };
+      return { success: false, error: errorMessage };
+    }
   };
 
   const logout = () => {
     setUser(null);
     localStorage.removeItem('user');
-    localStorage.removeItem('token');
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
   };
   const updateUser = (updatedUserData) => {
     setUser(updatedUserData);
@@ -100,13 +70,26 @@ const login = async (userrut, password) => {
   };
   // Check for existing session on app start
   useEffect(() => {
-    const storedUser = localStorage.getItem('user');
-    const token = localStorage.getItem('token');
-    
-    if (storedUser && token) {
-      setUser(JSON.parse(storedUser));
-    }
-    setLoading(false);
+    const checkAuthStatus = async () => {
+      const token = localStorage.getItem('access_token');
+      const storedUser = localStorage.getItem('user');
+      
+      if (token && storedUser) {
+        try {
+          // Verify token is still valid
+          await authAPI.getUserInfo();
+          setUser(JSON.parse(storedUser));
+        } catch (error) {
+          // Token is invalid, clear storage
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
+          localStorage.removeItem('user');
+        }
+      }
+      setLoading(false);
+    };
+  
+    checkAuthStatus();
   }, []);
 
   return (
