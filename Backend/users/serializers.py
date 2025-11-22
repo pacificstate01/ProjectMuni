@@ -64,6 +64,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
+        print("=== SERIALIZER CREATE DEBUG ===")
+        print("Validated data:", validated_data)
+        print("primer_nombre:", validated_data.get('primer_nombre'))
+        print("primer_apellido:", validated_data.get('primer_apellido')) 
+        print("segundo_apellido:", validated_data.get('segundo_apellido'))
+        print("=============================")
+        
         # Remove password fields before creating the user
         password = validated_data.pop('contraseña')
         validated_data.pop('repetir_contraseña')
@@ -77,6 +84,10 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             password=password,
             **validated_data
         )
+        
+        print("✅ User created:", user)
+        print("✅ User primer_nombre:", user.primer_nombre)
+        print("✅ User primer_apellido:", user.primer_apellido)
         return user
 
 class UserSerializer(serializers.ModelSerializer):
