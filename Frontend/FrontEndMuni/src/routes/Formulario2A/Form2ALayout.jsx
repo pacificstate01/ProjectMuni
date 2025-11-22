@@ -2,7 +2,8 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react"; // Added useRef
 import styles from "../../css/login.module.css";
-import Swal from 'sweetalert2';
+import Swal from "sweetalert2";
+import { formsAPI } from "../../services/api";
 const Form2ALayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -12,8 +13,7 @@ const Form2ALayout = () => {
   const isLastStep = currentStep === "paso6";
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
-  
+
   const stepValidationRef = useRef({});
 
   // Get current year (last 2 digits)
@@ -24,7 +24,7 @@ const Form2ALayout = () => {
     const handleStepValidation = (event) => {
       const { isValid, step, errors: stepErrors } = event.detail;
       setStepValidation((prev) => ({ ...prev, [step]: isValid }));
-      stepValidationRef.current[step] = isValid; 
+      stepValidationRef.current[step] = isValid;
     };
 
     window.addEventListener("stepValidation", handleStepValidation);
@@ -46,7 +46,6 @@ const Form2ALayout = () => {
     fixInputTextColor();
   }, [currentStep]);
 
-  
   const handleSiguiente = (e) => {
     // Trigger validation for current step
     const validationEvent = new CustomEvent("validateStep", {
@@ -59,7 +58,6 @@ const Form2ALayout = () => {
       const currentStepNumber = parseInt(currentStep.replace("paso", ""));
       const nextStep = currentStepNumber + 1;
 
-      
       if (stepValidationRef.current[currentStep]) {
         if (nextStep <= 6) {
           navigate(`/form2a/paso${nextStep}`);
@@ -79,127 +77,168 @@ const Form2ALayout = () => {
     }
   };
   const showConfirmationDialog = () => {
-      return Swal.fire({
-        title: '¿Está seguro de enviar el formulario?',
-        text: "Una vez enviado, no podrá realizar modificaciones.",
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#3085d6',
-        cancelButtonColor: '#d33',
-        confirmButtonText: 'Sí, enviar formulario',
-        cancelButtonText: 'Cancelar',
-        background: '#fff',
-        color: '#000',
-      });
-    };
-  
-    const showSuccessAlert = () => {
-      return Swal.fire({
-        title: '¡Formulario enviado!',
-        text: 'El formulario ha sido enviado correctamente.',
-        icon: 'success',
-        confirmButtonColor: '#3085d6',
-        confirmButtonText: 'Aceptar',
-        background: '#fff',
-        color: '#000'
-      });
-    };
-  
-    const showErrorAlert = (message) => {
-      return Swal.fire({
-        title: 'Error',
-        text: message || 'Ha ocurrido un error al enviar el formulario.',
-        icon: 'error',
-        confirmButtonColor: '#d33',
-        confirmButtonText: 'Aceptar',
-        background: '#fff',
-        color: '#000'
-      });
-    };
-  // Safe way to check if there are errors
-  const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false);
+    return Swal.fire({
+      title: "¿Está seguro de enviar el formulario?",
+      text: "Una vez enviado, no podrá realizar modificaciones.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#3085d6",
+      cancelButtonColor: "#d33",
+      confirmButtonText: "Sí, enviar formulario",
+      cancelButtonText: "Cancelar",
+      background: "#fff",
+      color: "#000",
+    });
+  };
 
-  
+  const showSuccessAlert = () => {
+    return Swal.fire({
+      title: "¡Formulario enviado!",
+      text: "El formulario ha sido enviado correctamente.",
+      icon: "success",
+      confirmButtonColor: "#3085d6",
+      confirmButtonText: "Aceptar",
+      background: "#fff",
+      color: "#000",
+    });
+  };
+
+  const showErrorAlert = (message) => {
+    return Swal.fire({
+      title: "Error",
+      text: message || "Ha ocurrido un error al enviar el formulario.",
+      icon: "error",
+      confirmButtonColor: "#d33",
+      confirmButtonText: "Aceptar",
+      background: "#fff",
+      color: "#000",
+    });
+  };
+  // Safe way to check if there are errors
+  const hasErrors = Object.keys(stepValidation).some(
+    (step) => stepValidation[step] === false
+  );
+
   const handleFinalSubmissionForm2A = async () => {
     if (isSubmitting) return;
-    const confirmation = await showConfirmationDialog();
-    if (!confirmation.isConfirmed) {
-      return; // User cancelled
-    }
     setIsSubmitting(true);
-    
+
     try {
-      const form2AData = getFormData('form2A');
-      console.log('Form data to submit:', form2AData);
-      
-      // For now, just log and navigate to test
-      await new Promise(resolve => setTimeout(resolve, 2000));
-      await showSuccessAlert();
-      console.log('Form 2A would be submitted now!');
-      navigate('/success-form2a');
-      
+      const form2AData = getFormData("form2A");
+
+      const submissionData = {
+        paso1_data: form2AData.paso1?.formData || {},
+        paso2_data: form2AData.paso2?.formData || {},
+        paso3_data: form2AData.paso3?.formData || {},
+        paso4_data: form2AData.paso4?.formData || {},
+        paso5_data: form2AData.paso5?.formData || {},
+        paso6_data: form2AData.paso6?.formData || {},
+        estado: "enviada",
+      };
+
+      const response = await formsAPI.submitForm2A(submissionData);
+
+      if (response.status === 201) {
+        console.log("Form submitted successfully!", response.data);
+        navigate("/success-form2a", {
+          state: { submissionId: response.data.id },
+        });
+      }
     } catch (error) {
-      console.error('Error submitting form 2A:', error);
-      await showErrorAlert('Error al enviar el formulario. Por favor, intente nuevamente.');
+      console.error("Error submitting form 2A:", error);
+      alert("Error al enviar el formulario");
     } finally {
       setIsSubmitting(false);
     }
   };
-  const handleGuardarBorrador = () => {
-      Swal.fire({
-        title: '¿Guardar borrador?',
-        text: "Se guardará el progreso actual del formulario.",
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#3085d6',
-        cancelButtonColor: '#d33',
-        confirmButtonText: 'Sí, guardar',
-        cancelButtonText: 'Cancelar',
-        background: '#fff',
-        color: '#000'
-      }).then((result) => {
-        if (result.isConfirmed) {
-          const form2BData = getFormData('form2B');
-          console.log('📝 Form2B Draft Data:', form2BData);
-          
-          Swal.fire({
-            title: '¡Borrador guardado!',
-            text: 'El borrador ha sido guardado correctamente.',
-            icon: 'success',
-            confirmButtonColor: '#3085d6',
-            background: '#fff',
-            color: '#000'
-          });
-        }
-      });
-    };
-    const handleSubmitForm = () => {
-        // Trigger validation for current step
-        const validationEvent = new CustomEvent("validateStep", {
-          detail: { step: currentStep },
+  const handleGuardarBorrador = async () => {
+    // Show confirmation dialog FIRST
+    const result = await Swal.fire({
+      title: "¿Guardar borrador?",
+      text: "Se guardará el progreso actual del formulario.",
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#3085d6",
+      cancelButtonColor: "#d33",
+      confirmButtonText: "Sí, guardar",
+      cancelButtonText: "Cancelar",
+      background: "#fff",
+      color: "#000",
+    });
+  
+    // If user cancels, stop here
+    if (!result.isConfirmed) {
+      return;
+    }
+  
+    try {
+      const form2AData = getFormData("form2A");
+  
+      const draftData = {
+        paso1_data: form2AData.paso1?.formData || {},
+        paso2_data: form2AData.paso2?.formData || {},
+        paso3_data: form2AData.paso3?.formData || {},
+        paso4_data: form2AData.paso4?.formData || {},
+        paso5_data: form2AData.paso5?.formData || {},
+        paso6_data: form2AData.paso6?.formData || {},
+        estado: "borrador",
+      };
+  
+      console.log("📝 Sending draft to backend:", draftData);
+  
+      const response = await formsAPI.saveForm2ADraft(draftData);
+  
+      if (response.status === 201) {
+        console.log("✅ Draft saved with ID:", response.data.id);
+        
+        Swal.fire({
+          title: "¡Borrador guardado!",
+          text: "El borrador ha sido guardado correctamente.",
+          icon: "success",
+          confirmButtonColor: "#3085d6",
+          background: "#fff",
+          color: "#000",
         });
-        window.dispatchEvent(validationEvent);
-    
-        setTimeout(() => {
-          if (stepValidationRef.current[currentStep]) {
-            console.log("All steps valid, ready to submit Form2B!");
-            handleFinalSubmissionForm2A();
-          } else {
-            // Show validation error
-            Swal.fire({
-              title: 'Formulario incompleto',
-              text: 'Por favor, complete todos los campos requeridos antes de enviar.',
-              icon: 'warning',
-              confirmButtonColor: '#3085d6',
-              confirmButtonText: 'Entendido',
-              background: '#fff',
-              color: '#000'
-            });
-            window.scrollTo(0, 0);
-          }
-        }, 50);
-    };
-    
+      }
+    } catch (error) {
+      console.error("❌ Error saving draft:", error);
+      
+      Swal.fire({
+        title: "Error",
+        text: "Error al guardar el borrador: " + (error.response?.data?.detail || error.message),
+        icon: "error",
+        confirmButtonColor: "#d33",
+        background: "#fff", 
+        color: "#000",
+      });
+    }
+  };
+  const handleSubmitForm = () => {
+    // Trigger validation for current step
+    const validationEvent = new CustomEvent("validateStep", {
+      detail: { step: currentStep },
+    });
+    window.dispatchEvent(validationEvent);
+
+    setTimeout(() => {
+      if (stepValidationRef.current[currentStep]) {
+        console.log("All steps valid, ready to submit Form2B!");
+        handleFinalSubmissionForm2A();
+      } else {
+        // Show validation error
+        Swal.fire({
+          title: "Formulario incompleto",
+          text: "Por favor, complete todos los campos requeridos antes de enviar.",
+          icon: "warning",
+          confirmButtonColor: "#3085d6",
+          confirmButtonText: "Entendido",
+          background: "#fff",
+          color: "#000",
+        });
+        window.scrollTo(0, 0);
+      }
+    }, 50);
+  };
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -232,7 +271,7 @@ const Form2ALayout = () => {
                 </button>
               ))}
             </div>
-            <button 
+            <button
               onClick={handleGuardarBorrador}
               className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
             >
@@ -260,7 +299,9 @@ const Form2ALayout = () => {
             <h3 className="text-red-800 font-semibold">
               Por favor, complete todos los campos requeridos:
             </h3>
-            <p className="text-red-600 mt-2">Hay errores en uno o más pasos del formulario.</p>
+            <p className="text-red-600 mt-2">
+              Hay errores en uno o más pasos del formulario.
+            </p>
           </div>
         )}
 
@@ -303,7 +344,7 @@ const Form2ALayout = () => {
                 <div className="absolute inset-0 bg-gradient-to-r from-green-500 to-green-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
                 <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
                 <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  {isSubmitting ? 'Enviando...' : 'Enviar Formulario'}
+                  {isSubmitting ? "Enviando..." : "Enviar Formulario"}
                 </span>
               </button>
             )}
