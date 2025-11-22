@@ -104,29 +104,52 @@ const Registro = () => {
       setErrors(formErrors);
       return;
     }
-
+  
     setLoading(true);
     setErrors({});
     setSuccessMessage("");
-
+  
     try {
-      // Combine RUT and DV for storage
+      // Transform camelCase to snake_case for Django and map fields correctly
       const registrationData = {
-        ...formData,
-        // Store the complete RUT for login purposes
-        rutCompleto: formData.identificationType === "rut" ? 
+        username: formData.email,
+        contraseña: formData.contraseña,
+        repetir_contraseña: formData.repetirContraseña,
+        email: formData.email,
+        identification_type: formData.identificationType,
+        rut: formData.rut,
+        rut_verificador: formData.rutVerificador,
+        rut_completo: formData.identificationType === "rut" ? 
           `${formData.rut}${formData.rutVerificador.toUpperCase()}` : null,
+        passport: formData.passport,
+        person_type: formData.personType,
+        primer_nombre: formData.primerNombre,
+        segundo_nombre: formData.segundoNombre,
+        primer_apellido: formData.primerApellido,
+        segundo_apellido: formData.segundoApellido,
+        razon_social: formData.razonSocial,
       };
-
-      await register(registrationData);
-      setSuccessMessage("¡Usuario registrado exitosamente! Redirigiendo al login...");
+  
+      console.log("🔍 REACT Registration Data:", JSON.stringify(registrationData, null, 2));
+      console.log("📧 Email:", registrationData.email);
+      console.log("👤 Person type:", registrationData.person_type);
+      console.log("📛 Names:", registrationData.primer_nombre, registrationData.primer_apellido, registrationData.segundo_apellido);
+  
+      const result = await register(registrationData);
       
-      setTimeout(() => {
-        navigate('/');
-      }, 2000);
+      if (result.success) {
+        setSuccessMessage("¡Usuario registrado exitosamente! Redirigiendo al menú...");
+        setTimeout(() => {
+          navigate('/menu');
+        }, 2000);
+      } else {
+        console.log("❌ Backend error:", result.error);
+        setErrors({ general: result.error.detail || JSON.stringify(result.error) });
+      }
       
     } catch (error) {
-      setErrors({ general: error.message });
+      console.error("❌ Registration error:", error);
+      setErrors({ general: error.message || "Error de conexión" });
     } finally {
       setLoading(false);
     }
