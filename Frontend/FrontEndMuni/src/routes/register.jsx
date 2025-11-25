@@ -112,7 +112,9 @@ const Registro = () => {
     try {
       // Transform camelCase to snake_case for Django and map fields correctly
       const registrationData = {
-        username: formData.email,
+        username: formData.identificationType === "rut" 
+        ? `${formData.rut}${formData.rutVerificador.toUpperCase()}`
+        : formData.passport,
         contraseña: formData.contraseña,
         repetir_contraseña: formData.repetirContraseña,
         email: formData.email,
@@ -129,18 +131,14 @@ const Registro = () => {
         segundo_apellido: formData.segundoApellido,
         razon_social: formData.razonSocial,
       };
-  
-      console.log("🔍 REACT Registration Data:", JSON.stringify(registrationData, null, 2));
-      console.log("📧 Email:", registrationData.email);
-      console.log("👤 Person type:", registrationData.person_type);
-      console.log("📛 Names:", registrationData.primer_nombre, registrationData.primer_apellido, registrationData.segundo_apellido);
+
   
       const result = await register(registrationData);
       
       if (result.success) {
-        setSuccessMessage("¡Usuario registrado exitosamente! Redirigiendo al menú...");
+        setSuccessMessage("¡Usuario registrado exitosamente! Redirigiendo al login...");
         setTimeout(() => {
-          navigate('/menu');
+          navigate('/');
         }, 2000);
       } else {
         console.log("❌ Backend error:", result.error);
