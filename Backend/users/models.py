@@ -30,12 +30,21 @@ class CustomUser(AbstractUser):
     
     # Contact
     email = models.EmailField(unique=True)
-    
+    is_inspector = models.BooleanField(default=False)
+    can_create_admins = models.BooleanField(default=False)
+    created_by = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True)
+
     def __str__(self):
-        if self.person_type == 'natural':
-            return f"{self.primer_nombre} {self.primer_apellido}"
-        else:
-            return self.razon_social or self.username
+        if self.is_inspector:
+            role = "Inspector"
+            if self.can_create_admins:
+                role = "Inspector-Jefe"
+            return f"{role} - {self.primer_nombre} {self.primer_apellido}"
+        return f"{self.primer_nombre} {self.primer_apellido}"
+    
+    @property
+    def is_admin_user(self):
+        return self.is_superuser or self.is_inspector
 
     class Meta:
         db_table = 'custom_user'

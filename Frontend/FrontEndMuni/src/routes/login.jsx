@@ -121,7 +121,7 @@ const Login = () => {
                     className="block text-gray-700 text-sm font-bold mb-2"
                     htmlFor="username"
                   >
-                    RUT, Email o Pasaporte <span className="text-red-500">*</span>
+                    RUT o Pasaporte <span className="text-red-500">*</span>
                   </label>
                   <input
                     onChange = {(e) => setUserrut(e.target.value)}
@@ -129,7 +129,7 @@ const Login = () => {
                     className="shadow appearance-none border rounded w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
                     id="username"
                     type="text"
-                    placeholder="Ingresa tu RUT, email o pasaporte"
+                    placeholder="Ingresa tu RUT o pasaporte"
                     disabled={loading}
                   />
                   {errors.userrut && <p className="text-red-500 text-sm mt-1">{errors.userrut}</p>}
