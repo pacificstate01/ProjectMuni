@@ -1,3 +1,4 @@
 Backend/venv/
 .env
 *.env
+Backend/users/management/

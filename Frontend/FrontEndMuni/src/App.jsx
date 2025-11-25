@@ -10,7 +10,7 @@ import {
 import { AuthProvider } from "./context/authContext.jsx";
 import { FormProvider } from "./context/numero_context";
 
-import ProtectedRoute from './routes/ProtectedRoute.jsx';
+import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 //LOGIN, REGISTRO
 import Login from "./routes/login.jsx";
 import Logout from "./routes/logout.jsx";
@@ -35,63 +35,72 @@ import Formulario2B7 from "./routes/Formulario2B/Formulario2B7.jsx";
 
 // MAIN MENU
 import MainMenu from "./routes/MainMenu/menu.jsx";
-import SinPermiso from "./routes/SinPermiso.jsx"
+import SinPermiso from "./routes/SinPermiso.jsx";
+import CreateInspectorForm from "./routes/MainMenu/CreateInspectorForm.jsx";
 // POSTULACIONES
 import ListaPostulaciones from "./routes/MainMenu/ListaPostulaciones.jsx";
 //CUENTA
 import Cuenta from "./routes/MainMenu/cuenta.jsx";
 //ADMIN
 import Admin from "./routes/MainMenu/Admin.jsx";
-import AdminDashboard from './routes/Administrador/AdminDashboard.jsx'
-
+import AdminDashboard from "./routes/Administrador/AdminDashboard.jsx";
 
 const ProtectedAdminRoute = () => {
-  const adminUser = JSON.parse(localStorage.getItem("adminUser"));
-  return adminUser ? <Outlet /> : <Navigate to="/admin" replace />;
+  const adminToken = localStorage.getItem("admin_access_token");
+  const adminUser = localStorage.getItem("admin_user");
+
+  return adminToken && adminUser ? (
+    <Outlet />
+  ) : (
+    <Navigate to="/admin" replace />
+  );
 };
 function App() {
   return (
     <AuthProvider>
       <FormProvider>
-      <BrowserRouter>
-        <Routes>
+        <BrowserRouter>
+          <Routes>
           <Route path="/" element={<Login />} />
-          <Route path="/logout" element={<Logout />} /> 
-          <Route path="/registro" element={<Registro />} />
-          <Route path="/sinpermiso" element={< SinPermiso />}/>
-          <Route element = {<ProtectedRoute/>}>
-            <Route path="/menu" element={<MainMenu />} />
-            <Route path="/cuenta" element={<Cuenta />} />
-            <Route path="/postulaciones" element={<ListaPostulaciones />} />
+            <Route path="/logout" element={<Logout />} /> 
+            <Route path="/registro" element={<Registro />} />
+            <Route path="/sinpermiso" element={<SinPermiso />}/>
             <Route path="/admin" element={<Admin />} />
+
+
+            <Route element={<ProtectedRoute />}>
+              <Route path="/menu" element={<MainMenu />} />
+              <Route path="/cuenta" element={<Cuenta />} />
+              <Route path="/postulaciones" element={<ListaPostulaciones />} />
+
+              //FORMF2A
+              <Route path="/form2a" element={<Form2ALayout />}>
+                <Route index element={<Navigate to="paso1" replace />} />
+                <Route path="paso1" element={<Formulario2A1 />} />
+                <Route path="paso2" element={<Formulario2A2 />} />
+                <Route path="paso3" element={<Formulario2A3 />} />
+                <Route path="paso4" element={<Formulario2A4 />} />
+                <Route path="paso5" element={<Formulario2A5 />} />
+                <Route path="paso6" element={<Formulario2A6 />} />
+              </Route>
+              //FORMF2B
+              <Route path="/form2b" element={<Form2BLayout />}>
+                <Route index element={<Navigate to="paso1" replace />} />
+                <Route path="paso1" element={<Formulario2B1 />} />
+                <Route path="paso2" element={<Formulario2B2 />} />
+                <Route path="paso3" element={<Formulario2B3 />} />
+                <Route path="paso4" element={<Formulario2B4 />} />
+                <Route path="paso5" element={<Formulario2B5 />} />
+                <Route path="paso6" element={<Formulario2B6 />} />
+                <Route path="paso7" element={<Formulario2B7 />} />
+              </Route>
+            </Route>
             <Route element={<ProtectedAdminRoute />}>
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
+              <Route path="/crear-inspector" element={<CreateInspectorForm />} />
             </Route>
-            //FORMF2A
-            <Route path="/form2a" element={<Form2ALayout />}>
-              <Route index element={<Navigate to="paso1" replace />} />
-              <Route path="paso1" element={<Formulario2A1 />} />
-              <Route path="paso2" element={<Formulario2A2 />} />
-              <Route path="paso3" element={<Formulario2A3 />} />
-              <Route path="paso4" element={<Formulario2A4 />} />
-              <Route path="paso5" element={<Formulario2A5 />} />
-              <Route path="paso6" element={<Formulario2A6 />} />
-            </Route>
-
-            //FORMF2B
-            <Route path="/form2b" element={<Form2BLayout/>}>
-              <Route index element={<Navigate to="paso1" replace />} />
-              <Route path="paso1" element={<Formulario2B1 />} />
-              <Route path="paso2" element={<Formulario2B2 />} />
-              <Route path="paso3" element={<Formulario2B3 />} />
-              <Route path="paso4" element={<Formulario2B4 />} />
-              <Route path="paso5" element={<Formulario2B5 />} />
-              <Route path="paso6" element={<Formulario2B6 />} />
-              <Route path="paso7" element={<Formulario2B7 />} />
-            </Route>
-          </Route>
-        </Routes>
-      </BrowserRouter>
+          </Routes>
+        </BrowserRouter>
       </FormProvider>
     </AuthProvider>
   );

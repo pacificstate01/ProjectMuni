@@ -1,64 +1,170 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { adminAPI } from '../../services/api';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('concursos');
+  const [concursos, setConcursos] = useState([]);
+  const [postulaciones, setPostulaciones] = useState([]);
+  const [inspectors, setInspectors] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [stats, setStats] = useState({
+    totalConcursos: 0,
+    totalPostulaciones: 0,
+    postulacionesPendientes: 0,
+    totalUsuarios: 0
+  });
+
+  const adminUser = JSON.parse(localStorage.getItem('admin_user'));
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [activeTab]);
+
+  const loadDashboardData = async () => {
+    setLoading(true);
+    try {
+      // Load data based on active tab
+      switch (activeTab) {
+        case 'concursos':
+          try {
+            const concursosData = await adminAPI.getConcursos();
+            setConcursos(Array.isArray(concursosData) ? concursosData : []);
+          } catch (error) {
+            console.log('Concursos endpoint not available yet');
+            setConcursos([]);
+          }
+          break;
+        case 'postulaciones':
+          try {
+            const postulacionesData = await adminAPI.getPostulaciones();
+            setPostulaciones(Array.isArray(postulacionesData) ? postulacionesData : []);
+          } catch (error) {
+            console.log('Postulaciones endpoint not available yet');
+            setPostulaciones([]);
+          }
+          break;
+        case 'inspectors':
+          try {
+            const inspectorsData = await adminAPI.listInspectors();
+            // The response should be the array directly from your view
+            setInspectors(Array.isArray(inspectorsData) ? inspectorsData : []);
+          } catch (error) {
+            console.log('Inspectors endpoint error:', error);
+            setInspectors([]);
+          }
+          break;
+        default:
+          break;
+      }
   
-  // Sample contests data - same as what users see
-  const [concursos, setConcursos] = useState([
-    {
-      id: 1,
-      name: "Programa Apoyo de Organizaciones Culturales",
-      fechaApertura: "27-10-2025 16:00",
-      fechaCierre: "21-11-2025 15:00",
-      status: "active"
-    },
-    {
-      id: 2, 
-      name: "Fondo de la Música - Asistencia a Mercados FOCO 2026",
-      fechaApertura: "13-10-2025 15:00",
-      fechaCierre: "12-11-2025 15:00",
-      status: "active"
+      // Load stats
+      try {
+        const statsData = await adminAPI.getStats();
+        setStats(statsData || {
+          totalConcursos: 0,
+          totalPostulaciones: 0,
+          postulacionesPendientes: 0,
+          totalUsuarios: 0
+        });
+      } catch (error) {
+        console.log('Stats endpoint not available yet');
+        setStats({
+          totalConcursos: 0,
+          totalPostulaciones: 0,
+          postulacionesPendientes: 0,
+          totalUsuarios: 0
+        });
+      }
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+    } finally {
+      setLoading(false);
     }
-  ]);
+  };
 
   const handleCrearConcurso = () => {
-    // Navigate to create contest form
-    console.log("Crear nuevo concurso");
+    navigate('/admin/crear-concurso');
   };
 
   const handleEditConcurso = (concursoId) => {
-    console.log("Editar concurso:", concursoId);
+    navigate(`/admin/editar-concurso/${concursoId}`);
   };
 
-  const handleDeleteConcurso = (concursoId) => {
+  const handleDeleteConcurso = async (concursoId) => {
     if (window.confirm("¿Estás seguro de eliminar este concurso?")) {
-      setConcursos(concursos.filter(c => c.id !== concursoId));
+      try {
+        await adminAPI.deleteConcurso(concursoId);
+        setConcursos(concursos.filter(c => c.id !== concursoId));
+      } catch (error) {
+        console.error('Error deleting concurso:', error);
+      }
     }
   };
 
   const handleViewStats = (concursoId) => {
-    console.log("Ver estadísticas:", concursoId);
+    navigate(`/admin/estadisticas/${concursoId}`);
+  };
+
+  const handleReviewPostulacion = (postulacionId) => {
+    navigate(`/admin/revisar-postulacion/${postulacionId}`);
+  };
+
+  const handleCreateInspector = () => {
+    navigate('/crear-inspector');
+  };
+
+  const handleToggleInspectorStatus = async (inspectorId, currentStatus) => {
+    try {
+      await adminAPI.toggleInspectorStatus(inspectorId, !currentStatus);
+      loadDashboardData(); // Reload data
+    } catch (error) {
+      console.error('Error toggling inspector status:', error);
+    }
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('adminUser');
-    navigate('/');
+    localStorage.removeItem('admin_access_token');
+    localStorage.removeItem('admin_refresh_token');
+    localStorage.removeItem('admin_user');
+    navigate('/admin');
   };
+
+  // Quick Stats Overview
+  const StatsOverview = () => (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
+        <div className="text-2xl font-bold text-blue-600">{stats.totalConcursos}</div>
+        <div className="text-sm text-blue-800">Concursos Activos</div>
+      </div>
+      <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
+        <div className="text-2xl font-bold text-green-600">{stats.totalPostulaciones}</div>
+        <div className="text-sm text-green-800">Total Postulaciones</div>
+      </div>
+      <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
+        <div className="text-2xl font-bold text-yellow-600">{stats.postulacionesPendientes}</div>
+        <div className="text-sm text-yellow-800">Pendientes de Revisión</div>
+      </div>
+      <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 text-center">
+        <div className="text-2xl font-bold text-purple-600">{stats.totalUsuarios}</div>
+        <div className="text-sm text-purple-800">Usuarios Registrados</div>
+      </div>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       {/* Header */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
         <div className="mb-8">
-          {/* Logo and title with Salir button on the right */}
+          {/* Logo and title with user info and Salir button */}
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
                 src="../images/cnca-footer.jpg"
                 alt="Logo"
-                className="h-auto w-auto"
+                className="h-16 w-auto"
               />
               <div className="text-left">
                 <h1 className="text-xl font-bold text-gray-900">
@@ -67,9 +173,19 @@ const AdminDashboard = () => {
                 <p className="text-sm text-gray-600">
                   Ministerio de las Culturas, las Artes y el Patrimonio
                 </p>
-                <p className="text-sm text-gray-600">
+                <p className="text-sm text-blue-600 font-semibold">
                   Panel de Administración
                 </p>
+                {adminUser && (
+                  <p className="text-xs text-gray-500">
+                    Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
+                    {adminUser.can_create_admins && (
+                      <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
+                        Inspector-Jefe
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
             
@@ -106,91 +222,194 @@ const AdminDashboard = () => {
             </button>
             <button 
               className={`font-medium pb-2 ${
-                activeTab === 'crear-admin' 
+                activeTab === 'inspectors' 
                   ? 'text-blue-600 border-b-2 border-blue-600' 
                   : 'text-gray-500 hover:text-gray-700'
               }`}
-              onClick={() => setActiveTab('crear-admin')}
+              onClick={() => setActiveTab('inspectors')}
             >
-              Crear Admin
+              Inspectores
             </button>
           </div>
         </div>
 
+        {/* Stats Overview */}
+        <StatsOverview />
+
         {/* Content Area */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-          
-          {/* CONCURSOS TAB */}
-          {activeTab === 'concursos' && (
-            <div>
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-2xl font-bold text-gray-800">Concursos Disponibles</h2>
-                <button
-                  onClick={handleCrearConcurso}
-                  className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
-                >
-                  Crear Concurso
-                </button>
-              </div>
-
-              {/* Concursos List */}
-              <div className="space-y-4">
-                {concursos.map(concurso => (
-                  <div key={concurso.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
-                    <div className="flex justify-between items-center">
-                      <div className="flex-1">
-                        <h3 className="font-semibold text-gray-800">{concurso.name}</h3>
-                        <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                          <span>Apertura: {concurso.fechaApertura}</span>
-                          <span>Cierre: {concurso.fechaCierre}</span>
-                          <span className={`px-2 py-1 rounded ${
-                            concurso.status === 'active' ? 'bg-green-100 text-green-800' : 'bg-gray-100'
-                          }`}>
-                            {concurso.status === 'active' ? 'Activo' : 'Inactivo'}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex space-x-2">
-                        <button
-                          onClick={() => handleEditConcurso(concurso.id)}
-                          className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          onClick={() => handleViewStats(concurso.id)}
-                          className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-sm"
-                        >
-                          Stats
-                        </button>
-                        <button
-                          onClick={() => handleDeleteConcurso(concurso.id)}
-                          className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm"
-                        >
-                          Eliminar
-                        </button>
-                      </div>
-                    </div>
+          {loading ? (
+            <div className="text-center py-8">
+              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+              <p className="mt-4 text-gray-600">Cargando...</p>
+            </div>
+          ) : (
+            <>
+              {/* CONCURSOS TAB */}
+              {activeTab === 'concursos' && (
+                <div>
+                  <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-2xl font-bold text-gray-800">Concursos Disponibles</h2>
+                    <button
+                      onClick={handleCrearConcurso}
+                      className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                    >
+                      Crear Concurso
+                    </button>
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
 
-          {/* POSTULACIONES TAB */}
-          {activeTab === 'postulaciones' && (
-            <div>
-              <h2 className="text-2xl font-bold text-gray-800 mb-6">Postulaciones</h2>
-              <p className="text-gray-600 text-center py-8">Funcionalidad en desarrollo...</p>
-            </div>
-          )}
+                  {/* Concursos List */}
+                  <div className="space-y-4">
+                    {concursos.length === 0 ? (
+                      <p className="text-center text-gray-500 py-8">No hay concursos disponibles</p>
+                    ) : (
+                      concursos.map(concurso => (
+                        <div key={concurso.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                          <div className="flex justify-between items-center">
+                            <div className="flex-1">
+                              <h3 className="font-semibold text-gray-800">{concurso.nombre}</h3>
+                              <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+                                <span>Apertura: {new Date(concurso.fecha_apertura).toLocaleDateString()}</span>
+                                <span>Cierre: {new Date(concurso.fecha_cierre).toLocaleDateString()}</span>
+                                <span className={`px-2 py-1 rounded ${
+                                  concurso.activo ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
+                                  {concurso.activo ? 'Activo' : 'Inactivo'}
+                                </span>
+                                <span className="text-blue-600">{concurso.total_postulaciones} postulaciones</span>
+                              </div>
+                            </div>
+                            <div className="flex space-x-2">
+                              <button
+                                onClick={() => handleEditConcurso(concurso.id)}
+                                className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm"
+                              >
+                                Editar
+                              </button>
+                              <button
+                                onClick={() => handleViewStats(concurso.id)}
+                                className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-sm"
+                              >
+                                Stats
+                              </button>
+                              <button
+                                onClick={() => handleDeleteConcurso(concurso.id)}
+                                className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm"
+                              >
+                                Eliminar
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
 
-          {/* CREAR ADMIN TAB */}
-          {activeTab === 'crear-admin' && (
-            <div>
-              <h2 className="text-2xl font-bold text-gray-800 mb-6">Crear Administrador</h2>
-              <p className="text-gray-600 text-center py-8">Funcionalidad en desarrollo...</p>
-            </div>
+              {/* POSTULACIONES TAB */}
+              {activeTab === 'postulaciones' && (
+                <div>
+                  <h2 className="text-2xl font-bold text-gray-800 mb-6">Postulaciones</h2>
+                  
+                  {postulaciones.length === 0 ? (
+                    <p className="text-center text-gray-500 py-8">No hay postulaciones para revisar</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {postulaciones.map(postulacion => (
+                        <div key={postulacion.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                          <div className="flex justify-between items-center">
+                            <div className="flex-1">
+                              <h3 className="font-semibold text-gray-800">
+                                {postulacion.usuario_nombre} - {postulacion.concurso_nombre}
+                              </h3>
+                              <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+                                <span>Postulación ID: {postulacion.id}</span>
+                                <span>Fecha: {new Date(postulacion.fecha_postulacion).toLocaleDateString()}</span>
+                                <span className={`px-2 py-1 rounded ${
+                                  postulacion.estado === 'pendiente' ? 'bg-yellow-100 text-yellow-800' :
+                                  postulacion.estado === 'aprobada' ? 'bg-green-100 text-green-800' :
+                                  'bg-red-100 text-red-800'
+                                }`}>
+                                  {postulacion.estado}
+                                </span>
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => handleReviewPostulacion(postulacion.id)}
+                              className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm"
+                            >
+                              Revisar
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* INSPECTORS TAB */}
+              {activeTab === 'inspectors' && (
+                <div>
+                  <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-2xl font-bold text-gray-800">Gestión de Inspectores</h2>
+                    {adminUser?.can_create_admins && (
+                      <button
+                        onClick={handleCreateInspector}
+                        className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                      >
+                        Crear Inspector
+                      </button>
+                    )}
+                  </div>
+
+                  {inspectors.length === 0 ? (
+                    <p className="text-center text-gray-500 py-8">No hay inspectores registrados</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {inspectors.map(inspector => (
+                        <div key={inspector.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                          <div className="flex justify-between items-center">
+                            <div className="flex-1">
+                              <h3 className="font-semibold text-gray-800">
+                                {inspector.primer_nombre} {inspector.primer_apellido}
+                              </h3>
+                              <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+                                <span>Email: {inspector.email}</span>
+                                <span>RUT: {inspector.rut_completo}</span>
+                                <span className={`px-2 py-1 rounded ${
+                                  inspector.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+                                }`}>
+                                  {inspector.is_active ? 'Activo' : 'Inactivo'}
+                                </span>
+                                {inspector.can_create_admins && (
+                                  <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
+                                    Inspector-Jefe
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {adminUser?.can_create_admins && (
+                              <button
+                                onClick={() => handleToggleInspectorStatus(inspector.id, inspector.is_active)}
+                                className={`px-4 py-2 rounded text-sm ${
+                                  inspector.is_active 
+                                    ? 'bg-red-500 hover:bg-red-600 text-white' 
+                                    : 'bg-green-500 hover:bg-green-600 text-white'
+                                }`}
+                              >
+                                {inspector.is_active ? 'Desactivar' : 'Activar'}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

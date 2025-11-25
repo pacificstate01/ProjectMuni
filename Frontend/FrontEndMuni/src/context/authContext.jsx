@@ -6,26 +6,30 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const login = async (userrut, password) => {
+  const login = async (userIdentifier, password) => {
     try {
+      console.log("🔐 Attempting login with:", userIdentifier);
+      
+      // Just pass whatever they entered as username
+      // Django will check if it matches any user's username field
       const response = await authAPI.login({
-        username: userrut,
+        username: userIdentifier,
         password: password
       });
-  
+
       const { access, refresh } = response.data;
       
       // Store tokens
       localStorage.setItem('access_token', access);
       localStorage.setItem('refresh_token', refresh);
       
-      // Get user info
       const userResponse = await authAPI.getUserInfo();
       const userData = userResponse.data;
       
       setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));
       
+
       return { success: true, user: userData };
     } catch (error) {
       const errorMessage = error.response?.data?.detail || 'Error de autenticación';

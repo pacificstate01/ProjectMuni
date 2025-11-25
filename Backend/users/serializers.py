@@ -84,10 +84,6 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             password=password,
             **validated_data
         )
-        
-        print("✅ User created:", user)
-        print("✅ User primer_nombre:", user.primer_nombre)
-        print("✅ User primer_apellido:", user.primer_apellido)
         return user
 
 class UserSerializer(serializers.ModelSerializer):
@@ -99,3 +95,17 @@ class UserSerializer(serializers.ModelSerializer):
             'person_type', 'primer_nombre', 'segundo_nombre',
             'primer_apellido', 'segundo_apellido', 'razon_social'
         )
+        read_only_fields = (
+            'id', 'username', 'identification_type', 'person_type', 
+            'rut', 'rut_verificador', 'rut_completo', 'passport', 'razon_social'
+        )
+
+class PasswordChangeSerializer(serializers.Serializer):
+    current_password = serializers.CharField(required=True)
+    new_password = serializers.CharField(required=True, validators=[validate_password])
+    confirm_password = serializers.CharField(required=True)
+
+    def validate(self, attrs):
+        if attrs['new_password'] != attrs['confirm_password']:
+            raise serializers.ValidationError({"new_password": "Las contraseñas no coinciden."})
+        return attrs
