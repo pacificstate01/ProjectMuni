@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 
@@ -17,19 +17,62 @@ const CreateInspectorForm = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+  const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
+  
+  // Debug: Log the admin user data
+  useEffect(() => {
+    console.log("=== ADMIN USER DEBUG ===");
+    console.log("Full admin user:", adminUser);
+    console.log("is_superuser:", adminUser.is_superuser);
+    console.log("can_create_admins:", adminUser.can_create_admins);
+    console.log("is_inspector:", adminUser.is_inspector);
+  }, []);
+
+  const isSuperAdmin = adminUser?.is_superuser;
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setFormData((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
+    
+    // RUT validation - only numbers, max 8 digits
+    if (name === 'rut') {
+      const rutValue = value.replace(/\D/g, '').slice(0, 8);
+      setFormData((prev) => ({
+        ...prev,
+        [name]: rutValue,
+      }));
+    }
+    // DV validation - only 1 character, allow K and numbers
+    else if (name === 'rut_verificador') {
+      const dvValue = value.replace(/[^0-9kK]/g, '').slice(0, 1).toUpperCase();
+      setFormData((prev) => ({
+        ...prev,
+        [name]: dvValue,
+      }));
+    }
+    else {
+      setFormData((prev) => ({
+        ...prev,
+        [name]: type === "checkbox" ? checked : value,
+      }));
+    }
+    
     if (error) setError("");
     if (successMessage) setSuccessMessage("");
   };
 
   const onCancel = (e) => {
     navigate(-1);
+  };
+
+  const togglePasswordVisibility = () => {
+    setShowPassword(!showPassword);
+  };
+
+  const toggleConfirmPasswordVisibility = () => {
+    setShowConfirmPassword(!showConfirmPassword);
   };
 
   const handleSuccess = (message) => {
@@ -46,10 +89,32 @@ const CreateInspectorForm = () => {
       can_create_admins: false,
     });
     
-    // Optional: Redirect after delay or show success message
+    // Redirect after delay
     setTimeout(() => {
       navigate('/admin/dashboard');
     }, 2000);
+  };
+
+  const validatePassword = (password) => {
+    const errors = [];
+    
+    if (password.length < 8) {
+      errors.push("Al menos 8 caracteres");
+    }
+    if (!/(?=.*[a-z])/.test(password)) {
+      errors.push("Al menos una letra minúscula");
+    }
+    if (!/(?=.*[A-Z])/.test(password)) {
+      errors.push("Al menos una letra mayúscula");
+    }
+    if (!/(?=.*\d)/.test(password)) {
+      errors.push("Al menos un número");
+    }
+    if (!/(?=.*[@$!%*?&])/.test(password)) {
+      errors.push("Al menos un carácter especial (@$!%*?&)");
+    }
+    
+    return errors;
   };
 
   const handleSubmit = async (e) => {
@@ -68,8 +133,22 @@ const CreateInspectorForm = () => {
       return;
     }
 
+    // Password strength validation
+    const passwordErrors = validatePassword(formData.password);
+    if (passwordErrors.length > 0) {
+      setError(`La contraseña debe contener: ${passwordErrors.join(', ')}`);
+      setLoading(false);
+      return;
+    }
+
     if (!formData.rut) {
       setError("El RUT es requerido");
+      setLoading(false);
+      return;
+    }
+
+    if (formData.rut.length !== 8) {
+      setError("El RUT debe tener exactamente 8 dígitos");
       setLoading(false);
       return;
     }
@@ -161,6 +240,21 @@ const CreateInspectorForm = () => {
                 <p className="text-sm text-blue-600 font-semibold">
                   Crear Nuevo Inspector
                 </p>
+                {adminUser && (
+                  <p className="text-xs text-gray-500">
+                    Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
+                    {isSuperAdmin && (
+                      <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
+                        👑 Super Admin
+                      </span>
+                    )}
+                    {adminUser.can_create_admins && !isSuperAdmin && (
+                      <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
+                        Inspector-Jefe
+                      </span>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -250,7 +344,7 @@ const CreateInspectorForm = () => {
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  RUT *
+                  RUT * (8 dígitos)
                 </label>
                 <input
                   type="text"
@@ -259,13 +353,15 @@ const CreateInspectorForm = () => {
                   onChange={handleInputChange}
                   className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="12345678"
+                  maxLength="8"
                   required
                   disabled={loading || successMessage}
                 />
+                <p className="text-xs text-gray-500 mt-1">Solo números, 8 dígitos</p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  DV *
+                  DV * (1 dígito)
                 </label>
                 <input
                   type="text"
@@ -278,6 +374,7 @@ const CreateInspectorForm = () => {
                   required
                   disabled={loading || successMessage}
                 />
+                <p className="text-xs text-gray-500 mt-1">0-9 o K</p>
               </div>
             </div>
 
@@ -286,53 +383,109 @@ const CreateInspectorForm = () => {
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Contraseña *
                 </label>
-                <input
-                  type="password"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleInputChange}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="••••••••"
-                  required
-                  disabled={loading || successMessage}
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    value={formData.password}
+                    onChange={handleInputChange}
+                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
+                    placeholder="••••••••"
+                    required
+                    disabled={loading || successMessage}
+                  />
+                  <button
+                    type="button"
+                    onClick={togglePasswordVisibility}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    disabled={loading || successMessage}
+                  >
+                    {showPassword ? (
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                      </svg>
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   Confirmar Contraseña *
                 </label>
-                <input
-                  type="password"
-                  name="confirmPassword"
-                  value={formData.confirmPassword}
-                  onChange={handleInputChange}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="••••••••"
-                  required
-                  disabled={loading || successMessage}
-                />
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    name="confirmPassword"
+                    value={formData.confirmPassword}
+                    onChange={handleInputChange}
+                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
+                    placeholder="••••••••"
+                    required
+                    disabled={loading || successMessage}
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleConfirmPasswordVisibility}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    disabled={loading || successMessage}
+                  >
+                    {showConfirmPassword ? (
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                      </svg>
+                    ) : (
+                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+                {formData.confirmPassword && formData.password !== formData.confirmPassword && (
+                  <p className="text-red-500 text-xs mt-1">Las contraseñas no coinciden</p>
+                )}
               </div>
             </div>
 
-            <div className="flex items-start space-x-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
-              <input
-                type="checkbox"
-                name="can_create_admins"
-                checked={formData.can_create_admins}
-                onChange={handleInputChange}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mt-1"
-                disabled={loading || successMessage}
-              />
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  Puede crear más inspectores
-                </label>
-                <p className="text-sm text-gray-500 mt-1">
-                  Este inspector tendrá permisos para crear otros inspectores en el sistema
-                </p>
-              </div>
+            {/* Password Requirements */}
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+              <h4 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h4>
+              <ul className="text-xs text-blue-700 space-y-1">
+                <li className={formData.password.length >= 8 ? 'text-green-600' : ''}>✓ Al menos 8 caracteres</li>
+                <li className={/(?=.*[a-z])/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos una letra minúscula</li>
+                <li className={/(?=.*[A-Z])/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos una letra mayúscula</li>
+                <li className={/(?=.*\d)/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos un número</li>
+                <li className={/(?=.*[@$!%*?&])/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos un carácter especial (@$!%*?&)</li>
+              </ul>
             </div>
+
+            {/* Only show "Puede crear más inspectores" for Super Admin */}
+            {isSuperAdmin && (
+              <div className="flex items-start space-x-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
+                <input
+                  type="checkbox"
+                  name="can_create_admins"
+                  checked={formData.can_create_admins}
+                  onChange={handleInputChange}
+                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mt-1"
+                  disabled={loading || successMessage}
+                />
+                <div>
+                  <label className="block text-sm font-medium text-gray-700">
+                    Puede crear más inspectores
+                  </label>
+                  <p className="text-sm text-gray-500 mt-1">
+                    Este inspector tendrá permisos para crear otros inspectores en el sistema (solo Super Admin puede otorgar este permiso)
+                  </p>
+                </div>
+              </div>
+            )}
 
             <div className="flex justify-end space-x-4 pt-6 border-t border-gray-200">
               <button
