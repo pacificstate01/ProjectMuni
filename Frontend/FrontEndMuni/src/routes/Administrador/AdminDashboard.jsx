@@ -177,15 +177,31 @@ const AdminDashboard = () => {
                   Panel de Administración
                 </p>
                 {adminUser && (
-                  <p className="text-xs text-gray-500">
-                    Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
-                    {adminUser.can_create_admins && (
-                      <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
-                        Inspector-Jefe
-                      </span>
-                    )}
-                  </p>
-                )}
+  <p className="text-xs text-gray-500">
+    Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
+    
+    {/* Super Admin Badge */}
+    {adminUser.is_superuser && (
+      <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
+        👑 Super Admin
+      </span>
+    )}
+    
+    {/* Inspector-Jefe Badge */}
+    {adminUser.can_create_admins && !adminUser.is_superuser && (
+      <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
+        Inspector-Jefe
+      </span>
+    )}
+    
+    {/* Regular Inspector Badge */}
+    {!adminUser.can_create_admins && !adminUser.is_superuser && (
+      <span className="ml-2 bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
+        Inspector
+      </span>
+    )}
+  </p>
+)}
               </div>
             </div>
             
