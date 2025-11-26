@@ -197,6 +197,7 @@ def admin_login(request):
                     'rut_completo': user.rut_completo,
                     'is_inspector': user.is_inspector,
                     'can_create_admins': user.can_create_admins,
+                    'is_superuser': user.is_superuser,
                 },
                 'refresh': str(refresh),
                 'access': str(refresh.access_token),
