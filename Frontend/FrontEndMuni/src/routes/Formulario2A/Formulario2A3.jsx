@@ -34,7 +34,7 @@ const Formulario2A3 = () => {
     ["El desarrollo de actividades de interés común en el ámbito local."],
   ];
 
-  // Listen for validation events
+ 
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso3') {
@@ -118,13 +118,13 @@ const Formulario2A3 = () => {
         funciones de las municipalidades)
       </h2>
 
-      {/* Area Selection */}
+      
       <div className="mb-4">
         <h3 className="text-lg font-medium text-gray-900 mb-2">
           Seleccione el área de destino: *
         </h3>
         
-        {/* Single Selection Table */}
+       
         <div className="overflow-hidden border border-gray-300 rounded-lg">
           <table className="w-full">
             <tbody>
@@ -159,7 +159,7 @@ const Formulario2A3 = () => {
                           )}
                         </div>
 
-                        {/* Cell Text */}
+                      
                         <span
                           className={`text-sm leading-relaxed ${
                             isSelected(cell)
@@ -183,7 +183,7 @@ const Formulario2A3 = () => {
         )}
       </div>
 
-      {/* Selected Item Display */}
+     
       {localFormData.area_destino && (
         <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg">
           <h3 className="text-lg font-semibold text-green-800 mb-2">
@@ -193,7 +193,7 @@ const Formulario2A3 = () => {
         </div>
       )}
 
-      {/* Collaboration Textarea */}
+      
       <div className="mt-6">
         <label
           htmlFor="colaboracion"
@@ -217,10 +217,10 @@ const Formulario2A3 = () => {
         )}
       </div>
 
-      {/* Instructions */}
+      
       <div className="mt-6 text-center text-gray-600 text-sm">
         <p>
-          💡 Haga clic en una celda para seleccionarla (solo se puede
+          Haga clic en una celda para seleccionarla (solo se puede
           seleccionar una)
         </p>
       </div>

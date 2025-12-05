@@ -1,4 +1,3 @@
-# users/urls.py
 from django.urls import path
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from . import views
@@ -13,4 +12,5 @@ urlpatterns = [
     path('admin/login/', views.admin_login, name='admin_login'),
     path('inspectors/create/', views.create_inspector, name='create_inspector'),
     path('inspectors/list/', views.list_inspectors, name='list_inspectors'),
+    path('inspectors/<int:inspector_id>/', views.delete_inspector, name='delete_inspector'),
 ]

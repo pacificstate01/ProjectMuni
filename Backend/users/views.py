@@ -1,4 +1,3 @@
-#users/views.py
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
@@ -17,7 +16,6 @@ def register_user(request):
     if serializer.is_valid():
         user = serializer.save()
         
-        # Generate tokens for auto-login after registration
         refresh = RefreshToken.for_user(user)
         
         return Response({
@@ -54,14 +52,12 @@ def change_password(request):
     serializer = PasswordChangeSerializer(data=request.data)
     
     if serializer.is_valid():
-        # Check current password
         if not user.check_password(serializer.validated_data['current_password']):
             return Response(
                 {"current_password": ["Contraseña actual incorrecta."]},
                 status=status.HTTP_400_BAD_REQUEST
             )
         
-        # Set new password
         user.set_password(serializer.validated_data['new_password'])
         user.save()
         
@@ -71,14 +67,12 @@ def change_password(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_inspector(request):
-    """Create inspector - only admins who can_create_admins can do this"""
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
             {'error': 'No tiene permisos para crear inspectores'},
             status=status.HTTP_403_FORBIDDEN
         )
     
-    # Simple validation
     required_fields = ['email', 'password', 'rut', 'primer_nombre', 'primer_apellido']
     for field in required_fields:
         if field not in request.data:
@@ -87,14 +81,12 @@ def create_inspector(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
     
-    # Check if user already exists
     if CustomUser.objects.filter(email=request.data['email']).exists():
         return Response(
             {'error': 'Ya existe un usuario con este email'},
             status=status.HTTP_400_BAD_REQUEST
         )
     
-    # Build rut_completo properly
     rut = request.data['rut']
     rut_verificador = request.data.get('rut_verificador', '')
     rut_completo = f"{rut}{rut_verificador}" if rut_verificador else rut
@@ -105,7 +97,6 @@ def create_inspector(request):
             status=status.HTTP_400_BAD_REQUEST
         )
     
-    # Create the inspector
     inspector_data = {
         'username': request.data['email'],
         'email': request.data['email'],
@@ -143,7 +134,6 @@ def create_inspector(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_inspectors(request):
-    """List all inspectors"""
     if not request.user.is_inspector:
         return Response(
             {'error': 'No tiene permisos de inspector'},
@@ -156,15 +146,12 @@ def list_inspectors(request):
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def admin_login(request):
-    """
-    Admin/inspector login endpoint
-    Only allows users with is_inspector=True to login
-    """
+
     email = request.data.get('email')
     rut = request.data.get('rut')
     password = request.data.get('password')
     
-    # Try to find user by email or RUT
+ 
     user = None
     if email:
         try:
@@ -177,15 +164,14 @@ def admin_login(request):
         except CustomUser.DoesNotExist:
             pass
     
-    # Check if user exists and is an inspector
+  
     if user and user.is_inspector:
-        # Verify password
         if user.check_password(password):
-            # Update last login
+           
             user.last_login = timezone.now()
             user.save()
             
-            # Generate tokens
+            
             refresh = RefreshToken.for_user(user)
             
             return Response({
@@ -207,3 +193,27 @@ def admin_login(request):
         {'error': 'Credenciales inválidas o usuario no es inspector'},
         status=status.HTTP_401_UNAUTHORIZED
     )
+
+@api_view(['DELETE'])
+@permission_classes([IsAuthenticated])
+def delete_inspector(request, inspector_id):
+    if not request.user.is_inspector or not request.user.can_create_admins:
+        return Response(
+            {'error': 'No tiene permisos para eliminar inspectores'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+    
+    try:
+        inspector = CustomUser.objects.get(id=inspector_id, is_inspector=True)
+        
+        if inspector.id == request.user.id:
+            return Response(
+                {'error': 'No puede eliminarse a sí mismo'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+        
+        inspector.delete()
+        return Response({'message': 'Inspector eliminado exitosamente'})
+        
+    except CustomUser.DoesNotExist:
+        return Response({'error': 'Inspector no encontrado'}, status=404)

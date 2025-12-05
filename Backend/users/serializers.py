@@ -1,4 +1,3 @@
-# users/serializers.py
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
 from .models import CustomUser
@@ -20,11 +19,11 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         }
 
     def validate(self, attrs):
-        # Password validation
+     
         if attrs['contraseña'] != attrs['repetir_contraseña']:
             raise serializers.ValidationError({"contraseña": "Las contraseñas no coinciden."})
         
-        # Identification validation
+
         identification_type = attrs.get('identification_type')
         
         if identification_type == 'rut':
@@ -32,15 +31,13 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"rut": "RUT requerido"})
             if not attrs.get('rut_verificador'):
                 raise serializers.ValidationError({"rut_verificador": "Dígito verificador requerido"})
-            # Create rut_completo for RUT
             attrs['rut_completo'] = f"{attrs['rut']}{attrs['rut_verificador']}"
         elif identification_type == 'passport':
             if not attrs.get('passport'):
                 raise serializers.ValidationError({"passport": "Pasaporte requerido"})
-            # For passport, use passport as rut_completo for login purposes
             attrs['rut_completo'] = attrs['passport']
         
-        # Person type validation
+      
         person_type = attrs.get('person_type')
         
         if person_type == 'natural':
@@ -50,12 +47,11 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"primer_apellido": "Primer apellido requerido"})
             if not attrs.get('segundo_apellido'):
                 raise serializers.ValidationError({"segundo_apellido": "Segundo apellido requerido"})
-            # Clear razon_social for persona natural
+           
             attrs['razon_social'] = None
-        else:  # juridica
+        else:  
             if not attrs.get('razon_social'):
                 raise serializers.ValidationError({"razon_social": "Razón social requerida"})
-            # Clear personal names for persona juridica
             attrs['primer_nombre'] = None
             attrs['segundo_nombre'] = None
             attrs['primer_apellido'] = None
@@ -71,15 +67,15 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         print("segundo_apellido:", validated_data.get('segundo_apellido'))
         print("=============================")
         
-        # Remove password fields before creating the user
+    
         password = validated_data.pop('contraseña')
         validated_data.pop('repetir_contraseña')
         
-        # Set username to email if not provided
+   
         if not validated_data.get('username'):
             validated_data['username'] = validated_data['email']
         
-        # Create the user
+    
         user = CustomUser.objects.create_user(
             password=password,
             **validated_data

@@ -9,7 +9,7 @@ const Formulario2B2 = () => {
 
   const [localFormData, setLocalFormData] = useState({
     objetivoGeneral: '',
-    objetivosEspecificos: ['', '', ''], // Array for 3 specific objectives
+    objetivosEspecificos: ['', '', ''], 
     ...existingData.formData 
   });
 

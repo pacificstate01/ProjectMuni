@@ -32,7 +32,7 @@ const Formulario2A1 = () => {
     ...existingData.formData
   });
 
-  // Listen for validation events from parent
+ 
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso1') {
@@ -61,7 +61,7 @@ const Formulario2A1 = () => {
       [field]: value
     }));
     
-    // Update context
+    
     updateStepFormData('form2A','paso1', field, value);
     
     if (errors[field]) {
@@ -72,7 +72,7 @@ const Formulario2A1 = () => {
     }
   };
 
-  // Table row operations
+  
   const addRow = () => {
     const newDirectiva = [...localFormData.directiva, { cargo: "", nombre: "", cedula: "", telefono: "" }];
     
@@ -81,7 +81,7 @@ const Formulario2A1 = () => {
       directiva: newDirectiva
     }));
     
-    // Update context with new directiva
+    
     updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
   };
 
@@ -94,7 +94,7 @@ const Formulario2A1 = () => {
         directiva: newDirectiva
       }));
       
-      // Update context
+      
       updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
     }
   };
@@ -108,7 +108,7 @@ const Formulario2A1 = () => {
       directiva: newDirectiva
     }));
 
-    // Update context
+   
     updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
 
     const errorKey = `directiva_${index}_${field}`;
@@ -125,7 +125,7 @@ const Formulario2A1 = () => {
   const handleOptionSelect = (option) => {
     setSelectedOption(option);
     
-    // Update both local state and context
+    
     setLocalFormData(prev => ({ ...prev, tipo_cuenta: option }));
     updateStepFormData('form2A','paso1', 'tipo_cuenta', option);
     
@@ -136,11 +136,11 @@ const Formulario2A1 = () => {
     }
   };
 
-  // Validation functions
+  
   const validateForm = () => {
     const newErrors = {};
 
-    // Required field validation
+    
     const requiredFields = [
       'institucion', 'numero_decreto', 'fecha_decreto', 'rut', 
       'domicilio', 'telefono', 'correo', 'banco', 'tipo_cuenta',
@@ -159,7 +159,7 @@ const Formulario2A1 = () => {
       newErrors.correo = "Ingrese un correo electrónico válido";
     }
 
-    // RUT validation (Chilean format)
+    // RUT validation 
     if (localFormData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(localFormData.rut)) {
       newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
     }
@@ -195,7 +195,7 @@ const Formulario2A1 = () => {
     return isValid;
   };
 
-  // Utility function to get error for a field
+  
   const getError = (field) => errors[field];
 
   return (
