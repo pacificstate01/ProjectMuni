@@ -4,7 +4,7 @@ import { useForm } from "../../context/numero_context";
 const Formulario2B4 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
-  // ✅ Load existing data from context
+  //Load existing data from context
   const existingData = getFormData('form2B').paso4;
 
   const [localFormData, setLocalFormData] = useState({
@@ -14,12 +14,12 @@ const Formulario2B4 = () => {
     accionesInclusion: { accion1: '', accion2: '' },
     accionGenero: '',
     accionesAmbiental: { medida: '', accion: '' },
-    ...existingData.formData // ✅ Load saved data
+    ...existingData.formData // Load saved data
   });
 
   const [errors, setErrors] = useState({});
 
-  // ✅ Listen for validation events from parent layout
+  //Listen for validation events from parent layout
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso4') {

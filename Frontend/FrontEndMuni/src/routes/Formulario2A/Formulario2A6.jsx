@@ -40,7 +40,6 @@ const Formulario2A6 = () => {
     }
   }, [existingData.files]);
 
-  // Listen for validation events
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso6') {
@@ -101,7 +100,7 @@ const Formulario2A6 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2A','paso6', 'fecha_presentacion', newFecha);
     
-    // Clear date errors
+    
     if (errors.fecha_presentacion) {
       setErrors(prev => {
         const newErrors = { ...prev };
@@ -120,7 +119,7 @@ const Formulario2A6 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2A','paso6', 'no_residente_info', value);
     
-    // Clear textarea error when user types
+   
     if (errors.no_residente_info) {
       setErrors(prev => ({
         ...prev,
@@ -149,12 +148,12 @@ const Formulario2A6 = () => {
   const validateForm = () => {
     const newErrors = {};
 
-    // Validate non-resident info (textarea) - now required
+    
     if (!localFormData.no_residente_info.trim()) {
       newErrors.no_residente_info = "Debe describir cómo los beneficios del proyecto favorecerán a los habitantes de Arica";
     }
 
-    // Validate required documents (all except doc12 which is optional)
+    
     const requiredDocs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
     requiredDocs.forEach(docNumber => {
       if (!localFormData.documentos[`doc${docNumber}`]) {
@@ -183,7 +182,7 @@ const Formulario2A6 = () => {
       }
     }
 
-    // Validate legal representative
+    
     if (!localFormData.representante_legal.trim()) {
       newErrors.representante_legal = "Nombre del representante legal requerido";
     }
@@ -253,7 +252,7 @@ const Formulario2A6 = () => {
 
   return (
     <div className="w-full mx-auto p-6 bg-white space-y-8">
-      {/* Section VI - Non-resident institutions */}
+      
       <div className={`border rounded-lg p-6 ${
         getError('no_residente_info') ? 'border-red-500 bg-red-50' : 'border-gray-300'
       }`}>

@@ -80,7 +80,7 @@ const Formulario2A2 = () => {
     setFileName("");
     updateStepFile('form2A','paso2', 'documento_representacion', null);
     
-    // Clear any file input element
+   
     const fileInput = document.getElementById('file_input');
     if (fileInput) {
       fileInput.value = '';

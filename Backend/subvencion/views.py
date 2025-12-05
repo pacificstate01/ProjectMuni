@@ -10,7 +10,6 @@ class Form2AViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
-        # Users can only see their own submissions
         return Form2ASubmission.objects.filter(user=self.request.user)
 
     def perform_create(self, serializer):
@@ -18,7 +17,6 @@ class Form2AViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def save_draft(self, request):
-        """Save form as draft - allows partial data"""
         data = request.data.copy()
         data['estado'] = 'borrador'
         
@@ -30,7 +28,6 @@ class Form2AViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def submit(self, request, pk=None):
-        """Submit a draft form"""
         submission = self.get_object()
         if submission.estado == 'borrador':
             submission.estado = 'enviada'
@@ -42,7 +39,6 @@ class Form2AViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'])
     def update_draft(self, request, pk=None):
-        """Update an existing draft"""
         submission = self.get_object()
         if submission.estado != 'borrador':
             return Response(
@@ -67,7 +63,6 @@ class Form2BViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['post'])
     def save_draft(self, request):
-        """Save form as draft - allows partial data"""
         data = request.data.copy()
         data['estado'] = 'borrador'
         
@@ -79,7 +74,6 @@ class Form2BViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['post'])
     def submit(self, request, pk=None):
-        """Submit a draft form"""
         submission = self.get_object()
         if submission.estado == 'borrador':
             submission.estado = 'enviada'
@@ -91,7 +85,6 @@ class Form2BViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=['patch'])
     def update_draft(self, request, pk=None):
-        """Update an existing draft"""
         submission = self.get_object()
         if submission.estado != 'borrador':
             return Response(

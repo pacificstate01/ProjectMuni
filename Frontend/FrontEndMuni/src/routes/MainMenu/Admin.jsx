@@ -57,7 +57,6 @@ const Admin = () => {
         loginTime: new Date().toISOString()
       }));
       
-      // Redirect to admin dashboard
       navigate('/admin/dashboard');
       
     } catch (err) {

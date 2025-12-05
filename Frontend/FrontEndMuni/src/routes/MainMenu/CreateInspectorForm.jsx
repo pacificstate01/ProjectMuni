@@ -172,10 +172,10 @@ const CreateInspectorForm = () => {
     }
 
     try {
-      // Remove confirmPassword before sending and ensure proper RUT format
+      
       const { confirmPassword, ...inspectorData } = formData;
       
-      // Ensure rut_completo is properly formatted for the backend
+      
       inspectorData.rut_completo = `${formData.rut}${formData.rut_verificador}`;
 
       console.log("Sending inspector data:", inspectorData);
@@ -245,7 +245,7 @@ const CreateInspectorForm = () => {
                     Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
                     {isSuperAdmin && (
                       <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-                        👑 Super Admin
+                        Super Admin
                       </span>
                     )}
                     {adminUser.can_create_admins && !isSuperAdmin && (

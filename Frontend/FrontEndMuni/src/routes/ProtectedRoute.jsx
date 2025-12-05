@@ -5,7 +5,7 @@ import { useAuth } from '../context/authContext';
 const ProtectedRoute = () => {
   const { isAuthenticated, loading } = useAuth();
   
-  console.log('🔐 ProtectedRoute - loading:', loading, 'isAuthenticated:', isAuthenticated);
+  console.log('ProtectedRoute - loading:', loading, 'isAuthenticated:', isAuthenticated);
   
   // Show loading while checking authentication
   if (loading) {
@@ -18,11 +18,11 @@ const ProtectedRoute = () => {
   
   // Only redirect if not authenticated AND not loading
   if (!isAuthenticated) {
-    console.log('🚫 Not authenticated - redirecting to sinpermiso');
+    console.log('Not authenticated');
     return <Navigate to="/sinpermiso" replace />;
   }
   
-  console.log('✅ Authenticated - rendering protected content');
+  console.log('Authenticated - rendering protected content');
   return <Outlet />;
 };
 
