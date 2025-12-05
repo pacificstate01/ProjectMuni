@@ -28,7 +28,7 @@ const Formulario2A4 = () => {
   });
 
 
-  // Listen for validation events
+  
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso4') {
@@ -78,7 +78,7 @@ const Formulario2A4 = () => {
       setLocalFormData(newFormData);
       updateStepFormData('form2A','paso4', 'numero_cuotas', value);
 
-      // Validation logic
+      
       if (value === "") {
         setErrors(prev => ({ ...prev, numero_cuotas: "" }));
       } else {
@@ -253,7 +253,7 @@ const Formulario2A4 = () => {
           </div>
         </div>
 
-        {/* Right Column - Programa de Caja */}
+        {/* Programa de Caja */}
         <div className={`border rounded-lg p-4 bg-gray-50 ${
           getError("programa_caja") ? "border-red-500" : "border-gray-300"
         }`}>

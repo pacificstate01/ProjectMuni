@@ -1,13 +1,13 @@
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
-import { useState, useEffect, useRef } from "react"; // Added useRef
+import { useState, useEffect, useRef } from "react"; 
 import styles from "../../css/login.module.css";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
 const Form2ALayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
-  const { getFormData } = useForm(); // Fixed: getFormData is now available
+  const { getFormData } = useForm(); 
 
   const currentStep = location.pathname.split("/").pop();
   const isLastStep = currentStep === "paso6";
@@ -16,10 +16,10 @@ const Form2ALayout = () => {
 
   const stepValidationRef = useRef({});
 
-  // Get current year (last 2 digits)
+  
   const currentYear = new Date().getFullYear().toString().slice(-2);
 
-  // Listen for validation events from child components - UPDATED
+  
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step, errors: stepErrors } = event.detail;
@@ -33,7 +33,6 @@ const Form2ALayout = () => {
     };
   }, []);
 
-  // Efecto para poner color negro en los inputs
   useEffect(() => {
     const fixInputTextColor = () => {
       const allInputs = document.querySelectorAll(
@@ -47,13 +46,12 @@ const Form2ALayout = () => {
   }, [currentStep]);
 
   const handleSiguiente = (e) => {
-    // Trigger validation for current step
     const validationEvent = new CustomEvent("validateStep", {
       detail: { step: currentStep },
     });
     window.dispatchEvent(validationEvent);
 
-    // Use the ref for immediate access
+   
     setTimeout(() => {
       const currentStepNumber = parseInt(currentStep.replace("paso", ""));
       const nextStep = currentStepNumber + 1;
@@ -63,10 +61,9 @@ const Form2ALayout = () => {
           navigate(`/form2a/paso${nextStep}`);
         }
       } else {
-        // Scroll to top to show errors
         window.scrollTo(0, 0);
       }
-    }, 50); // Small delay just to ensure event processing
+    }, 50); 
   };
 
   const handleAtras = (e) => {
@@ -114,7 +111,7 @@ const Form2ALayout = () => {
       color: "#000",
     });
   };
-  // Safe way to check if there are errors
+  
   const hasErrors = Object.keys(stepValidation).some(
     (step) => stepValidation[step] === false
   );
@@ -152,7 +149,6 @@ const Form2ALayout = () => {
     }
   };
   const handleGuardarBorrador = async () => {
-    // Show confirmation dialog FIRST
     const result = await Swal.fire({
       title: "¿Guardar borrador?",
       text: "Se guardará el progreso actual del formulario.",
@@ -166,7 +162,7 @@ const Form2ALayout = () => {
       color: "#000",
     });
   
-    // If user cancels, stop here
+
     if (!result.isConfirmed) {
       return;
     }
@@ -184,12 +180,12 @@ const Form2ALayout = () => {
         estado: "borrador",
       };
   
-      console.log("📝 Sending draft to backend:", draftData);
+      console.log("Sending draft to backend:", draftData);
   
       const response = await formsAPI.saveForm2ADraft(draftData);
   
       if (response.status === 201) {
-        console.log("✅ Draft saved with ID:", response.data.id);
+        console.log("Draft saved with ID:", response.data.id);
         
         Swal.fire({
           title: "¡Borrador guardado!",
@@ -214,7 +210,6 @@ const Form2ALayout = () => {
     }
   };
   const handleSubmitForm = () => {
-    // Trigger validation for current step
     const validationEvent = new CustomEvent("validateStep", {
       detail: { step: currentStep },
     });
@@ -225,7 +220,7 @@ const Form2ALayout = () => {
         console.log("All steps valid, ready to submit Form2B!");
         handleFinalSubmissionForm2A();
       } else {
-        // Show validation error
+       
         Swal.fire({
           title: "Formulario incompleto",
           text: "Por favor, complete todos los campos requeridos antes de enviar.",

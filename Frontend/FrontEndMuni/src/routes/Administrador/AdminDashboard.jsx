@@ -25,7 +25,6 @@ const AdminDashboard = () => {
   const loadDashboardData = async () => {
     setLoading(true);
     try {
-      // Load data based on active tab
       switch (activeTab) {
         case 'concursos':
           try {
@@ -48,7 +47,6 @@ const AdminDashboard = () => {
         case 'inspectors':
           try {
             const inspectorsData = await adminAPI.listInspectors();
-            // The response should be the array directly from your view
             setInspectors(Array.isArray(inspectorsData) ? inspectorsData : []);
           } catch (error) {
             console.log('Inspectors endpoint error:', error);
@@ -59,7 +57,6 @@ const AdminDashboard = () => {
           break;
       }
   
-      // Load stats
       try {
         const statsData = await adminAPI.getStats();
         setStats(statsData || {
@@ -115,12 +112,16 @@ const AdminDashboard = () => {
     navigate('/crear-inspector');
   };
 
-  const handleToggleInspectorStatus = async (inspectorId, currentStatus) => {
-    try {
-      await adminAPI.toggleInspectorStatus(inspectorId, !currentStatus);
-      loadDashboardData(); // Reload data
-    } catch (error) {
-      console.error('Error toggling inspector status:', error);
+  const handleEliminarInspector = async (inspectorId) => {
+    if (window.confirm("¿Estás seguro de eliminar este inspector? Esta acción no se puede deshacer.")) {
+      try {
+        await adminAPI.deleteInspector(inspectorId);
+        // Remove from local state
+        setInspectors(inspectors.filter(inspector => inspector.id !== inspectorId));
+      } catch (error) {
+        console.error('Error deleting inspector:', error);
+        alert('Error al eliminar inspector: ' + (error.response?.data?.error || error.message));
+      }
     }
   };
 
@@ -131,7 +132,6 @@ const AdminDashboard = () => {
     navigate('/admin');
   };
 
-  // Quick Stats Overview
   const StatsOverview = () => (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
@@ -180,21 +180,21 @@ const AdminDashboard = () => {
   <p className="text-xs text-gray-500">
     Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
     
-    {/* Super Admin Badge */}
+    {/* Super Admin */}
     {adminUser.is_superuser && (
       <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-        👑 Super Admin
+        Super Admin
       </span>
     )}
     
-    {/* Inspector-Jefe Badge */}
+    {/* Inspector-Jefe */}
     {adminUser.can_create_admins && !adminUser.is_superuser && (
       <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
-        Inspector-Jefe
+      Inspector-Jefe
       </span>
     )}
     
-    {/* Regular Inspector Badge */}
+    {/* Regular Inspector */}
     {!adminUser.can_create_admins && !adminUser.is_superuser && (
       <span className="ml-2 bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
         Inspector
@@ -236,6 +236,7 @@ const AdminDashboard = () => {
             >
               Postulaciones
             </button>
+
             <button 
               className={`font-medium pb-2 ${
                 activeTab === 'inspectors' 
@@ -246,6 +247,7 @@ const AdminDashboard = () => {
             >
               Inspectores
             </button>
+            
           </div>
         </div>
 
@@ -394,11 +396,6 @@ const AdminDashboard = () => {
                               <div className="flex space-x-4 text-sm text-gray-600 mt-1">
                                 <span>Email: {inspector.email}</span>
                                 <span>RUT: {inspector.rut_completo}</span>
-                                <span className={`px-2 py-1 rounded ${
-                                  inspector.is_active ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                                }`}>
-                                  {inspector.is_active ? 'Activo' : 'Inactivo'}
-                                </span>
                                 {inspector.can_create_admins && (
                                   <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
                                     Inspector-Jefe
@@ -406,16 +403,12 @@ const AdminDashboard = () => {
                                 )}
                               </div>
                             </div>
-                            {adminUser?.can_create_admins && (
+                            {adminUser?.can_create_admins && inspector.id !== adminUser.id && (
                               <button
-                                onClick={() => handleToggleInspectorStatus(inspector.id, inspector.is_active)}
-                                className={`px-4 py-2 rounded text-sm ${
-                                  inspector.is_active 
-                                    ? 'bg-red-500 hover:bg-red-600 text-white' 
-                                    : 'bg-green-500 hover:bg-green-600 text-white'
-                                }`}
+                                onClick={() => handleEliminarInspector(inspector.id)}
+                                className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded text-sm"
                               >
-                                {inspector.is_active ? 'Desactivar' : 'Activar'}
+                                Eliminar
                               </button>
                             )}
                           </div>

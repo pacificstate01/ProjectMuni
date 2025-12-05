@@ -161,11 +161,11 @@ const Cuenta = () => {
       if (errorData) {
         // Handle field-specific errors
         if (typeof errorData === 'object') {
-          // Check for nested errors (like new_password array)
+          
           const firstErrorKey = Object.keys(errorData)[0];
           let errorMessage = errorData[firstErrorKey];
           
-          // If it's an array, take the first element
+          
           if (Array.isArray(errorMessage)) {
             errorMessage = errorMessage[0];
           }
@@ -256,7 +256,7 @@ const Cuenta = () => {
           )}
 
           <form onSubmit={handleSubmit}>
-            {/* Tipo de Persona - Display only */}
+            {/* Tipo de Persona */}
             <div className="mb-8">
               <label className="block text-gray-700 text-sm font-bold mb-4">
                 Tipo de Persona
@@ -404,7 +404,7 @@ const Cuenta = () => {
               </label>
             </div>
 
-            {/* Password Fields - Conditionally Rendered */}
+            {/* Password Fields */}
             {formData.cambiarClave && (
               <div className="mb-8">
                 <div className="text-center mb-6">

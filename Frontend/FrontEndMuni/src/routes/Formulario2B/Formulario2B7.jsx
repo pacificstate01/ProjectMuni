@@ -837,7 +837,7 @@ const Formulario2B7 = () => {
           </div>
         </div>
 
-        {/* Note: Navigation buttons are now handled by the parent Form2BLayout */}
+        
         <div className="text-center text-gray-600 text-sm">
           <p>Use los botones "Siguiente" y "Atrás" en la parte inferior del formulario para navegar</p>
         </div>

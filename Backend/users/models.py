@@ -2,7 +2,7 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 
 class CustomUser(AbstractUser):
-    # Identification fields
+
     identification_type = models.CharField(max_length=20, choices=[
         ('rut', 'RUT'),
         ('passport', 'Pasaporte')
@@ -13,22 +13,21 @@ class CustomUser(AbstractUser):
     rut_completo = models.CharField(max_length=20, blank=True, null=True)
     passport = models.CharField(max_length=50, blank=True, null=True)
     
-    # Person type
+
     person_type = models.CharField(max_length=20, choices=[
         ('natural', 'Persona Natural'),
         ('juridica', 'Persona Jurídica')
     ], default='natural')
-    
-    # Names (for persona natural)
+
     primer_nombre = models.CharField(max_length=100, blank=True, null=True)
     segundo_nombre = models.CharField(max_length=100, blank=True, null=True)
     primer_apellido = models.CharField(max_length=100, blank=True, null=True)
     segundo_apellido = models.CharField(max_length=100, blank=True, null=True)
     
-    # Razon social (for persona juridica)
+
     razon_social = models.CharField(max_length=255, blank=True, null=True)
     
-    # Contact
+   
     email = models.EmailField(unique=True)
     is_inspector = models.BooleanField(default=False)
     can_create_admins = models.BooleanField(default=False)
