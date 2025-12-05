@@ -14,7 +14,7 @@ class Form2ASubmission(models.Model):
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     
-    # Form data stored as JSON to match your React form structure
+
     paso1_data = models.JSONField()  # Identificación de la Institución
     paso2_data = models.JSONField()  # Información del Proyecto
     paso3_data = models.JSONField()  # Presupuesto
@@ -22,7 +22,7 @@ class Form2ASubmission(models.Model):
     paso5_data = models.JSONField()  # Documentos
     paso6_data = models.JSONField()  # Revisión y Envío
     
-    # Status and tracking
+
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
@@ -52,7 +52,7 @@ class Form2BSubmission(models.Model):
         ('rechazada', 'Rechazada'),
     )
     
-    # Basic info
+
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     
@@ -65,13 +65,13 @@ class Form2BSubmission(models.Model):
     paso6_data = models.JSONField()
     paso7_data = models.JSONField()
     
-    # Status and tracking
+  
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     fecha_envio = models.DateTimeField(null=True, blank=True)
     
-    # Evaluation fields
+ 
     comentarios_evaluacion = models.TextField(blank=True)
     evaluado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL, 

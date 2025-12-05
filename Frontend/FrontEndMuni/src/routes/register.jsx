@@ -37,9 +37,7 @@ const Registro = () => {
         [name]: onlyNumbers
       }));
     }
-    // Special handling for DV field - only allow 1 character (K, k, or 0-9)
     else if (name === "rutVerificador") {
-      // Allow only K, k, or digits, and limit to 1 character
       const cleanValue = value.replace(/[^0-9Kk]/g, '').toUpperCase().slice(0, 1);
       setFormData(prev => ({
         ...prev,
@@ -110,7 +108,6 @@ const Registro = () => {
     setSuccessMessage("");
   
     try {
-      // Transform camelCase to snake_case for Django and map fields correctly
       const registrationData = {
         username: formData.identificationType === "rut" 
         ? `${formData.rut}${formData.rutVerificador.toUpperCase()}`
@@ -141,12 +138,12 @@ const Registro = () => {
           navigate('/');
         }, 2000);
       } else {
-        console.log("❌ Backend error:", result.error);
+        console.log("Backend error:", result.error);
         setErrors({ general: result.error.detail || JSON.stringify(result.error) });
       }
       
     } catch (error) {
-      console.error("❌ Registration error:", error);
+      console.error("Registration error:", error);
       setErrors({ general: error.message || "Error de conexión" });
     } finally {
       setLoading(false);

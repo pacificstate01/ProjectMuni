@@ -65,7 +65,7 @@ const Formulario2A5 = () => {
     ...existingData.formData,
   });
 
-  // Listen for validation events
+  
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === "paso5") {
@@ -117,7 +117,7 @@ const Formulario2A5 = () => {
       updatedHistorial
     );
 
-    // Clear errors for this row
+    
     if (errors[`year_${index}`]) {
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -138,7 +138,7 @@ const Formulario2A5 = () => {
     let error = null;
 
     if (row.year) {
-      // Only validate if there is input
+      
       const yearValue = parseInt(row.year, 10);
       const currentSystemYear = new Date().getFullYear();
 
@@ -174,7 +174,7 @@ const Formulario2A5 = () => {
     let error = null;
 
     if (dateValue) {
-      // Only validate if there is a date
+     
       if (!yearValue || errors[`year_${index}`]) {
         error = "Ingrese un año válido primero.";
       } else {
@@ -183,7 +183,6 @@ const Formulario2A5 = () => {
           error = `La fecha no corresponde al año ${yearValue}.`;
         }
       }
-      // Additional validation: submission date cannot be before delivery date
       if (fieldName === "submission_date" && row.delivery_date && !error) {
         const submission = new Date(row.submission_date);
         const delivery = new Date(row.delivery_date);
@@ -231,7 +230,7 @@ const Formulario2A5 = () => {
       updatedHistorial
     );
 
-    // Clear error for this field
+    
     if (errors[`${field}_${index}`]) {
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -244,7 +243,7 @@ const Formulario2A5 = () => {
   const validateForm = () => {
     const newErrors = {};
 
-    // Validate that at least one row has complete data (ALL fields filled)
+    
     const hasCompleteData = localFormData.historial_proyectos.some(
       (row) =>
         row.year &&
@@ -261,7 +260,7 @@ const Formulario2A5 = () => {
         "Debe completar al menos un proyecto completo en el historial (todos los campos son obligatorios)";
     }
 
-    // Validate individual rows that have SOME data (partial validation)
+    
     localFormData.historial_proyectos.forEach((row, index) => {
       const hasSomeData =
         row.year ||
@@ -273,7 +272,7 @@ const Formulario2A5 = () => {
         row.website;
 
       if (hasSomeData) {
-        // If user started filling this row, validate ALL required fields
+        
         if (!row.year) {
           newErrors[`year_${index}`] = "Año requerido";
         }
@@ -298,7 +297,7 @@ const Formulario2A5 = () => {
           newErrors[`website_${index}`] = "Sitio web requerido";
         }
       }
-      // If row is completely empty, no validation needed
+     
     });
 
     setErrors(newErrors);

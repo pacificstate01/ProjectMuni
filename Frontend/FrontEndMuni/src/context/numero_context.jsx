@@ -3,7 +3,6 @@ import React, { createContext, useContext, useState } from 'react';
 
 const FormContext = createContext();
 
-// Create the provider component
 export const FormProvider = ({ children }) => {
   const [allFormsData, setAllFormsData] = useState({
     form2A:{
