@@ -44,6 +44,7 @@ import Cuenta from "./routes/MainMenu/cuenta.jsx";
 //ADMIN
 import Admin from "./routes/MainMenu/Admin.jsx";
 import AdminDashboard from "./routes/Administrador/AdminDashboard.jsx";
+import CreateConcurso from "./routes/Administrador/CreateConcurso.jsx"
 
 const ProtectedAdminRoute = () => {
   const adminToken = localStorage.getItem("admin_access_token");
@@ -98,6 +99,7 @@ function App() {
             <Route element={<ProtectedAdminRoute />}>
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/crear-inspector" element={<CreateInspectorForm />} />
+              <Route path="/admin/crear-concurso" element={< CreateConcurso />}/>
             </Route>
           </Routes>
         </BrowserRouter>

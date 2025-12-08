@@ -22,14 +22,7 @@ const CreateInspectorForm = () => {
 
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
   
-  // Debug: Log the admin user data
-  useEffect(() => {
-    console.log("=== ADMIN USER DEBUG ===");
-    console.log("Full admin user:", adminUser);
-    console.log("is_superuser:", adminUser.is_superuser);
-    console.log("can_create_admins:", adminUser.can_create_admins);
-    console.log("is_inspector:", adminUser.is_inspector);
-  }, []);
+
 
   const isSuperAdmin = adminUser?.is_superuser;
 
