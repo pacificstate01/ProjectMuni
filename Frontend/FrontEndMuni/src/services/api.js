@@ -114,18 +114,24 @@ api.interceptors.response.use(
 
 // ADMIN API 
 export const adminAPI = {
-    login: (credentials) => adminApi.post('/auth/admin/login/', credentials),
-    createInspector: (inspectorData) => adminApi.post('/auth/inspectors/create/', inspectorData),
-    listInspectors: () => adminApi.get('/auth/inspectors/list/').then(res => res.data),
-    
-    // Updated methods with proper data extraction
-    getConcursos: () => adminApi.get('/concursos/').then(res => res.data),
-    getPostulaciones: () => adminApi.get('/postulaciones/').then(res => res.data),
-    getStats: () => adminApi.get('/admin/stats/').then(res => res.data),
-    deleteConcurso: (concursoId) => adminApi.delete(`/concursos/${concursoId}/`),
-    deleteInspector: (inspectorId) => 
-      adminApi.delete(`/auth/inspectors/${inspectorId}/`),
-  };
+  login: (credentials) => adminApi.post('/auth/admin/login/', credentials),
+  createInspector: (inspectorData) => adminApi.post('/auth/inspectors/create/', inspectorData),
+  listInspectors: () => adminApi.get('/auth/inspectors/list/'),
+  deleteInspector: (inspectorId) => adminApi.delete(`/auth/inspectors/${inspectorId}/`),
+  // Concursos methods
+  getConcursos: () => adminApi.get('/concursos/').then(res => res.data),
+  createConcurso: (concursoData) => adminApi.post('/concursos/', concursoData),
+  updateConcurso: (id, concursoData) => adminApi.put(`/concursos/${id}/`, concursoData),
+  deleteConcurso: (concursoId) => adminApi.delete(`/concursos/${concursoId}/`),
+  getConcurso: (id) => adminApi.get(`/concursos/${id}/`).then(res => res.data),
+  
+  // Postulaciones methods
+  getPostulaciones: () => adminApi.get('/postulaciones/').then(res => res.data),
+  createPostulacion: (postulacionData) => adminApi.post('/postulaciones/', postulacionData),
+  
+  // Stats
+  getStats: () => adminApi.get('/admin/stats/').then(res => res.data),
+};
 // Regular user API - uses api instance
 export const authAPI = {
   login: (credentials) => api.post('/auth/token/', credentials),
