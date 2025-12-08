@@ -46,11 +46,12 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'backend',
+    'django_filters',
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',
     'users',
-    'subvencion'
+    'subvencion',
 ]
 AUTH_USER_MODEL = 'users.CustomUser'
 MIDDLEWARE = [
