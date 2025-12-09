@@ -97,9 +97,8 @@ def concursos_disponibles(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def admin_stats(request):
-    # Only allow admin users
     user = request.user
-    if not (user.is_superuser or (hasattr(user, 'can_create_admins') and user.can_create_admins)):
+    if not (user.is_superuser or user.is_staff or hasattr(user, 'can_create_admins') or user.can_create_admins):
         return Response({'error': 'Unauthorized'}, status=403)
     
     stats = {

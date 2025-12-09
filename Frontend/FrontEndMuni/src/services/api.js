@@ -143,21 +143,29 @@ export const authAPI = {
 };
 // Forms API
 export const formsAPI = {
-  // Form 2A endpoints
-  submitForm2A: (formData) => api.post('/subvencion/form2a/', formData),
-  saveForm2ADraft: (formData) => api.post('/subvencion/form2a/save_draft/', formData),
-  getForm2ADrafts: () => api.get('/subvencion/form2a/'),
+  // Form 2A endpoints - Accept single parameter with concurso inside
+  submitForm2A: (formData) => api.post('/subvencion/form2a/', { ...formData, estado: "enviada" }),
+  saveForm2ADraft: (formData) => api.post('/subvencion/form2a/', { ...formData, estado: "borrador" }),
+  getForm2ADrafts: (concursoId = null) => 
+    api.get(concursoId ? `/subvencion/form2a/?concurso=${concursoId}&estado=borrador` : '/subvencion/form2a/'),
+  getMyForm2AForms: () => api.get('/subvencion/form2a/'),
   getForm2ADraft: (id) => api.get(`/subvencion/form2a/${id}/`),
-  updateForm2ADraft: (id, formData) => api.patch(`/subvencion/form2a/${id}/update_draft/`, formData),
-  submitForm2AFinal: (id) => api.post(`/subvencion/form2a/${id}/submit/`),
+  updateForm2ADraft: (id, formData) => 
+    api.patch(`/subvencion/form2a/${id}/`, formData),
+  submitForm2AFinal: (id) => 
+    api.patch(`/subvencion/form2a/${id}/`, { estado: "enviada" }),
   
-  // Form 2B endpoints
+  // Form 2B endpoints - Accept single parameter with concurso inside
   submitForm2B: (formData) => api.post('/subvencion/form2b/', formData),
   saveForm2BDraft: (formData) => api.post('/subvencion/form2b/save_draft/', formData),
-  getForm2BDrafts: () => api.get('/subvencion/form2b/'),
+  getForm2BDrafts: (concursoId = null) => 
+    api.get(concursoId ? `/subvencion/form2b/?concurso=${concursoId}` : '/subvencion/form2b/'),
   getForm2BDraft: (id) => api.get(`/subvencion/form2b/${id}/`),
-  updateForm2BDraft: (id, formData) => api.patch(`/subvencion/form2b/${id}/update_draft/`, formData),
-  submitForm2BFinal: (id) => api.post(`/subvencion/form2b/${id}/submit/`),
+  updateForm2BDraft: (id, formData) => 
+    api.patch(`/subvencion/form2b/${id}/update_draft/`, formData),
+  submitForm2BFinal: (id, concursoId) => 
+    api.post(`/subvencion/form2b/${id}/submit/`, { concurso: concursoId }),
 };
+
 
 export default api;

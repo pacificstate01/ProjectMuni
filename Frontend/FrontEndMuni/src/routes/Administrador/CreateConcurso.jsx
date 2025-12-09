@@ -226,12 +226,6 @@ const CreateConcurso = () => {
                         </div>
                     </div>
                 </form>
-
-                {/* Form Data Preview (Debug) */}
-                <div className="mt-8 p-4 bg-gray-100 rounded-md">
-                    <h3 className="font-semibold mb-2">Vista Previa de Datos:</h3>
-                    <pre className="text-sm">{JSON.stringify(formData, null, 2)}</pre>
-                </div>
             </div>
         </div>
     );

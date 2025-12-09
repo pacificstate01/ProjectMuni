@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
@@ -7,11 +7,17 @@ const Formulario2A1 = () => {
   const navigate = useNavigate();
   const { updateStepFormData, getFormData } = useForm();
   
+  // Get concursoId from outlet context
+  const { concursoId } = useOutletContext();
+  
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
   const existingData = getFormData('form2A').paso1;
+  
+  // Add concursoId to local form data if needed
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId, // Store concursoId in form data
     institucion: "",
     numero_decreto: "",
     fecha_decreto: "",
@@ -32,7 +38,20 @@ const Formulario2A1 = () => {
     ...existingData.formData
   });
 
- 
+  // Update localFormData when concursoId changes
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID in Formulario2A1:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      // Also update in context
+      updateStepFormData('form2A', 'paso1', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
+
+  // Validation event listener
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso1') {
@@ -56,13 +75,15 @@ const Formulario2A1 = () => {
   }, [localFormData, errors]);
 
   const handleInputChange = (field, value) => {
-    setLocalFormData(prev => ({
-      ...prev,
+    const updatedData = {
+      ...localFormData,
       [field]: value
-    }));
+    };
     
+    setLocalFormData(updatedData);
     
-    updateStepFormData('form2A','paso1', field, value);
+    // Update in context
+    updateStepFormData('form2A', 'paso1', field, value);
     
     if (errors[field]) {
       setErrors(prev => ({
@@ -72,30 +93,34 @@ const Formulario2A1 = () => {
     }
   };
 
-  
+  // Add row to directiva table
   const addRow = () => {
     const newDirectiva = [...localFormData.directiva, { cargo: "", nombre: "", cedula: "", telefono: "" }];
     
-    setLocalFormData(prev => ({
-      ...prev,
+    const updatedData = {
+      ...localFormData,
       directiva: newDirectiva
-    }));
+    };
     
+    setLocalFormData(updatedData);
     
-    updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
+    // Update in context
+    updateStepFormData('form2A', 'paso1', 'directiva', newDirectiva);
   };
 
   const removeRow = (index) => {
     if (localFormData.directiva.length > 1) {
       const newDirectiva = localFormData.directiva.filter((_, i) => i !== index);
       
-      setLocalFormData(prev => ({
-        ...prev,
+      const updatedData = {
+        ...localFormData,
         directiva: newDirectiva
-      }));
+      };
       
+      setLocalFormData(updatedData);
       
-      updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
+      // Update in context
+      updateStepFormData('form2A', 'paso1', 'directiva', newDirectiva);
     }
   };
 
@@ -103,13 +128,15 @@ const Formulario2A1 = () => {
     const newDirectiva = [...localFormData.directiva];
     newDirectiva[index][field] = value;
     
-    setLocalFormData(prev => ({
-      ...prev,
+    const updatedData = {
+      ...localFormData,
       directiva: newDirectiva
-    }));
+    };
+    
+    setLocalFormData(updatedData);
 
-   
-    updateStepFormData('form2A','paso1', 'directiva', newDirectiva);
+    // Update in context
+    updateStepFormData('form2A', 'paso1', 'directiva', newDirectiva);
 
     const errorKey = `directiva_${index}_${field}`;
     if (errors[errorKey]) {
@@ -125,9 +152,16 @@ const Formulario2A1 = () => {
   const handleOptionSelect = (option) => {
     setSelectedOption(option);
     
+    // Update local state
+    const updatedData = {
+      ...localFormData,
+      tipo_cuenta: option
+    };
     
-    setLocalFormData(prev => ({ ...prev, tipo_cuenta: option }));
-    updateStepFormData('form2A','paso1', 'tipo_cuenta', option);
+    setLocalFormData(updatedData);
+    
+    // Update in context
+    updateStepFormData('form2A', 'paso1', 'tipo_cuenta', option);
     
     setIsOpen(false);
     
@@ -136,11 +170,16 @@ const Formulario2A1 = () => {
     }
   };
 
-  
+  // Form validation
   const validateForm = () => {
     const newErrors = {};
 
-    
+    // Validate concursoId
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
+
+    // Validate required fields
     const requiredFields = [
       'institucion', 'numero_decreto', 'fecha_decreto', 'rut', 
       'domicilio', 'telefono', 'correo', 'banco', 'tipo_cuenta',
@@ -195,11 +234,13 @@ const Formulario2A1 = () => {
     return isValid;
   };
 
-  
+  // Helper to get error message
   const getError = (field) => errors[field];
 
   return (
     <div className="max-w-2xl mx-auto p-6 bg-white rounded-lg shadow-md">
+
+      
       <h2 className="text-xl font-bold text-blue-800 mb-6 border-b-2 border-blue-200 pb-2">
         I. IDENTIFICACIÓN DE LA INSTITUCIÓN:
       </h2>

@@ -1,10 +1,12 @@
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react"; 
 import styles from "../../css/login.module.css";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
+
 const Form2ALayout = () => {
+  const { concursoId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const { getFormData } = useForm(); 
@@ -16,10 +18,16 @@ const Form2ALayout = () => {
 
   const stepValidationRef = useRef({});
 
-  
+  // Log concursoId to verify it's working
+  useEffect(() => {
+    console.log("Concurso ID in Form2ALayout:", concursoId);
+    if (!concursoId) {
+      console.error("No concursoId found in URL!");
+    }
+  }, [concursoId]);
+
   const currentYear = new Date().getFullYear().toString().slice(-2);
 
-  
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step, errors: stepErrors } = event.detail;
@@ -51,14 +59,13 @@ const Form2ALayout = () => {
     });
     window.dispatchEvent(validationEvent);
 
-   
     setTimeout(() => {
       const currentStepNumber = parseInt(currentStep.replace("paso", ""));
       const nextStep = currentStepNumber + 1;
 
       if (stepValidationRef.current[currentStep]) {
         if (nextStep <= 6) {
-          navigate(`/form2a/paso${nextStep}`);
+          navigate(`/form2a/${concursoId}/paso${nextStep}`);
         }
       } else {
         window.scrollTo(0, 0);
@@ -70,9 +77,10 @@ const Form2ALayout = () => {
     const currentStepNumber = parseInt(currentStep.replace("paso", ""));
     const prevStep = currentStepNumber - 1;
     if (prevStep >= 1) {
-      navigate(`/form2a/paso${prevStep}`);
+      navigate(`/form2a/${concursoId}/paso${prevStep}`);
     }
   };
+
   const showConfirmationDialog = () => {
     return Swal.fire({
       title: "¿Está seguro de enviar el formulario?",
@@ -124,6 +132,8 @@ const Form2ALayout = () => {
       const form2AData = getFormData("form2A");
 
       const submissionData = {
+        // FIXED: Use "concurso" to match API expectation
+        concurso: concursoId,
         paso1_data: form2AData.paso1?.formData || {},
         paso2_data: form2AData.paso2?.formData || {},
         paso3_data: form2AData.paso3?.formData || {},
@@ -133,22 +143,26 @@ const Form2ALayout = () => {
         estado: "enviada",
       };
 
+      console.log("Submitting Form2A with concurso_id:", concursoId, submissionData);
+
+      // FIXED: Pass concursoId as second parameter
       const response = await formsAPI.submitForm2A(submissionData);
 
       if (response.status === 201) {
         console.log("Form submitted successfully!", response.data);
-        navigate("/success-form2a", {
-          state: { submissionId: response.data.id },
-        });
+        await showSuccessAlert();
+        navigate(`/postulaciones`);
       }
     } catch (error) {
       console.error("Error submitting form 2A:", error);
-      alert("Error al enviar el formulario");
+      await showErrorAlert(error.response?.data?.detail || error.message || "Error al enviar el formulario");
     } finally {
       setIsSubmitting(false);
     }
   };
+
   const handleGuardarBorrador = async () => {
+    console.log("🟢 handleGuardarBorrador CALLED!");
     const result = await Swal.fire({
       title: "¿Guardar borrador?",
       text: "Se guardará el progreso actual del formulario.",
@@ -162,15 +176,15 @@ const Form2ALayout = () => {
       color: "#000",
     });
   
-
     if (!result.isConfirmed) {
       return;
     }
-  
     try {
       const form2AData = getFormData("form2A");
   
       const draftData = {
+        // FIXED: Use "concurso" to match API expectation
+        concurso: concursoId,
         paso1_data: form2AData.paso1?.formData || {},
         paso2_data: form2AData.paso2?.formData || {},
         paso3_data: form2AData.paso3?.formData || {},
@@ -180,14 +194,15 @@ const Form2ALayout = () => {
         estado: "borrador",
       };
   
-      console.log("Sending draft to backend:", draftData);
+      console.log("Saving draft with concurso:", concursoId, draftData);
   
+      // FIXED: Pass concursoId as second parameter
       const response = await formsAPI.saveForm2ADraft(draftData);
   
       if (response.status === 201) {
         console.log("Draft saved with ID:", response.data.id);
         
-        Swal.fire({
+        await Swal.fire({
           title: "¡Borrador guardado!",
           text: "El borrador ha sido guardado correctamente.",
           icon: "success",
@@ -195,11 +210,12 @@ const Form2ALayout = () => {
           background: "#fff",
           color: "#000",
         });
+        navigate('/postulaciones');
       }
     } catch (error) {
       console.error("❌ Error saving draft:", error);
       
-      Swal.fire({
+      await Swal.fire({
         title: "Error",
         text: "Error al guardar el borrador: " + (error.response?.data?.detail || error.message),
         icon: "error",
@@ -209,19 +225,22 @@ const Form2ALayout = () => {
       });
     }
   };
-  const handleSubmitForm = () => {
+
+  const handleSubmitForm = async () => {
     const validationEvent = new CustomEvent("validateStep", {
       detail: { step: currentStep },
     });
     window.dispatchEvent(validationEvent);
 
-    setTimeout(() => {
+    setTimeout(async () => {
       if (stepValidationRef.current[currentStep]) {
-        console.log("All steps valid, ready to submit Form2B!");
-        handleFinalSubmissionForm2A();
+        console.log("All steps valid, ready to submit Form2A!");
+        const result = await showConfirmationDialog();
+        if (result.isConfirmed) {
+          await handleFinalSubmissionForm2A();
+        }
       } else {
-       
-        Swal.fire({
+        await Swal.fire({
           title: "Formulario incompleto",
           text: "Por favor, complete todos los campos requeridos antes de enviar.",
           icon: "warning",
@@ -233,6 +252,11 @@ const Form2ALayout = () => {
         window.scrollTo(0, 0);
       }
     }, 50);
+  };
+
+  // Navigate buttons to include concursoId in URLs
+  const navigateToStep = (stepNum) => {
+    navigate(`/form2a/${concursoId}/paso${stepNum}`);
   };
 
   return (
@@ -255,7 +279,7 @@ const Form2ALayout = () => {
                 <button
                   key={num}
                   type="button"
-                  onClick={() => navigate(`/form2a/paso${num}`)}
+                  onClick={() => navigateToStep(num)}
                   className={`w-8 h-8 rounded-full focus:outline-none ${
                     currentStep === `paso${num}`
                       ? "bg-blue-600 text-white"
@@ -266,12 +290,20 @@ const Form2ALayout = () => {
                 </button>
               ))}
             </div>
-            <button
-              onClick={handleGuardarBorrador}
-              className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
-            >
-              Guardar Borrador
-            </button>
+            <div className="space-x-2 flex-col">   
+              <button
+                onClick={() => navigate("/postulaciones")}
+                className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
+              >
+                Volver
+              </button>
+              <button
+                onClick={handleGuardarBorrador}
+                className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
+              >
+                Guardar Borrador
+              </button>
+            </div>
           </div>
 
           <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
@@ -301,7 +333,9 @@ const Form2ALayout = () => {
         )}
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          <Outlet />
+          {/* Pass concursoId to child components via Outlet context */}
+          <Outlet context={{ concursoId }} />
+
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
             {currentStep !== "paso1" && (
               <button
