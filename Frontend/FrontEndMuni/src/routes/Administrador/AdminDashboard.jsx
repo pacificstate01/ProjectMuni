@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { adminAPI } from '../../services/api';
+import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { adminAPI } from "../../services/api";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('concursos');
+  const [activeTab, setActiveTab] = useState("concursos");
   const [concursos, setConcursos] = useState([]);
   const [postulaciones, setPostulaciones] = useState([]);
   const [inspectors, setInspectors] = useState([]);
@@ -13,10 +13,10 @@ const AdminDashboard = () => {
     totalConcursos: 0,
     totalPostulaciones: 0,
     postulacionesPendientes: 0,
-    totalUsuarios: 0
+    totalUsuarios: 0,
   });
 
-  const adminUser = JSON.parse(localStorage.getItem('admin_user'));
+  const adminUser = JSON.parse(localStorage.getItem("admin_user"));
 
   useEffect(() => {
     loadDashboardData();
@@ -26,63 +26,68 @@ const AdminDashboard = () => {
     setLoading(true);
     try {
       switch (activeTab) {
-        case 'concursos':
+        case "concursos":
           try {
             const concursosData = await adminAPI.getConcursos();
             setConcursos(Array.isArray(concursosData) ? concursosData : []);
           } catch (error) {
-            console.log('Concursos endpoint not available yet');
+            console.log("Concursos endpoint not available yet");
             setConcursos([]);
           }
           break;
-        case 'postulaciones':
+        case "postulaciones":
           try {
             const postulacionesData = await adminAPI.getPostulaciones();
-            setPostulaciones(Array.isArray(postulacionesData) ? postulacionesData : []);
+            setPostulaciones(
+              Array.isArray(postulacionesData) ? postulacionesData : []
+            );
           } catch (error) {
-            console.log('Postulaciones endpoint not available yet');
+            console.log("Postulaciones endpoint not available yet");
             setPostulaciones([]);
           }
           break;
-        case 'inspectors':
+        case "inspectors":
           try {
-            const inspectorsData = await adminAPI.listInspectors();
+            const response = await adminAPI.listInspectors();
+            const inspectorsData = response.data;
             setInspectors(Array.isArray(inspectorsData) ? inspectorsData : []);
           } catch (error) {
-            console.log('Inspectors endpoint error:', error);
+            console.log("Inspectors endpoint error:", error);
             setInspectors([]);
           }
           break;
         default:
           break;
       }
-  
+
       try {
         const statsData = await adminAPI.getStats();
-        setStats(statsData || {
-          totalConcursos: 0,
-          totalPostulaciones: 0,
-          postulacionesPendientes: 0,
-          totalUsuarios: 0
-        });
+        setStats(
+          statsData || {
+            totalConcursos: 0,
+            totalPostulaciones: 0,
+            postulacionesPendientes: 0,
+            totalUsuarios: 0,
+          }
+        );
       } catch (error) {
-        console.log('Stats endpoint not available yet');
+        console.log("Stats endpoint not available yet");
         setStats({
           totalConcursos: 0,
           totalPostulaciones: 0,
           postulacionesPendientes: 0,
-          totalUsuarios: 0
+          totalUsuarios: 0,
         });
       }
     } catch (error) {
-      console.error('Error loading dashboard data:', error);
+      console.error("Error loading dashboard data:", error);
     } finally {
       setLoading(false);
     }
   };
 
   const handleCrearConcurso = () => {
-    navigate('/admin/crear-concurso');
+    navigate("/admin/crear-concurso");
   };
 
   const handleEditConcurso = (concursoId) => {
@@ -93,9 +98,9 @@ const AdminDashboard = () => {
     if (window.confirm("¿Estás seguro de eliminar este concurso?")) {
       try {
         await adminAPI.deleteConcurso(concursoId);
-        setConcursos(concursos.filter(c => c.id !== concursoId));
+        setConcursos(concursos.filter((c) => c.id !== concursoId));
       } catch (error) {
-        console.error('Error deleting concurso:', error);
+        console.error("Error deleting concurso:", error);
       }
     }
   };
@@ -109,45 +114,62 @@ const AdminDashboard = () => {
   };
 
   const handleCreateInspector = () => {
-    navigate('/crear-inspector');
+    navigate("/crear-inspector");
   };
 
   const handleEliminarInspector = async (inspectorId) => {
-    if (window.confirm("¿Estás seguro de eliminar este inspector? Esta acción no se puede deshacer.")) {
+    if (
+      window.confirm(
+        "¿Estás seguro de eliminar este inspector? Esta acción no se puede deshacer."
+      )
+    ) {
       try {
         await adminAPI.deleteInspector(inspectorId);
         // Remove from local state
-        setInspectors(inspectors.filter(inspector => inspector.id !== inspectorId));
+        setInspectors(
+          inspectors.filter((inspector) => inspector.id !== inspectorId)
+        );
       } catch (error) {
-        console.error('Error deleting inspector:', error);
-        alert('Error al eliminar inspector: ' + (error.response?.data?.error || error.message));
+        console.error("Error deleting inspector:", error);
+        alert(
+          "Error al eliminar inspector: " +
+            (error.response?.data?.error || error.message)
+        );
       }
     }
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('admin_access_token');
-    localStorage.removeItem('admin_refresh_token');
-    localStorage.removeItem('admin_user');
-    navigate('/admin');
+    localStorage.removeItem("admin_access_token");
+    localStorage.removeItem("admin_refresh_token");
+    localStorage.removeItem("admin_user");
+    navigate("/admin");
   };
 
   const StatsOverview = () => (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-blue-600">{stats.totalConcursos}</div>
+        <div className="text-2xl font-bold text-blue-600">
+          {stats.totalConcursos}
+        </div>
         <div className="text-sm text-blue-800">Concursos Activos</div>
       </div>
       <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-green-600">{stats.totalPostulaciones}</div>
+        <div className="text-2xl font-bold text-green-600">
+          {stats.totalPostulaciones}
+        </div>
         <div className="text-sm text-green-800">Total Postulaciones</div>
       </div>
       <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-yellow-600">{stats.postulacionesPendientes}</div>
+        <div className="text-2xl font-bold text-yellow-600">
+          {stats.postulacionesPendientes}
+        </div>
         <div className="text-sm text-yellow-800">Pendientes de Revisión</div>
       </div>
       <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-purple-600">{stats.totalUsuarios}</div>
+        <div className="text-2xl font-bold text-purple-600">
+          {stats.totalUsuarios}
+        </div>
         <div className="text-sm text-purple-800">Usuarios Registrados</div>
       </div>
     </div>
@@ -177,34 +199,33 @@ const AdminDashboard = () => {
                   Panel de Administración
                 </p>
                 {adminUser && (
-  <p className="text-xs text-gray-500">
-    Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
-    
-    {/* Super Admin */}
-    {adminUser.is_superuser && (
-      <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-        Super Admin
-      </span>
-    )}
-    
-    {/* Inspector-Jefe */}
-    {adminUser.can_create_admins && !adminUser.is_superuser && (
-      <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
-      Inspector-Jefe
-      </span>
-    )}
-    
-    {/* Regular Inspector */}
-    {!adminUser.can_create_admins && !adminUser.is_superuser && (
-      <span className="ml-2 bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
-        Inspector
-      </span>
-    )}
-  </p>
-)}
+                  <p className="text-xs text-gray-500">
+                    Conectado como: {adminUser.primer_nombre}{" "}
+                    {adminUser.primer_apellido}
+                    {/* Super Admin */}
+                    {adminUser.is_superuser && (
+                      <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
+                        Super Admin
+                      </span>
+                    )}
+                    {/* Inspector-Jefe */}
+                    {adminUser.can_create_admins && !adminUser.is_superuser && (
+                      <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
+                        Inspector-Jefe
+                      </span>
+                    )}
+                    {/* Regular Inspector */}
+                    {!adminUser.can_create_admins &&
+                      !adminUser.is_superuser && (
+                        <span className="ml-2 bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
+                          Inspector
+                        </span>
+                      )}
+                  </p>
+                )}
               </div>
             </div>
-            
+
             {/* Salir button on the right side */}
             <button
               onClick={handleLogout}
@@ -213,41 +234,42 @@ const AdminDashboard = () => {
               Salir
             </button>
           </div>
-          
+
           {/* Navigation Tabs */}
           <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">
-            <button 
+            <button
               className={`font-medium pb-2 ${
-                activeTab === 'concursos' 
-                  ? 'text-blue-600 border-b-2 border-blue-600' 
-                  : 'text-gray-500 hover:text-gray-700'
+                activeTab === "concursos"
+                  ? "text-blue-600 border-b-2 border-blue-600"
+                  : "text-gray-500 hover:text-gray-700"
               }`}
-              onClick={() => setActiveTab('concursos')}
+              onClick={() => setActiveTab("concursos")}
             >
               Concursos
             </button>
-            <button 
+            <button
               className={`font-medium pb-2 ${
-                activeTab === 'postulaciones' 
-                  ? 'text-blue-600 border-b-2 border-blue-600' 
-                  : 'text-gray-500 hover:text-gray-700'
+                activeTab === "postulaciones"
+                  ? "text-blue-600 border-b-2 border-blue-600"
+                  : "text-gray-500 hover:text-gray-700"
               }`}
-              onClick={() => setActiveTab('postulaciones')}
+              onClick={() => setActiveTab("postulaciones")}
             >
               Postulaciones
             </button>
-
-            <button 
+              
+            {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
+            <button
               className={`font-medium pb-2 ${
-                activeTab === 'inspectors' 
-                  ? 'text-blue-600 border-b-2 border-blue-600' 
-                  : 'text-gray-500 hover:text-gray-700'
+                activeTab === "inspectors"
+                  ? "text-blue-600 border-b-2 border-blue-600"
+                  : "text-gray-500 hover:text-gray-700"
               }`}
-              onClick={() => setActiveTab('inspectors')}
+              onClick={() => setActiveTab("inspectors")}
             >
               Inspectores
             </button>
-            
+            )}
           </div>
         </div>
 
@@ -264,10 +286,12 @@ const AdminDashboard = () => {
           ) : (
             <>
               {/* CONCURSOS TAB */}
-              {activeTab === 'concursos' && (
+              {activeTab === "concursos" && (
                 <div>
                   <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-2xl font-bold text-gray-800">Concursos Disponibles</h2>
+                    <h2 className="text-2xl font-bold text-gray-800">
+                      Concursos Disponibles
+                    </h2>
                     <button
                       onClick={handleCrearConcurso}
                       className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
@@ -279,22 +303,45 @@ const AdminDashboard = () => {
                   {/* Concursos List */}
                   <div className="space-y-4">
                     {concursos.length === 0 ? (
-                      <p className="text-center text-gray-500 py-8">No hay concursos disponibles</p>
+                      <p className="text-center text-gray-500 py-8">
+                        No hay concursos disponibles
+                      </p>
                     ) : (
-                      concursos.map(concurso => (
-                        <div key={concurso.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                      concursos.map((concurso) => (
+                        <div
+                          key={concurso.id}
+                          className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
+                        >
                           <div className="flex justify-between items-center">
                             <div className="flex-1">
-                              <h3 className="font-semibold text-gray-800">{concurso.nombre}</h3>
+                              <h3 className="font-semibold text-gray-800">
+                                {concurso.nombre}
+                              </h3>
                               <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                                <span>Apertura: {new Date(concurso.fecha_apertura).toLocaleDateString()}</span>
-                                <span>Cierre: {new Date(concurso.fecha_cierre).toLocaleDateString()}</span>
-                                <span className={`px-2 py-1 rounded ${
-                                  concurso.activo ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'
-                                }`}>
-                                  {concurso.activo ? 'Activo' : 'Inactivo'}
+                                <span>
+                                  Apertura:{" "}
+                                  {new Date(
+                                    concurso.fecha_apertura
+                                  ).toLocaleDateString()}
                                 </span>
-                                <span className="text-blue-600">{concurso.total_postulaciones} postulaciones</span>
+                                <span>
+                                  Cierre:{" "}
+                                  {new Date(
+                                    concurso.fecha_cierre
+                                  ).toLocaleDateString()}
+                                </span>
+                                <span
+                                  className={`px-2 py-1 rounded ${
+                                    concurso.activo
+                                      ? "bg-green-100 text-green-800"
+                                      : "bg-gray-100 text-gray-800"
+                                  }`}
+                                >
+                                  {concurso.activo ? "Activo" : "Inactivo"}
+                                </span>
+                                <span className="text-blue-600">
+                                  {concurso.total_postulaciones} postulaciones
+                                </span>
                               </div>
                             </div>
                             <div className="flex space-x-2">
@@ -305,13 +352,9 @@ const AdminDashboard = () => {
                                 Editar
                               </button>
                               <button
-                                onClick={() => handleViewStats(concurso.id)}
-                                className="bg-purple-500 hover:bg-purple-600 text-white px-3 py-1 rounded text-sm"
-                              >
-                                Stats
-                              </button>
-                              <button
-                                onClick={() => handleDeleteConcurso(concurso.id)}
+                                onClick={() =>
+                                  handleDeleteConcurso(concurso.id)
+                                }
                                 className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm"
                               >
                                 Eliminar
@@ -326,35 +369,54 @@ const AdminDashboard = () => {
               )}
 
               {/* POSTULACIONES TAB */}
-              {activeTab === 'postulaciones' && (
+              {activeTab === "postulaciones" && (
                 <div>
-                  <h2 className="text-2xl font-bold text-gray-800 mb-6">Postulaciones</h2>
-                  
+                  <h2 className="text-2xl font-bold text-gray-800 mb-6">
+                    Postulaciones
+                  </h2>
+
                   {postulaciones.length === 0 ? (
-                    <p className="text-center text-gray-500 py-8">No hay postulaciones para revisar</p>
+                    <p className="text-center text-gray-500 py-8">
+                      No hay postulaciones para revisar
+                    </p>
                   ) : (
                     <div className="space-y-4">
-                      {postulaciones.map(postulacion => (
-                        <div key={postulacion.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
+                      {postulaciones.map((postulacion) => (
+                        <div
+                          key={postulacion.id}
+                          className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
+                        >
                           <div className="flex justify-between items-center">
                             <div className="flex-1">
                               <h3 className="font-semibold text-gray-800">
-                                {postulacion.usuario_nombre} - {postulacion.concurso_nombre}
+                                {postulacion.usuario_nombre} -{" "}
+                                {postulacion.concurso_nombre}
                               </h3>
                               <div className="flex space-x-4 text-sm text-gray-600 mt-1">
                                 <span>Postulación ID: {postulacion.id}</span>
-                                <span>Fecha: {new Date(postulacion.fecha_postulacion).toLocaleDateString()}</span>
-                                <span className={`px-2 py-1 rounded ${
-                                  postulacion.estado === 'pendiente' ? 'bg-yellow-100 text-yellow-800' :
-                                  postulacion.estado === 'aprobada' ? 'bg-green-100 text-green-800' :
-                                  'bg-red-100 text-red-800'
-                                }`}>
+                                <span>
+                                  Fecha:{" "}
+                                  {new Date(
+                                    postulacion.fecha_postulacion
+                                  ).toLocaleDateString()}
+                                </span>
+                                <span
+                                  className={`px-2 py-1 rounded ${
+                                    postulacion.estado === "pendiente"
+                                      ? "bg-yellow-100 text-yellow-800"
+                                      : postulacion.estado === "aprobada"
+                                      ? "bg-green-100 text-green-800"
+                                      : "bg-red-100 text-red-800"
+                                  }`}
+                                >
                                   {postulacion.estado}
                                 </span>
                               </div>
                             </div>
                             <button
-                              onClick={() => handleReviewPostulacion(postulacion.id)}
+                              onClick={() =>
+                                handleReviewPostulacion(postulacion.id)
+                              }
                               className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm"
                             >
                               Revisar
@@ -368,10 +430,12 @@ const AdminDashboard = () => {
               )}
 
               {/* INSPECTORS TAB */}
-              {activeTab === 'inspectors' && (
+              {(adminUser?.is_superuser || adminUser?.can_create_admins) && activeTab === "inspectors" && (
                 <div>
                   <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-2xl font-bold text-gray-800">Gestión de Inspectores</h2>
+                    <h2 className="text-2xl font-bold text-gray-800">
+                      Gestión de Inspectores
+                    </h2>
                     {adminUser?.can_create_admins && (
                       <button
                         onClick={handleCreateInspector}
@@ -383,37 +447,80 @@ const AdminDashboard = () => {
                   </div>
 
                   {inspectors.length === 0 ? (
-                    <p className="text-center text-gray-500 py-8">No hay inspectores registrados</p>
+                    <p className="text-center text-gray-500 py-8">
+                      No hay inspectores registrados
+                    </p>
                   ) : (
                     <div className="space-y-4">
-                      {inspectors.map(inspector => (
-                        <div key={inspector.id} className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50">
-                          <div className="flex justify-between items-center">
-                            <div className="flex-1">
-                              <h3 className="font-semibold text-gray-800">
-                                {inspector.primer_nombre} {inspector.primer_apellido}
-                              </h3>
-                              <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                                <span>Email: {inspector.email}</span>
-                                <span>RUT: {inspector.rut_completo}</span>
-                                {inspector.can_create_admins && (
-                                  <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
-                                    Inspector-Jefe
+                      {inspectors.map((inspector) => {
+                        // Determine if this inspector can be deleted
+                        const isCurrentUser = inspector.id === adminUser?.id;
+                        const isSuperAdmin = inspector.is_superuser;
+                        const canDelete =
+                          adminUser?.can_create_admins &&
+                          !isCurrentUser &&
+                          !isSuperAdmin;
+
+                        return (
+                          <div
+                            key={inspector.id}
+                            className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
+                          >
+                            <div className="flex justify-between items-center">
+                              <div className="flex-1">
+                                <h3 className="font-semibold text-gray-800">
+                                  {inspector.primer_nombre}{" "}
+                                  {inspector.primer_apellido}
+                                  
+                                  {inspector.is_superuser && (
+                                    <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
+                                      Super Admin
+                                    </span>
+                                  )}
+                                </h3>
+                                <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+                                  <span>Email: {inspector.email}</span>
+                                  <span>RUT: {inspector.rut_completo}</span>
+                                  {inspector.can_create_admins &&
+                                    !inspector.is_superuser && (
+                                      <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
+                                        Inspector-Jefe
+                                      </span>
+                                    )}
+                                  {!inspector.can_create_admins &&
+                                    !inspector.is_superuser && (
+                                      <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
+                                        Inspector
+                                      </span>
+                                    )}
+                                </div>
+                              </div>
+                              {canDelete && (
+                                <button
+                                  onClick={() =>
+                                    handleEliminarInspector(inspector.id)
+                                  }
+                                  className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded text-sm"
+                                >
+                                  Eliminar
+                                </button>
+                              )}
+                              {isCurrentUser && (
+                                <span className="text-gray-400 text-sm">
+                                  (Tú)
+                                </span>
+                              )}
+                              {isSuperAdmin &&
+                                adminUser?.can_create_admins &&
+                                !adminUser?.is_superuser && (
+                                  <span className="text-gray-400 text-sm">
+                                    No se puede eliminar
                                   </span>
                                 )}
-                              </div>
                             </div>
-                            {adminUser?.can_create_admins && inspector.id !== adminUser.id && (
-                              <button
-                                onClick={() => handleEliminarInspector(inspector.id)}
-                                className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded text-sm"
-                              >
-                                Eliminar
-                              </button>
-                            )}
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

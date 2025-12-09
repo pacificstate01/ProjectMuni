@@ -1,10 +1,14 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 
 const Formulario2A2 = () => {
   const navigate = useNavigate();
+  
+  // Get concursoId from outlet context
+  const { concursoId } = useOutletContext();
+  
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
@@ -12,7 +16,9 @@ const Formulario2A2 = () => {
   
   const existingData = getFormData('form2A').paso2;
   
+  // Add concurso_id to local form data
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId, // Add concurso_id
     nombre: "", 
     rut: "", 
     domicilio: "", 
@@ -25,6 +31,18 @@ const Formulario2A2 = () => {
   const [file, setFile] = useState(existingData.files?.documento_representacion || null);
   const [fileName, setFileName] = useState(""); 
 
+  // Update localFormData when concursoId changes
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID in Formulario2A2:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      // Also update in context
+      updateStepFormData('form2A', 'paso2', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
   
   useEffect(() => {
     if (existingData.files?.documento_representacion) {
@@ -43,10 +61,12 @@ const Formulario2A2 = () => {
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     
-    setLocalFormData(prev => ({
-      ...prev,
+    const updatedData = {
+      ...localFormData,
       [name]: value
-    }));
+    };
+    
+    setLocalFormData(updatedData);
     
     updateStepFormData('form2A','paso2', name, value);
 
@@ -74,13 +94,11 @@ const Formulario2A2 = () => {
     }
   };
 
-  
   const handleClearFile = () => {
     setFile(null);
     setFileName("");
     updateStepFile('form2A','paso2', 'documento_representacion', null);
     
-   
     const fileInput = document.getElementById('file_input');
     if (fileInput) {
       fileInput.value = '';
@@ -112,6 +130,12 @@ const Formulario2A2 = () => {
   const validateForm = () => {
     const newErrors = {};
     
+    // Validate concursoId
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
+    
+    // Validate form fields
     if (!localFormData.nombre.trim()) newErrors.nombre = "Nombre requerido";
     if (!localFormData.rut.trim()) newErrors.rut = "RUT requerido";
     if (!localFormData.domicilio.trim()) newErrors.domicilio = "Domicilio requerido";
@@ -119,14 +143,17 @@ const Formulario2A2 = () => {
     if (!localFormData.telefono.trim()) newErrors.telefono = "Teléfono requerido";
     if (!localFormData.correo.trim()) newErrors.correo = "Correo requerido";
     
+    // Validate file
     if (!file) {
       newErrors.file = "Documento requerido";
     }
     
+    // Email validation
     if (localFormData.correo && !/\S+@\S+\.\S+/.test(localFormData.correo)) {
       newErrors.correo = "Correo electrónico inválido";
     }
 
+    // RUT validation
     if (localFormData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(localFormData.rut)) {
       newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
     }
@@ -139,6 +166,13 @@ const Formulario2A2 = () => {
 
   return (
     <div className="max-w-2xl mx-auto p-6 bg-white rounded-lg shadow-md">
+      {/* Display concursoId for debugging */}
+      <div className="mb-4 p-3 bg-blue-50 rounded-md border border-blue-200">
+        <p className="text-sm text-blue-800">
+          <strong>Concurso ID:</strong> {concursoId || "No disponible"}
+        </p>
+      </div>
+      
       <h2 className="text-xl font-bold text-blue-800 mb-6 border-b-2 border-blue-200 pb-2">
         II. IDENTIFICACIÓN DEL REPRESENTANTE LEGAL:
       </h2>

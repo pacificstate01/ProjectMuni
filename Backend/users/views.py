@@ -3,12 +3,13 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.tokens import RefreshToken
-from django.contrib.auth import authenticate
+from django.contrib.auth import authenticate,get_user_model
 from .models import CustomUser
 from .serializers import UserRegistrationSerializer, UserSerializer,PasswordChangeSerializer  
 from django.utils import timezone
+from django.shortcuts import get_object_or_404
 
-
+User = get_user_model() 
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def register_user(request):
@@ -197,6 +198,13 @@ def admin_login(request):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_inspector(request, inspector_id):
+    current_user = request.user
+    inspector_to_delete = get_object_or_404(User, id=inspector_id)
+    if inspector_to_delete.is_superuser and not current_user.is_superuser:
+        return Response(
+            {'error': 'No tienes permisos para eliminar un Super Admin'},
+            status=403
+        )
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
             {'error': 'No tiene permisos para eliminar inspectores'},
