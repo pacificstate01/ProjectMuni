@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A4 = () => {
+  const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
   const { updateStepFormData,getFormData } = useForm();
   const existingData = getFormData('form2A').paso4;
 
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     monto_total: "",
     numero_cuotas: "",
     plazo_maximo: "",
@@ -26,7 +29,17 @@ const Formulario2A4 = () => {
     },
     ...existingData.formData
   });
-
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      // Also update in context if needed
+      updateStepFormData('form2A', 'paso4', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
 
   
   useEffect(() => {
@@ -123,7 +136,9 @@ const Formulario2A4 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     // Required field validation
     if (!localFormData.monto_total.trim()) {
       newErrors.monto_total = "Monto total requerido";

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../context/authContext';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'; 
 
 const Registro = () => {
   const navigate = useNavigate();
@@ -24,13 +25,15 @@ const Registro = () => {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState("");
+  
+  // Add password visibility states
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     
-    // Special handling for RUT field - only allow numbers and limit to 8 digits
     if (name === "rut") {
-      // Remove any non-digit characters and limit to 8 digits
       const onlyNumbers = value.replace(/\D/g, '').slice(0, 8);
       setFormData(prev => ({
         ...prev,
@@ -51,16 +54,23 @@ const Registro = () => {
       }));
     }
     
-    // Clear errors when user starts typing
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
     }
   };
 
+  // Toggle password visibility
+  const togglePasswordVisibility = () => {
+    setShowPassword(!showPassword);
+  };
+
+  const toggleConfirmPasswordVisibility = () => {
+    setShowConfirmPassword(!showConfirmPassword);
+  };
+
   const validateForm = () => {
     const newErrors = {};
 
-    // RUT/Passport validation
     if (formData.identificationType === "rut") {
       if (!formData.rut.trim()) newErrors.rut = "RUT requerido";
       else if (formData.rut.length !== 8) newErrors.rut = "El RUT debe tener 8 dígitos";
@@ -71,7 +81,6 @@ const Registro = () => {
       if (!formData.passport.trim()) newErrors.passport = "Pasaporte requerido";
     }
 
-    // Name validation for Persona Natural
     if (formData.personType === "natural") {
       if (!formData.primerNombre.trim()) newErrors.primerNombre = "Primer nombre requerido";
       if (!formData.primerApellido.trim()) newErrors.primerApellido = "Primer apellido requerido";
@@ -80,11 +89,9 @@ const Registro = () => {
       if (!formData.razonSocial.trim()) newErrors.razonSocial = "Razón social requerida";
     }
 
-    // Email validation
     if (!formData.email.trim()) newErrors.email = "Email requerido";
     else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Email inválido";
 
-    // Password validation
     if (!formData.contraseña.trim()) newErrors.contraseña = "Contraseña requerida";
     else if (formData.contraseña.length < 6) newErrors.contraseña = "La contraseña debe tener al menos 6 caracteres";
     
@@ -110,8 +117,8 @@ const Registro = () => {
     try {
       const registrationData = {
         username: formData.identificationType === "rut" 
-        ? `${formData.rut}${formData.rutVerificador.toUpperCase()}`
-        : formData.passport,
+          ? `${formData.rut}${formData.rutVerificador.toUpperCase()}`
+          : formData.passport,
         contraseña: formData.contraseña,
         repetir_contraseña: formData.repetirContraseña,
         email: formData.email,
@@ -129,7 +136,6 @@ const Registro = () => {
         razon_social: formData.razonSocial,
       };
 
-  
       const result = await register(registrationData);
       
       if (result.success) {
@@ -333,7 +339,6 @@ const Registro = () => {
 
             {/* Dynamic Fields based on Person Type */}
             {formData.personType === "natural" ? (
-              /* Persona Natural Fields */
               <div className="space-y-6 mb-6">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
@@ -407,7 +412,6 @@ const Registro = () => {
                 </div>
               </div>
             ) : (
-              /* Persona Jurídica Fields */
               <div className="mb-6">
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
@@ -448,40 +452,72 @@ const Registro = () => {
               {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email}</p>}
             </div>
 
-            {/* Passwords */}
+            {/* Passwords with Toggle */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
                   Contraseña *
                 </label>
-                <input
-                  type="password"
-                  name="contraseña"
-                  value={formData.contraseña}
-                  onChange={handleInputChange}
-                  className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.contraseña ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                  placeholder="Contraseña"
-                  disabled={loading}
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="contraseña"
+                    value={formData.contraseña}
+                    onChange={handleInputChange}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${
+                      errors.contraseña ? 'border-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Contraseña"
+                    disabled={loading}
+                  />
+                  <button
+                    type="button"
+                    onClick={togglePasswordVisibility}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    disabled={loading}
+                  >
+                    {showPassword ? (
+                      <EyeSlashIcon className="h-5 w-5" />
+                    ) : (
+                      <EyeIcon className="h-5 w-5" />
+                    )}
+                  </button>
+                </div>
                 {errors.contraseña && <p className="text-red-500 text-xs mt-1">{errors.contraseña}</p>}
+                <p className="text-gray-500 text-xs mt-1">
+                  Mínimo 6 caracteres
+                </p>
               </div>
+              
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
                   Repita Contraseña *
                 </label>
-                <input
-                  type="password"
-                  name="repetirContraseña"
-                  value={formData.repetirContraseña}
-                  onChange={handleInputChange}
-                  className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                    errors.repetirContraseña ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                  placeholder="Repita contraseña"
-                  disabled={loading}
-                />
+                <div className="relative">
+                  <input
+                    type={showConfirmPassword ? "text" : "password"}
+                    name="repetirContraseña"
+                    value={formData.repetirContraseña}
+                    onChange={handleInputChange}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${
+                      errors.repetirContraseña ? 'border-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder="Repita contraseña"
+                    disabled={loading}
+                  />
+                  <button
+                    type="button"
+                    onClick={toggleConfirmPasswordVisibility}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    disabled={loading}
+                  >
+                    {showConfirmPassword ? (
+                      <EyeSlashIcon className="h-5 w-5" />
+                    ) : (
+                      <EyeIcon className="h-5 w-5" />
+                    )}
+                  </button>
+                </div>
                 {errors.repetirContraseña && <p className="text-red-500 text-xs mt-1">{errors.repetirContraseña}</p>}
               </div>
             </div>

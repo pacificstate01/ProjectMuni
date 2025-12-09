@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom"; 
 const Formulario2A6 = () => {
+  const { concursoId } = useOutletContext();
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   
   
   const existingData = getFormData('form2A').paso6;
 
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId, 
     no_residente_info: '',
     documentos: {
       doc1: null, doc2: null, doc3: null,
@@ -24,7 +26,17 @@ const Formulario2A6 = () => {
   });
 
   const [errors, setErrors] = useState({});
-
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      // Also update in context if needed
+      updateStepFormData('form2A', 'paso6', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
 
   useEffect(() => {
     if (existingData.files) {
@@ -147,7 +159,9 @@ const Formulario2A6 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     
     if (!localFormData.no_residente_info.trim()) {
       newErrors.no_residente_info = "Debe describir cómo los beneficios del proyecto favorecerán a los habitantes de Arica";

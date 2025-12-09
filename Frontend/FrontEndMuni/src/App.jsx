@@ -9,7 +9,7 @@ import {
 } from "react-router-dom";
 import { AuthProvider } from "./context/authContext.jsx";
 import { FormProvider } from "./context/numero_context";
-
+import { adminAPI } from "./services/api.js";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 //LOGIN, REGISTRO
 import Login from "./routes/login.jsx";
@@ -39,6 +39,7 @@ import SinPermiso from "./routes/SinPermiso.jsx";
 import CreateInspectorForm from "./routes/MainMenu/CreateInspectorForm.jsx";
 // POSTULACIONES
 import ListaPostulaciones from "./routes/MainMenu/ListaPostulaciones.jsx";
+import PostularMainPage from "./routes/MainMenu/PostularMainPage.jsx";
 //CUENTA
 import Cuenta from "./routes/MainMenu/cuenta.jsx";
 //ADMIN
@@ -73,9 +74,9 @@ function App() {
               <Route path="/menu" element={<MainMenu />} />
               <Route path="/cuenta" element={<Cuenta />} />
               <Route path="/postulaciones" element={<ListaPostulaciones />} />
-
+              <Route path="/postulacionmenu/:concursoId" element={<PostularMainPage />} />
               //FORMF2A
-              <Route path="/form2a" element={<Form2ALayout />}>
+              <Route path="/form2a/:concursoId" element={<Form2ALayout />}>
                 <Route index element={<Navigate to="paso1" replace />} />
                 <Route path="paso1" element={<Formulario2A1 />} />
                 <Route path="paso2" element={<Formulario2A2 />} />
@@ -85,7 +86,7 @@ function App() {
                 <Route path="paso6" element={<Formulario2A6 />} />
               </Route>
               //FORMF2B
-              <Route path="/form2b" element={<Form2BLayout />}>
+              <Route path="/form2b/:concursoId" element={<Form2BLayout />}>
                 <Route index element={<Navigate to="paso1" replace />} />
                 <Route path="paso1" element={<Formulario2B1 />} />
                 <Route path="paso2" element={<Formulario2B2 />} />
