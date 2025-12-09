@@ -1,13 +1,15 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate,useOutletContext  } from "react-router-dom";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A3 = () => {
+  const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
   const { updateStepFormData,getFormData } = useForm();
   const existingData = getFormData('form2A').paso3;
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     area_destino: "",
     colaboracion_municipal: "",
     ...existingData.formData
@@ -34,7 +36,17 @@ const Formulario2A3 = () => {
     ["El desarrollo de actividades de interés común en el ámbito local."],
   ];
 
- 
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      // Also update in context if needed
+      updateStepFormData('form2A', 'paso3', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso3') {
@@ -95,7 +107,9 @@ const Formulario2A3 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     if (!localFormData.area_destino.trim()) {
       newErrors.area_destino = "Debe seleccionar un área de destino";
     }

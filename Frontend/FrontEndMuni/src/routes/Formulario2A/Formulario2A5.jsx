@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2A5 = () => {
+  const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
   const { updateStepFormData, getFormData } = useForm();
   const existingData = getFormData("form2A").paso5;
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId, 
     historial_proyectos: [
       {
         year: "",
@@ -64,7 +66,17 @@ const Formulario2A5 = () => {
     ],
     ...existingData.formData,
   });
-
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      // Also update in context if needed
+      updateStepFormData('form2A', 'paso5', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
   
   useEffect(() => {
     const handleValidateStep = (event) => {
@@ -242,7 +254,9 @@ const Formulario2A5 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     
     const hasCompleteData = localFormData.historial_proyectos.some(
       (row) =>

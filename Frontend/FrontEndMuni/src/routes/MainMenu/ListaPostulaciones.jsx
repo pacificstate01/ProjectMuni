@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from "react-router-dom";
 import api from '../../services/api';
+import { formsAPI } from '../../services/api';
 
 const ListaPostulaciones = () => {
   const currentYear = new Date().getFullYear();
@@ -9,7 +10,7 @@ const ListaPostulaciones = () => {
   
   const [concursos, setConcursos] = useState([]);
   const [misPostulaciones, setMisPostulaciones] = useState([]);
-  const [activeTab, setActiveTab] = useState('concursos'); // ADDED: State for active tab
+  const [activeTab, setActiveTab] = useState('concursos');
   const [filteredConcursos, setFilteredConcursos] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -23,7 +24,6 @@ const ListaPostulaciones = () => {
     searchText: ''
   });
 
-  // Fetch data based on active tab
   useEffect(() => {
     if (activeTab === 'concursos') {
       fetchConcursos();
@@ -32,7 +32,6 @@ const ListaPostulaciones = () => {
     }
   }, [activeTab]);
 
-  // Apply filters whenever filters or concursos change
   useEffect(() => {
     if (activeTab === 'concursos') {
       applyFilters();
@@ -77,17 +76,98 @@ const ListaPostulaciones = () => {
     setLoading(true);
     setError('');
     try {
-      const response = await api.get('/postulaciones/');
+      const [form2aResponse, form2bResponse] = await Promise.all([
+        api.get('/subvencion/form2a/'),
+        api.get('/subvencion/form2b/'),
+      ]);
+
+      const formsByConcurso = {};
       
-      let postulacionesList = [];
+      const form2aData = Array.isArray(form2aResponse.data) ? form2aResponse.data : [];
+      form2aData.forEach(form => {
+        if (form.concurso) {
+          const concursoId = form.concurso;
+          if (!formsByConcurso[concursoId]) {
+            formsByConcurso[concursoId] = {
+              concurso_id: concursoId,
+              form2a: [],
+              form2b: [],
+              concurso_info: null
+            };
+          }
+          formsByConcurso[concursoId].form2a.push({
+            id: form.id,
+            estado: form.estado || 'borrador',
+          });
+        }
+      });
+
+      const form2bData = Array.isArray(form2bResponse.data) ? form2bResponse.data : [];
+      form2bData.forEach(form => {
+        if (form.concurso) {
+          const concursoId = form.concurso;
+          if (!formsByConcurso[concursoId]) {
+            formsByConcurso[concursoId] = {
+              concurso_id: concursoId,
+              form2a: [],
+              form2b: [],
+              concurso_info: null
+            };
+          }
+          formsByConcurso[concursoId].form2b.push({
+            id: form.id,
+            estado: form.estado || 'borrador',
+          });
+        }
+      });
+
+      const concursoIds = Object.keys(formsByConcurso);
       
-      if (Array.isArray(response.data)) {
-        postulacionesList = response.data;
-      } else if (response.data && Array.isArray(response.data.results)) {
-        postulacionesList = response.data.results;
+      if (concursoIds.length === 0) {
+        setMisPostulaciones([]);
+        setLoading(false);
+        return;
       }
       
-      setMisPostulaciones(postulacionesList);
+      const concursoPromises = concursoIds.map(id => 
+        api.get(`/concursos/${id}/`).catch(err => {
+          console.warn(`Could not fetch concurso ${id}:`, err);
+          return { data: null };
+        })
+      );
+      
+      const concursoResponses = await Promise.all(concursoPromises);
+      
+      const result = concursoIds.map((id, index) => {
+        const concursoInfo = concursoResponses[index]?.data;
+        const formsForConcurso = formsByConcurso[id];
+        
+        const estado = calculateOverallStatus(formsForConcurso);
+        
+        return {
+          concurso_id: id,
+          concurso_info: concursoInfo,
+          estado: estado,
+          form2a: formsForConcurso.form2a,
+          form2b: formsForConcurso.form2b,
+          form2a_count: formsForConcurso.form2a.length,
+          form2b_count: formsForConcurso.form2b.length,
+          form2a_completado: formsForConcurso.form2a.some(f => f.estado === 'enviada'),
+          form2b_completado: formsForConcurso.form2b.some(f => f.estado === 'enviada'),
+          form2a_borrador: formsForConcurso.form2a.some(f => f.estado === 'borrador'),
+          form2b_borrador: formsForConcurso.form2b.some(f => f.estado === 'borrador'),
+          total_forms: formsForConcurso.form2a.length + formsForConcurso.form2b.length
+        };
+      });
+
+      result.sort((a, b) => {
+        if (!a.concurso_info && !b.concurso_info) return 0;
+        if (!a.concurso_info) return 1;
+        if (!b.concurso_info) return -1;
+        return a.concurso_info.nombre?.localeCompare(b.concurso_info.nombre);
+      });
+
+      setMisPostulaciones(result);
       
     } catch (err) {
       console.error('Error fetching mis postulaciones:', err);
@@ -96,6 +176,18 @@ const ListaPostulaciones = () => {
     } finally {
       setLoading(false);
     }
+  };
+
+  const calculateOverallStatus = (forms) => {
+    const form2aEnviada = forms.form2a.some(f => f.estado === 'enviada');
+    const form2bEnviada = forms.form2b.some(f => f.estado === 'enviada');
+    const hasAnyBorrador = forms.form2a.some(f => f.estado === 'borrador') || 
+                           forms.form2b.some(f => f.estado === 'borrador');
+    
+    if (form2aEnviada && form2bEnviada) return 'enviada';
+    if (hasAnyBorrador) return 'borrador';
+    if (forms.form2a.length > 0 || forms.form2b.length > 0) return 'en_proceso';
+    return 'no_iniciada';
   };
 
   const applyFilters = () => {
@@ -126,7 +218,7 @@ const ListaPostulaciones = () => {
   };
 
   const handlePostular = (concursoId) => {
-    navigate(`/detalle-postulacion/${concursoId}`);
+    navigate(`/postulacionmenu/${concursoId}`);
   };
 
   const handleNavigation = (path) => (e) => {
@@ -134,20 +226,20 @@ const ListaPostulaciones = () => {
     navigate(path);
   };
 
-  // Get unique fondos for filter dropdown
   const fondosUnicos = [...new Set(concursos.map(c => c.fondo).filter(Boolean))];
 
-  // Status badge component
   const StatusBadge = ({ estado }) => {
     const config = {
+      enviada: { color: 'bg-green-100 text-green-800', text: 'Enviada' },
       borrador: { color: 'bg-yellow-100 text-yellow-800', text: 'Borrador' },
-      enviada: { color: 'bg-blue-100 text-blue-800', text: 'Enviada' },
+      en_proceso: { color: 'bg-blue-100 text-blue-800', text: 'En Proceso' },
       revisando: { color: 'bg-purple-100 text-purple-800', text: 'En Revisión' },
       aprobada: { color: 'bg-green-100 text-green-800', text: 'Aprobada' },
-      rechazada: { color: 'bg-red-100 text-red-800', text: 'Rechazada' }
+      rechazada: { color: 'bg-red-100 text-red-800', text: 'Rechazada' },
+      no_iniciada: { color: 'bg-gray-100 text-gray-800', text: 'No Iniciada' }
     };
     
-    const statusConfig = config[estado] || config.borrador;
+    const statusConfig = config[estado] || config.no_iniciada;
     
     return (
       <span className={`px-3 py-1 rounded-full text-xs font-medium ${statusConfig.color}`}>
@@ -160,7 +252,6 @@ const ListaPostulaciones = () => {
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
         <div className="mb-8">
-          {/* Logo and title side by side */}
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
@@ -182,7 +273,6 @@ const ListaPostulaciones = () => {
             </div>
           </div>
           
-          {/* Navigation Tabs */}
           <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">
             <button 
               className={`font-medium pb-2 ${
@@ -213,17 +303,14 @@ const ListaPostulaciones = () => {
           </div>
         </div>
 
-        {/* CONCURSOS TAB CONTENT */}
         {activeTab === 'concursos' && (
           <>
-            {/* Search Filters - Only show for concursos tab */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-4">
                 Búsqueda de Concursos Abiertos
               </h2>
               
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                {/* Año Presupuestario */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Año Presupuestario
@@ -242,7 +329,6 @@ const ListaPostulaciones = () => {
                   </select>
                 </div>
 
-                {/* Fondo */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Fondo
@@ -261,7 +347,6 @@ const ListaPostulaciones = () => {
                   </select>
                 </div>
 
-                {/* Línea */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Línea
@@ -275,7 +360,6 @@ const ListaPostulaciones = () => {
                   </select>
                 </div>
 
-                {/* Modalidad */}
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
                     Modalidad
@@ -290,7 +374,6 @@ const ListaPostulaciones = () => {
                 </div>
               </div>
 
-              {/* Text Filter */}
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Buscar por nombre o descripción
@@ -304,7 +387,6 @@ const ListaPostulaciones = () => {
                 />
               </div>
               
-              {/* Clear Filters Button */}
               <div className="mt-4 flex justify-end">
                 <button
                   onClick={() => setFilters({
@@ -322,7 +404,6 @@ const ListaPostulaciones = () => {
               </div>
             </div>
 
-            {/* Loading State */}
             {loading && (
               <div className="text-center py-8">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
@@ -330,7 +411,6 @@ const ListaPostulaciones = () => {
               </div>
             )}
 
-            {/* Error State */}
             {error && !loading && (
               <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
                 <p className="text-red-700">{error}</p>
@@ -343,7 +423,6 @@ const ListaPostulaciones = () => {
               </div>
             )}
 
-            {/* Concursos Table */}
             {!loading && !error && (
               <>
                 <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
@@ -419,7 +498,6 @@ const ListaPostulaciones = () => {
                   </table>
                 </div>
 
-                {/* Record Count */}
                 <div className="mt-4 text-sm text-gray-600">
                   Mostrando <span className="font-semibold">{filteredConcursos.length}</span> de{' '}
                   <span className="font-semibold">{concursos.length}</span> concursos activos
@@ -429,15 +507,13 @@ const ListaPostulaciones = () => {
           </>
         )}
 
-        {/* MIS POSTULACIONES TAB CONTENT */}
         {activeTab === 'postulaciones' && (
           <>
             <div className="mb-6">
               <h2 className="text-2xl font-bold text-gray-800 mb-2">Mis Postulaciones</h2>
-              <p className="text-gray-600">Aquí puedes ver el estado de todas tus postulaciones.</p>
+              <p className="text-gray-600">Aquí puedes ver todos los concursos en los que has comenzado o enviado formularios.</p>
             </div>
 
-            {/* Loading State */}
             {loading && (
               <div className="text-center py-8">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
@@ -445,7 +521,6 @@ const ListaPostulaciones = () => {
               </div>
             )}
 
-            {/* Error State */}
             {error && !loading && (
               <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6">
                 <p className="text-red-700">{error}</p>
@@ -458,7 +533,6 @@ const ListaPostulaciones = () => {
               </div>
             )}
 
-            {/* Postulaciones Table */}
             {!loading && !error && (
               <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
                 <table className="min-w-full divide-y divide-gray-200">
@@ -474,9 +548,6 @@ const ListaPostulaciones = () => {
                         Estado
                       </th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Fecha de Postulación
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Formularios
                       </th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -487,77 +558,112 @@ const ListaPostulaciones = () => {
                   <tbody className="bg-white divide-y divide-gray-200">
                     {misPostulaciones.length === 0 ? (
                       <tr>
-                        <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
-                          No tienes postulaciones registradas.
+                        <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
+                          No tienes formularios iniciados. Postula a un concurso para comenzar.
                         </td>
                       </tr>
                     ) : (
-                      misPostulaciones.map(postulacion => (
-                        <tr key={postulacion.id} className="hover:bg-gray-50">
-                          <td className="px-6 py-4">
-                            <div>
-                              <div className="font-medium text-gray-900">
-                                {postulacion.concurso_nombre || 'Concurso'}
+                      misPostulaciones.map(item => {
+                        const totalBorradores = 
+                          (item.form2a_borrador ? item.form2a.filter(f => f.estado === 'borrador').length : 0) +
+                          (item.form2b_borrador ? item.form2b.filter(f => f.estado === 'borrador').length : 0);
+                        
+                        return (
+                          <tr key={item.concurso_id} className="hover:bg-gray-50">
+                            <td className="px-6 py-4">
+                              <div>
+                                <div className="font-medium text-gray-900">
+                                  {item.concurso_info?.nombre || `Concurso ${item.concurso_id}`}
+                                </div>
+                                <div className="text-sm text-gray-500">
+                                  ID: {item.concurso_id}
+                                </div>
                               </div>
-                              <div className="text-sm text-gray-500">
-                                ID: {postulacion.id}
+                            </td>
+                            <td className="px-6 py-4">
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                {item.concurso_info?.fondo || 'N/A'}
+                              </span>
+                            </td>
+                            <td className="px-6 py-4">
+                              <StatusBadge estado={item.estado} />
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="flex space-x-2">
+                                <div className={`inline-flex items-center px-2 py-1 rounded text-xs ${
+                                  item.form2a_completado ? 'bg-green-100 text-green-800' : 
+                                  item.form2a_borrador ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
+                                  2A: {item.form2a_completado ? '✓' : item.form2a_borrador ? '📝' : '✗'} 
+                                  {item.form2a_count > 0 && ` (${item.form2a_count})`}
+                                </div>
+                                
+                                <div className={`inline-flex items-center px-2 py-1 rounded text-xs ${
+                                  item.form2b_completado ? 'bg-green-100 text-green-800' : 
+                                  item.form2b_borrador ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
+                                }`}>
+                                  2B: {item.form2b_completado ? '✓' : item.form2b_borrador ? '📝' : '✗'}
+                                  {item.form2b_count > 0 && ` (${item.form2b_count})`}
+                                </div>
                               </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4">
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                              {postulacion.concurso_fondo || postulacion.concurso?.fondo || 'N/A'}
-                            </span>
-                          </td>
-                          <td className="px-6 py-4">
-                            <StatusBadge estado={postulacion.estado} />
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                            {postulacion.fecha_envio 
-                              ? new Date(postulacion.fecha_envio).toLocaleDateString()
-                              : postulacion.fecha_creacion
-                                ? new Date(postulacion.fecha_creacion).toLocaleDateString()
-                                : 'No enviada'
-                            }
-                          </td>
-                          <td className="px-6 py-4">
-                            <div className="flex space-x-2">
-                              <span className={`inline-flex items-center px-2 py-1 rounded text-xs ${postulacion.form2a_completado ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                                2A: {postulacion.form2a_completado ? '✓' : '✗'}
-                              </span>
-                              <span className={`inline-flex items-center px-2 py-1 rounded text-xs ${postulacion.form2b_completado ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-                                2B: {postulacion.form2b_completado ? '✓' : '✗'}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4 whitespace-nowrap">
-                            {postulacion.estado === 'borrador' ? (
-                              <button
-                                onClick={() => navigate(`/detalle-postulacion/${postulacion.concurso?.id || postulacion.concurso}`)}
-                                className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
-                              >
-                                Continuar
-                              </button>
-                            ) : (
-                              <button
-                                onClick={() => navigate(`/detalle-postulacion/${postulacion.concurso?.id || postulacion.concurso}`)}
-                                className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
-                              >
-                                Ver
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))
+                              
+                              {totalBorradores > 0 && (
+                                <div className="mt-1 text-xs text-gray-500">
+                                  {totalBorradores} borrador(es)
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-6 py-4 whitespace-nowrap">
+                              <div className="flex space-x-2">
+                                {(item.estado === 'borrador' || item.estado === 'en_proceso') ? (
+                                  <button
+                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
+                                  >
+                                    {item.estado === 'borrador' ? 'Continuar' : 'Completar'}
+                                  </button>
+                                ) : item.estado === 'enviada' ? (
+                                  <button
+                                    onClick={() => navigate(`/detalle-postulacion/${item.concurso_id}`)}
+                                    className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
+                                  >
+                                    Ver
+                                  </button>
+                                ) : (
+                                  <button
+                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                    className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
+                                  >
+                                    Comenzar
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
             )}
+            
+            {!loading && !error && misPostulaciones.length > 0 && (
+              <div className="mt-4 text-sm text-gray-600">
+                <div className="flex space-x-4">
+                  <span>Total: <span className="font-semibold">{misPostulaciones.length}</span> concursos con formularios</span>
+                  <span>Enviados: <span className="font-semibold text-green-600">
+                    {misPostulaciones.filter(p => p.estado === 'enviada').length}
+                  </span></span>
+                  <span>Borradores: <span className="font-semibold text-yellow-600">
+                    {misPostulaciones.filter(p => p.estado === 'borrador').length}
+                  </span></span>
+                </div>
+              </div>
+            )}
           </>
         )}
 
-        {/* Pagination - Only show if needed */}
         {(activeTab === 'concursos' && filteredConcursos.length > 10) && (
           <div className="flex justify-center items-center space-x-2 mt-6">
             <button className="px-3 py-1 border border-gray-300 rounded text-sm text-gray-600 hover:bg-gray-50">
@@ -576,7 +682,6 @@ const ListaPostulaciones = () => {
         )}
       </div>
 
-      {/* Footer */}
       <footer className="bg-white border-t border-gray-200 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="text-center text-sm text-gray-600">
