@@ -1,6 +1,6 @@
 # backend/admin.py
 from django.contrib import admin
-from .models import Concurso, Postulacion  # Add Postulacion
+from .models import Concurso, Postulacion  
 
 @admin.register(Concurso)
 class ConcursoAdmin(admin.ModelAdmin):
@@ -35,10 +35,7 @@ class PostulacionAdmin(admin.ModelAdmin):
         }),
         ('Formularios', {
             'fields': ('form2a_completado', 'form2b_completado', 
-                      'form2a_fecha_completado', 'form2b_fecha_completado')
-        }),
-        ('Evaluación', {
-            'fields': ('puntaje', 'nota_inspector')
+            'form2a_fecha_completado', 'form2b_fecha_completado')
         }),
         ('Auditoría', {
             'fields': ('fecha_creacion', 'fecha_actualizacion', 'fecha_envio')

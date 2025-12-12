@@ -25,7 +25,6 @@ const MainMenu = () => {
     }
   };
 
-  // Check user roles
   const isInspector = user?.is_inspector || user?.role === 'inspector';
   const canCreateAdmins = user?.can_create_admins;
   const isMasterAdmin = user?.is_superuser;
@@ -50,7 +49,7 @@ const MainMenu = () => {
               {/* Role badge */}
               {isInspector && (
                 <span className="bg-yellow-500 text-white px-3 py-1 rounded-full text-sm font-medium">
-                  👮 {canCreateAdmins ? 'Inspector-Jefe' : 'Inspector'}
+                  {canCreateAdmins ? 'Inspector-Jefe' : 'Inspector'}
                 </span>
               )}
               <button
@@ -97,11 +96,6 @@ const MainMenu = () => {
                   className="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl border border-green-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
                 >
                   <div className="flex flex-col items-center text-center">
-                    <div className="mb-4">
-                      <div className="h-16 w-16 bg-green-500 rounded-full flex items-center justify-center">
-                        <span className="text-white text-2xl">📋</span>
-                      </div>
-                    </div>
                     <h3 className="text-xl font-bold text-gray-800 mb-3">
                       Gestión de Postulaciones
                     </h3>
@@ -138,11 +132,6 @@ const MainMenu = () => {
                     className="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-xl border border-purple-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
                   >
                     <div className="flex flex-col items-center text-center">
-                      <div className="mb-4">
-                        <div className="h-16 w-16 bg-purple-500 rounded-full flex items-center justify-center">
-                          <span className="text-white text-2xl">👑</span>
-                        </div>
-                      </div>
                       <h3 className="text-xl font-bold text-gray-800 mb-3">
                         Crear Inspector
                       </h3>
@@ -159,11 +148,6 @@ const MainMenu = () => {
                   className="bg-gradient-to-br from-orange-50 to-orange-100 p-6 rounded-xl border border-orange-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
                 >
                   <div className="flex flex-col items-center text-center">
-                    <div className="mb-4">
-                      <div className="h-16 w-16 bg-orange-500 rounded-full flex items-center justify-center">
-                        <span className="text-white text-2xl">📊</span>
-                      </div>
-                    </div>
                     <h3 className="text-xl font-bold text-gray-800 mb-3">
                       Reportes
                     </h3>
