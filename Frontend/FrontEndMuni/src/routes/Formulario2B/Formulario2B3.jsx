@@ -1,23 +1,35 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B3 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
-  //Load existing data from context
+ 
   const existingData = getFormData('form2B').paso3;
-
+  const { concursoId } = useOutletContext();
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     numeroBeneficiariosDirectos: '',
     caracteristicasBeneficiariosDirectos: '',
     numeroBeneficiariosIndirectos: '',
     caracteristicasBeneficiariosIndirectos: '',
-    ...existingData.formData //Load saved data
+    ...existingData.formData 
   });
 
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID in Formulario2B3:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      
+      updateStepFormData('form2B', 'paso3', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
   const [errors, setErrors] = useState({});
 
-  //Listen for validation events from parent layout
+  
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso3') {
@@ -40,7 +52,7 @@ const Formulario2B3 = () => {
     };
   }, [localFormData, errors]);
 
-  // Validation functions
+
   const validateText = (value) => {
     return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
   };
@@ -51,7 +63,9 @@ const Formulario2B3 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     // Validate número beneficiarios directos
     if (!localFormData.numeroBeneficiariosDirectos.trim()) {
       newErrors.numeroBeneficiariosDirectos = 'El número de beneficiarios directos es obligatorio';
@@ -103,7 +117,7 @@ const Formulario2B3 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso3', field, cleanedValue);
 
-    // Clear error when user starts typing
+  
     if (errors[field]) {
       setErrors(prev => ({
         ...prev,
@@ -112,7 +126,7 @@ const Formulario2B3 = () => {
     }
   };
 
-  // Character counters
+  
   const characterCounts = {
     caracteristicasBeneficiariosDirectos: localFormData.caracteristicasBeneficiariosDirectos.length,
     caracteristicasBeneficiariosIndirectos: localFormData.caracteristicasBeneficiariosIndirectos.length

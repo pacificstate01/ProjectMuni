@@ -73,7 +73,6 @@ const Formulario2A5 = () => {
         ...prev,
         concurso_id: concursoId
       }));
-      // Also update in context if needed
       updateStepFormData('form2A', 'paso5', 'concurso_id', concursoId);
     }
   }, [concursoId]);

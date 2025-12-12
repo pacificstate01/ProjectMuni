@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B5 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
   
   const existingData = getFormData('form2B').paso5;
-
+  const { concursoId } = useOutletContext();
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     actividades: Array(10).fill({
       actividad: '',
       fechaInicio: '',
@@ -23,7 +24,17 @@ const Formulario2B5 = () => {
     ...existingData.formData 
   });
 
-  const [errors, setErrors] = useState({});
+  useEffect(() => {
+        if (concursoId) {
+          console.log("Concurso ID in Formulario2B5:", concursoId);
+          setLocalFormData(prev => ({
+            ...prev,
+            concurso_id: concursoId
+          }));
+          updateStepFormData('form2B', 'paso5', 'concurso_id', concursoId);
+        }
+      }, [concursoId]);
+      const [errors, setErrors] = useState({});
 
  
   useEffect(() => {
@@ -48,7 +59,6 @@ const Formulario2B5 = () => {
     };
   }, [localFormData, errors]);
 
-  // Validation functions
   const validateText = (value) => {
     return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
   };
@@ -56,10 +66,10 @@ const Formulario2B5 = () => {
   const validateForm = () => {
     const newErrors = {};
     let hasAtLeastOneActivity = false;
-
-    // Validate actividades
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     localFormData.actividades.forEach((actividad, index) => {
-      // Check if this activity has any data
       const hasData = actividad.actividad.trim() || actividad.fechaInicio || 
                      actividad.fechaTermino || actividad.responsable.trim();
 
@@ -163,7 +173,6 @@ const Formulario2B5 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso5', 'actividades', nuevasActividades);
 
-    // Clear errors for this field
     const errorKey = `${field}_${index}`;
     if (errors[errorKey]) {
       setErrors(prev => ({
@@ -189,7 +198,6 @@ const Formulario2B5 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso5', 'planDifusion', newPlanDifusion);
 
-    // Clear errors
     if (errors[field]) {
       setErrors(prev => ({
         ...prev,
@@ -198,7 +206,7 @@ const Formulario2B5 = () => {
     }
   };
 
-  // Character counters for plan de difusión
+
   const characterCounts = {
     registroFotografico: localFormData.planDifusion.registroFotografico.length,
     mediosDifusion: localFormData.planDifusion.mediosDifusion.length,

@@ -1,19 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B2 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
   
   const existingData = getFormData('form2B').paso2;
-
+  const { concursoId } = useOutletContext();
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     objetivoGeneral: '',
     objetivosEspecificos: ['', '', ''], 
     ...existingData.formData 
   });
-
-  const [errors, setErrors] = useState({});
+  
+  useEffect(() => {
+      if (concursoId) {
+        console.log("Concurso ID in Formulario2B2:", concursoId);
+        setLocalFormData(prev => ({
+          ...prev,
+          concurso_id: concursoId
+        }));
+        updateStepFormData('form2B', 'paso2', 'concurso_id', concursoId);
+      }
+    }, [concursoId]);
+    const [errors, setErrors] = useState({});
 
   
   useEffect(() => {
@@ -45,7 +56,9 @@ const Formulario2B2 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     // Validate objetivo general
     if (!localFormData.objetivoGeneral.trim()) {
       newErrors.objetivoGeneral = 'El objetivo general es obligatorio';
@@ -90,7 +103,6 @@ const Formulario2B2 = () => {
       setLocalFormData(newFormData);
       updateStepFormData('form2B', 'paso2', field, cleanedValue);
 
-      // Clear error when user starts typing
       if (errors[field]) {
         setErrors(prev => ({
           ...prev,
@@ -109,7 +121,7 @@ const Formulario2B2 = () => {
       setLocalFormData(newFormData);
       updateStepFormData('form2B', 'paso2', 'objetivosEspecificos', newObjetivos);
 
-      // Clear error for this specific objective
+
       const errorKey = `objetivoEspecifico_${index}`;
       if (errors[errorKey]) {
         setErrors(prev => ({
@@ -120,7 +132,6 @@ const Formulario2B2 = () => {
     }
   };
 
-  // Character counters
   const characterCounts = {
     objetivoGeneral: localFormData.objetivoGeneral.length,
     objetivosEspecificos: localFormData.objetivosEspecificos.map(obj => obj.length)

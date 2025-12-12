@@ -1,4 +1,3 @@
-import { useState } from "react";
 import "./App.css";
 import {
   BrowserRouter,
@@ -9,7 +8,6 @@ import {
 } from "react-router-dom";
 import { AuthProvider } from "./context/authContext.jsx";
 import { FormProvider } from "./context/numero_context";
-import { adminAPI } from "./services/api.js";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
 //LOGIN, REGISTRO
 import Login from "./routes/login.jsx";
@@ -40,12 +38,14 @@ import CreateInspectorForm from "./routes/MainMenu/CreateInspectorForm.jsx";
 // POSTULACIONES
 import ListaPostulaciones from "./routes/MainMenu/ListaPostulaciones.jsx";
 import PostularMainPage from "./routes/MainMenu/PostularMainPage.jsx";
+import DetallePostulacion from "./routes/MainMenu/DetallePostulacion.jsx";
 //CUENTA
 import Cuenta from "./routes/MainMenu/cuenta.jsx";
 //ADMIN
 import Admin from "./routes/MainMenu/Admin.jsx";
 import AdminDashboard from "./routes/Administrador/AdminDashboard.jsx";
 import CreateConcurso from "./routes/Administrador/CreateConcurso.jsx"
+import RevisarPostulacion from "./routes/Administrador/RevisarPostulacion.jsx"; 
 
 const ProtectedAdminRoute = () => {
   const adminToken = localStorage.getItem("admin_access_token");
@@ -75,6 +75,8 @@ function App() {
               <Route path="/cuenta" element={<Cuenta />} />
               <Route path="/postulaciones" element={<ListaPostulaciones />} />
               <Route path="/postulacionmenu/:concursoId" element={<PostularMainPage />} />
+              <Route path="/detalle-postulacion/:concursoId" element={<DetallePostulacion />} />
+
               //FORMF2A
               <Route path="/form2a/:concursoId" element={<Form2ALayout />}>
                 <Route index element={<Navigate to="paso1" replace />} />
@@ -101,6 +103,7 @@ function App() {
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/crear-inspector" element={<CreateInspectorForm />} />
               <Route path="/admin/crear-concurso" element={< CreateConcurso />}/>
+              <Route path="/admin/revisar-postulacion/:id" element={<RevisarPostulacion />} />
             </Route>
           </Routes>
         </BrowserRouter>

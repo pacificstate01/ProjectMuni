@@ -17,7 +17,6 @@ const Admin = () => {
     const { name, value } = e.target;
     
     if (name === 'rut') {
-      // Limit RUT to 9 characters
       const rutValue = value.slice(0, 9);
       setFormData(prev => ({
         ...prev,
@@ -43,12 +42,10 @@ const Admin = () => {
     setError('');
 
     try {
-      // Send login request to backend
       const response = await adminAPI.login(formData);
       
       const { user, access, refresh, is_super_admin } = response.data;
       
-      // Store admin session
       localStorage.setItem('admin_access_token', access);
       localStorage.setItem('admin_refresh_token', refresh);
       localStorage.setItem('admin_user', JSON.stringify({
