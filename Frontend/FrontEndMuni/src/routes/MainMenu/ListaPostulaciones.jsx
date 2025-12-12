@@ -15,6 +15,8 @@ const ListaPostulaciones = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
+  const [concursosConFormularios, setConcursosConFormularios] = useState([]);
+  
   const [filters, setFilters] = useState({
     year: '',
     fondo: '',
@@ -27,6 +29,7 @@ const ListaPostulaciones = () => {
   useEffect(() => {
     if (activeTab === 'concursos') {
       fetchConcursos();
+      fetchExistingForms();
     } else if (activeTab === 'postulaciones') {
       fetchMisPostulaciones();
     }
@@ -69,6 +72,37 @@ const ListaPostulaciones = () => {
       setFilteredConcursos([]);
     } finally {
       setLoading(false);
+    }
+  };
+
+
+  const fetchExistingForms = async () => {
+    try {
+      
+      const [form2aResponse, form2bResponse] = await Promise.all([
+        api.get('/subvencion/form2a/').catch(() => ({ data: [] })),
+        api.get('/subvencion/form2b/').catch(() => ({ data: [] }))
+      ]);
+
+      const form2aData = Array.isArray(form2aResponse.data) ? form2aResponse.data : [];
+      const form2bData = Array.isArray(form2bResponse.data) ? form2bResponse.data : [];
+      
+      
+      const concursoIds = new Set();
+      
+      form2aData.forEach(form => {
+        if (form.concurso) concursoIds.add(form.concurso.toString());
+      });
+      
+      form2bData.forEach(form => {
+        if (form.concurso) concursoIds.add(form.concurso.toString());
+      });
+      
+      setConcursosConFormularios(Array.from(concursoIds));
+      
+    } catch (error) {
+      console.error('Error fetching existing forms:', error);
+      setConcursosConFormularios([]);
     }
   };
 
@@ -226,6 +260,11 @@ const ListaPostulaciones = () => {
     navigate(path);
   };
 
+ 
+  const hasFormsStarted = (concursoId) => {
+    return concursosConFormularios.includes(concursoId.toString());
+  };
+
   const fondosUnicos = [...new Set(concursos.map(c => c.fondo).filter(Boolean))];
 
   const StatusBadge = ({ estado }) => {
@@ -255,7 +294,7 @@ const ListaPostulaciones = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
-                src="./images/cnca-footer.jpg"
+                src="../images/cnca-footer.jpg"
                 alt="Logo"
                 className="h-auto w-auto"
               />
@@ -442,6 +481,9 @@ const ListaPostulaciones = () => {
                           Fecha Cierre
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          Estado
+                        </th>
+                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                           Acciones
                         </th>
                       </tr>
@@ -449,50 +491,70 @@ const ListaPostulaciones = () => {
                     <tbody className="bg-white divide-y divide-gray-200">
                       {filteredConcursos.length === 0 ? (
                         <tr>
-                          <td colSpan="5" className="px-6 py-12 text-center text-gray-500">
+                          <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
                             {concursos.length === 0 
                               ? 'No hay concursos disponibles en este momento.' 
                               : 'No se encontraron concursos con los filtros aplicados.'}
                           </td>
                         </tr>
                       ) : (
-                        filteredConcursos.map(concurso => (
-                          <tr key={concurso.id} className="hover:bg-gray-50">
-                            <td className="px-6 py-4">
-                              <div>
-                                <div className="font-medium text-gray-900">{concurso.nombre}</div>
-                                <div className="text-sm text-gray-500 mt-1 line-clamp-2">
-                                  {concurso.descripcion}
+                        filteredConcursos.map(concurso => {
+                          const hasStarted = hasFormsStarted(concurso.id);
+                          
+                          return (
+                            <tr key={concurso.id} className="hover:bg-gray-50">
+                              <td className="px-6 py-4">
+                                <div>
+                                  <div className="font-medium text-gray-900">{concurso.nombre}</div>
+                                  <div className="text-sm text-gray-500 mt-1 line-clamp-2">
+                                    {concurso.descripcion}
+                                  </div>
                                 </div>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4">
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                {concurso.fondo}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                              {new Date(concurso.fecha_apertura).toLocaleDateString()}
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                new Date(concurso.fecha_cierre) < new Date()
-                                  ? 'bg-red-100 text-red-800'
-                                  : 'bg-green-100 text-green-800'
-                              }`}>
-                                {new Date(concurso.fecha_cierre).toLocaleDateString()}
-                              </span>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <button
-                                onClick={() => handlePostular(concurso.id)}
-                                className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors"
-                              >
-                                Postular
-                              </button>
-                            </td>
-                          </tr>
-                        ))
+                              </td>
+                              <td className="px-6 py-4">
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                                  {concurso.fondo}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                                {new Date(concurso.fecha_apertura).toLocaleDateString()}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                  new Date(concurso.fecha_cierre) < new Date()
+                                    ? 'bg-red-100 text-red-800'
+                                    : 'bg-green-100 text-green-800'
+                                }`}>
+                                  {new Date(concurso.fecha_cierre).toLocaleDateString()}
+                                </span>
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                {hasStarted ? (
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                                    En Proceso
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                    No Iniciado
+                                  </span>
+                                )}
+                              </td>
+                              <td className="px-6 py-4 whitespace-nowrap">
+                                <button
+                                  onClick={() => handlePostular(concurso.id)}
+                                  disabled={hasStarted}
+                                  className={`font-medium py-2 px-4 rounded transition-colors ${
+                                    hasStarted
+                                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                                      : 'bg-blue-600 hover:bg-blue-700 text-white'
+                                  }`}
+                                >
+                                  {hasStarted ? 'En Proceso' : 'Postular'}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
@@ -594,7 +656,7 @@ const ListaPostulaciones = () => {
                                   item.form2a_completado ? 'bg-green-100 text-green-800' : 
                                   item.form2a_borrador ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
                                 }`}>
-                                  2A: {item.form2a_completado ? '✓' : item.form2a_borrador ? '📝' : '✗'} 
+                                  2A: {item.form2a_completado ? 'Completado' : item.form2a_borrador ? 'Borrador' : 'No iniciado'} 
                                   {item.form2a_count > 0 && ` (${item.form2a_count})`}
                                 </div>
                                 
@@ -602,7 +664,7 @@ const ListaPostulaciones = () => {
                                   item.form2b_completado ? 'bg-green-100 text-green-800' : 
                                   item.form2b_borrador ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
                                 }`}>
-                                  2B: {item.form2b_completado ? '✓' : item.form2b_borrador ? '📝' : '✗'}
+                                  2B: {item.form2b_completado ? 'Completado' : item.form2b_borrador ? 'Borrador' : 'No iniciado'}
                                   {item.form2b_count > 0 && ` (${item.form2b_count})`}
                                 </div>
                               </div>
@@ -624,7 +686,7 @@ const ListaPostulaciones = () => {
                                   </button>
                                 ) : item.estado === 'enviada' ? (
                                   <button
-                                    onClick={() => navigate(`/detalle-postulacion/${item.concurso_id}`)}
+                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
                                     className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
                                   >
                                     Ver
@@ -687,7 +749,7 @@ const ListaPostulaciones = () => {
           <div className="text-center text-sm text-gray-600">
             <div className="flex justify-center mb-4">
               <img
-                src="./images/cnca-top.png"
+                src="../images/cnca-top.png"
                 alt="Logo"
                 className="h-6 w-auto"
               />

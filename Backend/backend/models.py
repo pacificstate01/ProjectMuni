@@ -34,7 +34,6 @@ class Concurso(models.Model):
     
     @property
     def total_postulaciones(self):
-        # Now this will work because we'll create the Postulacion model
         return self.postulaciones.count()
 
 
@@ -47,11 +46,10 @@ class Postulacion(models.Model):
         ('rechazada', 'Rechazada'),
     ]
     
-    # RELATIONSHIPS
     concurso = models.ForeignKey(
         Concurso, 
         on_delete=models.CASCADE, 
-        related_name='postulaciones'  # This is what allows concurso.postulaciones.count()
+        related_name='postulaciones'  
     )
     usuario = models.ForeignKey(
         User, 
@@ -66,7 +64,7 @@ class Postulacion(models.Model):
         default='borrador'
     )
     
-    # FORMS STATUS (you mentioned Form2A and Form2B)
+    # FORMS STATUS 
     form2a_completado = models.BooleanField(default=False)
     form2b_completado = models.BooleanField(default=False)
     form2a_fecha_completado = models.DateTimeField(null=True, blank=True)
@@ -77,9 +75,6 @@ class Postulacion(models.Model):
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     fecha_envio = models.DateTimeField(null=True, blank=True)  # When user submits
     
-    # ADDITIONAL INFO (optional)
-    nota_inspector = models.TextField(blank=True, null=True)
-    puntaje = models.IntegerField(default=0, null=True, blank=True)
     
     class Meta:
         ordering = ['-fecha_creacion']
@@ -90,16 +85,13 @@ class Postulacion(models.Model):
     
     @property
     def completa(self):
-        """Check if both forms are completed"""
         return self.form2a_completado and self.form2b_completado
     
     @property
     def puede_enviar(self):
-        """Check if ready to submit"""
         return self.completa and self.estado == 'borrador'
     
     def enviar(self):
-        """Submit the application"""
         if self.puede_enviar:
             self.estado = 'enviada'
             self.fecha_envio = timezone.now()

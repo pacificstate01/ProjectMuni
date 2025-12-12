@@ -36,7 +36,7 @@ const Formulario2A4 = () => {
         ...prev,
         concurso_id: concursoId
       }));
-      // Also update in context if needed
+      
       updateStepFormData('form2A', 'paso4', 'concurso_id', concursoId);
     }
   }, [concursoId]);
@@ -179,7 +179,7 @@ const Formulario2A4 = () => {
   const getError = (field) => errors[field];
 
   return (
-    <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg shadow-md font-sans">
+    <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg font-sans">
       <h2 className="text-blue-800 text-xl font-bold mb-6 text-center border-b pb-2">
         IV.- DETALLE MONTO Y CUOTA DE LA SUBVENCIÓN:
       </h2>

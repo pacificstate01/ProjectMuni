@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   
   const existingData = getFormData('form2B').paso7;
-
-  // File upload limits
+  const { concursoId } = useOutletContext();
   const MAX_FILES_SERVICIOS = 10;
   const MAX_FILES_REMUNERACIONES = 10;
   const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     presupuesto: [
       { 
         categoria: 'Materiales Aseo y Oficina.', 
@@ -55,9 +55,18 @@ const Formulario2B7 = () => {
     ...existingData?.formData 
   });
 
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID in Formulario2B5:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      updateStepFormData('form2B', 'paso5', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
   const [errors, setErrors] = useState({});
 
-  // Validation functions
   const validateText = (value) => {
     return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
   };
@@ -91,7 +100,6 @@ const Formulario2B7 = () => {
     return (cant * precio).toString();
   };
 
-  // Expose validation to parent via event system
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso7') {
@@ -116,11 +124,11 @@ const Formulario2B7 = () => {
 
   const validateForm = () => {
     const newErrors = {};
-
-    // Validate ALL budget table fields
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     localFormData.presupuesto.forEach((categoria, categoriaIndex) => {
       categoria.items.forEach((item, itemIndex) => {
-        // Check every field in the budget row
         if (!item.detalle.trim()) {
           newErrors[`detalle_${categoriaIndex}_${itemIndex}`] = 'El detalle es obligatorio';
         }
@@ -207,7 +215,6 @@ const Formulario2B7 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso7', 'presupuesto', nuevoPresupuesto);
 
-    // Clear errors for this field
     const errorKey = `${field}_${categoriaIndex}_${itemIndex}`;
     if (errors[errorKey]) {
       setErrors(prev => ({
@@ -232,7 +239,6 @@ const Formulario2B7 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso7', seccion, newJustificacion);
 
-    // Clear errors
     if (errors[seccion]) {
       setErrors(prev => ({
         ...prev,
@@ -241,15 +247,13 @@ const Formulario2B7 = () => {
     }
   };
 
-  // FILE UPLOAD FUNCTIONALITY WITH LIMITS
   const handleFileUpload = (seccion, files) => {
     let fileArray = Array.from(files);
     
-    // Get current file count and max allowed
+
     const currentFiles = localFormData[seccion].archivos.length;
     const maxFiles = seccion === 'justificacionServicios' ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
     
-    // Check if adding these files would exceed the limit
     if (currentFiles + fileArray.length > maxFiles) {
       alert(`No puede subir más de ${maxFiles} archivos para esta sección. Ya tiene ${currentFiles} archivos subidos.`);
       return;
@@ -259,11 +263,9 @@ const Formulario2B7 = () => {
     const oversizedFiles = fileArray.filter(file => file.size > MAX_FILE_SIZE);
     if (oversizedFiles.length > 0) {
       alert(`Algunos archivos exceden el tamaño máximo de 10MB: ${oversizedFiles.map(f => f.name).join(', ')}`);
-      // Only proceed with files that are within size limit
       fileArray = fileArray.filter(file => file.size <= MAX_FILE_SIZE);
     }
     
-    // If no valid files after filtering, return
     if (fileArray.length === 0) return;
     
     const newArchivos = [...localFormData[seccion].archivos, ...fileArray];
@@ -281,12 +283,11 @@ const Formulario2B7 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso7', seccion, newJustificacion);
 
-    // Also update files in context if needed
+  
     fileArray.forEach((file, index) => {
       updateStepFile('form2B', 'paso7', `${seccion}_archivo_${currentFiles + index}`, file);
     });
 
-    // Clear file upload errors
     const errorKey = seccion === 'justificacionServicios' ? 'archivosServicios' : 'archivosRemuneraciones';
     if (errors[errorKey]) {
       setErrors(prev => ({

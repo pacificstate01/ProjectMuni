@@ -6,7 +6,7 @@ import { useForm } from '../../context/numero_context';
 const Formulario2A2 = () => {
   const navigate = useNavigate();
   
-  // Get concursoId from outlet context
+ 
   const { concursoId } = useOutletContext();
   
   const [isOpen, setIsOpen] = useState(false);
@@ -16,9 +16,9 @@ const Formulario2A2 = () => {
   
   const existingData = getFormData('form2A').paso2;
   
-  // Add concurso_id to local form data
+ 
   const [localFormData, setLocalFormData] = useState({
-    concurso_id: concursoId, // Add concurso_id
+    concurso_id: concursoId, 
     nombre: "", 
     rut: "", 
     domicilio: "", 
@@ -31,7 +31,7 @@ const Formulario2A2 = () => {
   const [file, setFile] = useState(existingData.files?.documento_representacion || null);
   const [fileName, setFileName] = useState(""); 
 
-  // Update localFormData when concursoId changes
+  
   useEffect(() => {
     if (concursoId) {
       console.log("Concurso ID in Formulario2A2:", concursoId);
@@ -39,7 +39,7 @@ const Formulario2A2 = () => {
         ...prev,
         concurso_id: concursoId
       }));
-      // Also update in context
+      
       updateStepFormData('form2A', 'paso2', 'concurso_id', concursoId);
     }
   }, [concursoId]);
@@ -130,12 +130,12 @@ const Formulario2A2 = () => {
   const validateForm = () => {
     const newErrors = {};
     
-    // Validate concursoId
+    
     if (!concursoId) {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
     
-    // Validate form fields
+   
     if (!localFormData.nombre.trim()) newErrors.nombre = "Nombre requerido";
     if (!localFormData.rut.trim()) newErrors.rut = "RUT requerido";
     if (!localFormData.domicilio.trim()) newErrors.domicilio = "Domicilio requerido";
@@ -165,14 +165,7 @@ const Formulario2A2 = () => {
   const getError = (field) => errors[field];
 
   return (
-    <div className="max-w-2xl mx-auto p-6 bg-white rounded-lg shadow-md">
-      {/* Display concursoId for debugging */}
-      <div className="mb-4 p-3 bg-blue-50 rounded-md border border-blue-200">
-        <p className="text-sm text-blue-800">
-          <strong>Concurso ID:</strong> {concursoId || "No disponible"}
-        </p>
-      </div>
-      
+    <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg ">
       <h2 className="text-xl font-bold text-blue-800 mb-6 border-b-2 border-blue-200 pb-2">
         II. IDENTIFICACIÓN DEL REPRESENTANTE LEGAL:
       </h2>

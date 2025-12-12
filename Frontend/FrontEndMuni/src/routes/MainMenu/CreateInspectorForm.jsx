@@ -29,7 +29,6 @@ const CreateInspectorForm = () => {
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
     
-    // RUT validation - only numbers, max 8 digits
     if (name === 'rut') {
       const rutValue = value.replace(/\D/g, '').slice(0, 8);
       setFormData((prev) => ({
@@ -37,7 +36,6 @@ const CreateInspectorForm = () => {
         [name]: rutValue,
       }));
     }
-    // DV validation - only 1 character, allow K and numbers
     else if (name === 'rut_verificador') {
       const dvValue = value.replace(/[^0-9kK]/g, '').slice(0, 1).toUpperCase();
       setFormData((prev) => ({
@@ -70,7 +68,6 @@ const CreateInspectorForm = () => {
 
   const handleSuccess = (message) => {
     setSuccessMessage(message);
-    // Reset form on success
     setFormData({
       primer_nombre: "",
       primer_apellido: "",
@@ -81,8 +78,7 @@ const CreateInspectorForm = () => {
       rut_verificador: "",
       can_create_admins: false,
     });
-    
-    // Redirect after delay
+  
     setTimeout(() => {
       navigate('/admin/dashboard');
     }, 2000);
@@ -176,7 +172,7 @@ const CreateInspectorForm = () => {
       const response = await adminAPI.createInspector(inspectorData);
       console.log("Response:", response);
 
-      // Check if response has data and success message
+    
       if (response.data && response.data.message) {
         handleSuccess(response.data.message);
       } else {
@@ -187,13 +183,12 @@ const CreateInspectorForm = () => {
       console.error("Full error:", err);
       console.error("Error response:", err.response);
       
-      // Handle different error formats
+    
       if (err.response?.data?.error) {
         setError(err.response.data.error);
       } else if (err.response?.data?.detail) {
         setError(err.response.data.detail);
       } else if (err.response?.data) {
-        // Handle validation errors from serializer
         const errors = err.response.data;
         if (typeof errors === 'object') {
           const errorMessages = Object.values(errors).flat();

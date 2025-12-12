@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B6 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
 
   const existingData = getFormData('form2B').paso6;
-
+  const { concursoId } = useOutletContext();
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     resultados: Array(5).fill({
       resultado: '',
       nivelExito: '',
@@ -16,7 +17,17 @@ const Formulario2B6 = () => {
     ...existingData.formData 
   });
 
-  const [errors, setErrors] = useState({});
+  useEffect(() => {
+          if (concursoId) {
+            console.log("Concurso ID in Formulario2B5:", concursoId);
+            setLocalFormData(prev => ({
+              ...prev,
+              concurso_id: concursoId
+            }));
+            updateStepFormData('form2B', 'paso5', 'concurso_id', concursoId);
+          }
+        }, [concursoId]);
+        const [errors, setErrors] = useState({});
 
   
   useEffect(() => {
@@ -50,10 +61,11 @@ const Formulario2B6 = () => {
     const newErrors = {};
     let hasAtLeastOneResult = false;
     let hasCompleteResults = true;
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     // Validate resultados
     localFormData.resultados.forEach((resultado, index) => {
-      // Check if this result has any data
       const hasData = resultado.resultado.trim() || resultado.nivelExito.trim() || 
                      resultado.mediosVerificacion.trim();
 
@@ -95,7 +107,6 @@ const Formulario2B6 = () => {
     if (!hasAtLeastOneResult) {
       newErrors.resultado_0 = 'Debe completar al menos un resultado esperado';
     } else if (!hasCompleteResults) {
-      // If user started filling a row but didn't complete it
       newErrors.resultado_0 = 'Debe completar todos los campos para cada resultado';
     }
 
@@ -118,8 +129,6 @@ const Formulario2B6 = () => {
     
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso6', 'resultados', nuevosResultados);
-
-    // Clear errors for this field
     const errorKey = `${field}_${index}`;
     if (errors[errorKey]) {
       setErrors(prev => ({

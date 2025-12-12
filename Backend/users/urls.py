@@ -12,5 +12,5 @@ urlpatterns = [
     path('admin/login/', views.admin_login, name='admin_login'),
     path('inspectors/create/', views.create_inspector, name='create_inspector'),
     path('inspectors/list/', views.list_inspectors, name='list_inspectors'),
-    path('inspectors/<int:inspector_id>/', views.delete_inspector, name='delete_inspector'),
+    path('inspectors/<int:inspector_id>/toggle-status/', views.toggle_inspector_status, name='toggle_inspector_status'),
 ]

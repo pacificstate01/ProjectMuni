@@ -12,13 +12,12 @@ const Form2BLayout = () => {
   const { getFormData } = useForm(); 
 
   const currentStep = location.pathname.split("/").pop();
-  const isLastStep = currentStep === "paso7"; // Form2B has 7 steps
+  const isLastStep = currentStep === "paso7"; 
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const stepValidationRef = useRef({});
 
-  // Log concursoId to verify it's working
   useEffect(() => {
     console.log("Concurso ID in Form2BLayout:", concursoId);
     if (!concursoId) {
@@ -132,7 +131,6 @@ const Form2BLayout = () => {
       const form2BData = getFormData("form2B");
 
       const submissionData = {
-        // Use "concurso" to match API expectation
         concurso: concursoId,
         paso1_data: form2BData.paso1?.formData || {},
         paso2_data: form2BData.paso2?.formData || {},
@@ -146,8 +144,8 @@ const Form2BLayout = () => {
 
       console.log("Submitting Form2B with concurso_id:", concursoId, submissionData);
 
-      // Pass concursoId as second parameter
-      const response = await formsAPI.submitForm2B(submissionData, concursoId);
+   
+      const response = await formsAPI.submitForm2B(submissionData);
 
       if (response.status === 201) {
         console.log("Form submitted successfully!", response.data);
@@ -184,7 +182,7 @@ const Form2BLayout = () => {
       const form2BData = getFormData("form2B");
   
       const draftData = {
-        // Use "concurso" to match API expectation
+
         concurso: concursoId,
         paso1_data: form2BData.paso1?.formData || {},
         paso2_data: form2BData.paso2?.formData || {},
@@ -198,8 +196,8 @@ const Form2BLayout = () => {
   
       console.log("Saving draft with concurso:", concursoId, draftData);
   
-      // Pass concursoId as second parameter
-      const response = await formsAPI.saveForm2BDraft(draftData, concursoId);
+    
+      const response = await formsAPI.saveForm2BDraft(draftData);
   
       if (response.status === 201) {
         console.log("Draft saved with ID:", response.data.id);
@@ -212,6 +210,7 @@ const Form2BLayout = () => {
           background: "#fff",
           color: "#000",
         });
+        navigate('/postulaciones');
       }
     } catch (error) {
       console.error("❌ Error saving draft:", error);
@@ -255,7 +254,6 @@ const Form2BLayout = () => {
     }, 50);
   };
 
-  // Navigate buttons to include concursoId in URLs
   const navigateToStep = (stepNum) => {
     navigate(`/form2b/${concursoId}/paso${stepNum}`);
   };
@@ -268,7 +266,7 @@ const Form2BLayout = () => {
           <div className="flex justify-start mb-2">
             <div>
               <img
-                src="../images/Picture1.png"
+                src="../../images/Picture1.png"
                 alt="Logo"
                 className="h-auto w-auto"
               />
@@ -291,12 +289,20 @@ const Form2BLayout = () => {
                 </button>
               ))}
             </div>
-            <button
-              onClick={handleGuardarBorrador}
-              className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
-            >
-              Guardar Borrador
-            </button>
+            <div className="space-x-2 flex-col">   
+              <button
+                onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
+                className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
+              >
+                Volver
+              </button>
+              <button
+                onClick={handleGuardarBorrador}
+                className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
+              >
+                Guardar Borrador
+              </button>
+            </div>
           </div>
 
           <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>

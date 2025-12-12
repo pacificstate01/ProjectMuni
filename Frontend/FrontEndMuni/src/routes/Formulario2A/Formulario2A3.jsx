@@ -43,7 +43,7 @@ const Formulario2A3 = () => {
         ...prev,
         concurso_id: concursoId
       }));
-      // Also update in context if needed
+    
       updateStepFormData('form2A', 'paso3', 'concurso_id', concursoId);
     }
   }, [concursoId]);
@@ -126,7 +126,7 @@ const Formulario2A3 = () => {
   const getError = (field) => errors[field];
 
   return (
-    <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg shadow-md">
+    <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg">
       <h2 className="text-xl font-bold text-blue-800 mb-6 border-b-2 border-blue-200 pb-2">
         III.- AREA DE DESTINO DE SUBVENCIÓN: (Art. 4° Ley N°18.695, sobre
         funciones de las municipalidades)

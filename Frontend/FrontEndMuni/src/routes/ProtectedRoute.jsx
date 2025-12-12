@@ -7,7 +7,7 @@ const ProtectedRoute = () => {
   
   console.log('ProtectedRoute - loading:', loading, 'isAuthenticated:', isAuthenticated);
   
-  // Show loading while checking authentication
+  
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -16,7 +16,7 @@ const ProtectedRoute = () => {
     );
   }
   
-  // Only redirect if not authenticated AND not loading
+
   if (!isAuthenticated) {
     console.log('Not authenticated');
     return <Navigate to="/sinpermiso" replace />;

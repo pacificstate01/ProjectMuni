@@ -33,7 +33,6 @@ const Formulario2A6 = () => {
         ...prev,
         concurso_id: concursoId
       }));
-      // Also update in context if needed
       updateStepFormData('form2A', 'paso6', 'concurso_id', concursoId);
     }
   }, [concursoId]);
@@ -88,7 +87,7 @@ const Formulario2A6 = () => {
     setLocalFormData(newFormData);
     updateStepFile('form2A','paso6', `doc${docNumber}`, file);
     
-    // Clear error for this document
+
     if (errors[`doc${docNumber}`]) {
       setErrors(prev => {
         const newErrors = { ...prev };

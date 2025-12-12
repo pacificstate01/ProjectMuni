@@ -35,14 +35,27 @@ const AdminDashboard = () => {
             setConcursos([]);
           }
           break;
-        case "postulaciones":
+          case "postulaciones":
           try {
-            const postulacionesData = await adminAPI.getPostulaciones();
-            setPostulaciones(
-              Array.isArray(postulacionesData) ? postulacionesData : []
-            );
+            const response = await adminAPI.getPostulaciones();
+            
+            console.log("Respuesta Postulaciones:", response); // <--- CHECK CONSOLE
+            
+            let data = [];
+            
+            // CASE 1: Pagination (The data is inside .results)
+            if (response.results && Array.isArray(response.results)) {
+                data = response.results;
+            } 
+            // CASE 2: Flat Array (No pagination)
+            else if (Array.isArray(response)) {
+                data = response;
+            }
+            
+            setPostulaciones(data);
+
           } catch (error) {
-            console.log("Postulaciones endpoint not available yet");
+            console.error("Error loading postulaciones:", error);
             setPostulaciones([]);
           }
           break;
@@ -117,22 +130,28 @@ const AdminDashboard = () => {
     navigate("/crear-inspector");
   };
 
-  const handleEliminarInspector = async (inspectorId) => {
-    if (
-      window.confirm(
-        "¿Estás seguro de eliminar este inspector? Esta acción no se puede deshacer."
-      )
-    ) {
+  const handleToggleStatus = async (inspectorId) => {
+  
+    const inspector = inspectors.find((i) => i.id === inspectorId);
+    const action = inspector.is_active ? "deshabilitar" : "activar";
+
+    if (window.confirm(`¿Estás seguro de ${action} este inspector?`)) {
       try {
-        await adminAPI.deleteInspector(inspectorId);
-        // Remove from local state
+        
+        const response = await adminAPI.toggleInspectorStatus(inspectorId);
+        
+       
         setInspectors(
-          inspectors.filter((inspector) => inspector.id !== inspectorId)
+          inspectors.map((insp) =>
+            insp.id === inspectorId
+              ? { ...insp, is_active: response.data.is_active }
+              : insp
+          )
         );
       } catch (error) {
-        console.error("Error deleting inspector:", error);
+        console.error("Error toggling inspector status:", error);
         alert(
-          "Error al eliminar inspector: " +
+          "Error al cambiar estado: " +
             (error.response?.data?.error || error.message)
         );
       }
@@ -180,7 +199,6 @@ const AdminDashboard = () => {
       {/* Header */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-8">
         <div className="mb-8">
-          {/* Logo and title with user info and Salir button */}
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
@@ -226,7 +244,6 @@ const AdminDashboard = () => {
               </div>
             </div>
 
-            {/* Salir button on the right side */}
             <button
               onClick={handleLogout}
               className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
@@ -235,7 +252,6 @@ const AdminDashboard = () => {
             </button>
           </div>
 
-          {/* Navigation Tabs */}
           <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">
             <button
               className={`font-medium pb-2 ${
@@ -452,76 +468,85 @@ const AdminDashboard = () => {
                     </p>
                   ) : (
                     <div className="space-y-4">
-                      {inspectors.map((inspector) => {
-                        // Determine if this inspector can be deleted
-                        const isCurrentUser = inspector.id === adminUser?.id;
-                        const isSuperAdmin = inspector.is_superuser;
-                        const canDelete =
-                          adminUser?.can_create_admins &&
-                          !isCurrentUser &&
-                          !isSuperAdmin;
+  {inspectors.map((inspector) => {
+    const isCurrentUser = inspector.id === adminUser?.id;
+    const isSuperAdmin = inspector.is_superuser;
+    
+    // Check if the current user has permission to modify this inspector
+    const canModify = adminUser?.is_superuser && !isCurrentUser;
 
-                        return (
-                          <div
-                            key={inspector.id}
-                            className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
-                          >
-                            <div className="flex justify-between items-center">
-                              <div className="flex-1">
-                                <h3 className="font-semibold text-gray-800">
-                                  {inspector.primer_nombre}{" "}
-                                  {inspector.primer_apellido}
-                                  
-                                  {inspector.is_superuser && (
-                                    <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-                                      Super Admin
-                                    </span>
-                                  )}
-                                </h3>
-                                <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                                  <span>Email: {inspector.email}</span>
-                                  <span>RUT: {inspector.rut_completo}</span>
-                                  {inspector.can_create_admins &&
-                                    !inspector.is_superuser && (
-                                      <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
-                                        Inspector-Jefe
-                                      </span>
-                                    )}
-                                  {!inspector.can_create_admins &&
-                                    !inspector.is_superuser && (
-                                      <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
-                                        Inspector
-                                      </span>
-                                    )}
-                                </div>
-                              </div>
-                              {canDelete && (
-                                <button
-                                  onClick={() =>
-                                    handleEliminarInspector(inspector.id)
-                                  }
-                                  className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded text-sm"
-                                >
-                                  Eliminar
-                                </button>
-                              )}
-                              {isCurrentUser && (
-                                <span className="text-gray-400 text-sm">
-                                  (Tú)
-                                </span>
-                              )}
-                              {isSuperAdmin &&
-                                adminUser?.can_create_admins &&
-                                !adminUser?.is_superuser && (
-                                  <span className="text-gray-400 text-sm">
-                                    No se puede eliminar
-                                  </span>
-                                )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+    return (
+      <div
+        key={inspector.id}
+        // ADDED: Opacity change if disabled
+        className={`border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-all ${
+          !inspector.is_active ? "bg-gray-100 opacity-75" : "bg-white"
+        }`}
+      >
+        <div className="flex justify-between items-center">
+          <div className="flex-1">
+            <h3 className="font-semibold text-gray-800 flex items-center gap-2">
+              {inspector.primer_nombre} {inspector.primer_apellido}
+              
+              {/* ADDED: Status Badge */}
+              {!inspector.is_active && (
+                <span className="bg-gray-500 text-white px-2 py-0.5 rounded text-xs">
+                  Deshabilitado
+                </span>
+              )}
+
+              {inspector.is_superuser && (
+                <span className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
+                  Super Admin
+                </span>
+              )}
+            </h3>
+            
+            <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+              <span>Email: {inspector.email}</span>
+              <span>RUT: {inspector.rut_completo}</span>
+              
+              {inspector.can_create_admins && !inspector.is_superuser && (
+                <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
+                  Inspector-Jefe
+                </span>
+              )}
+              {!inspector.can_create_admins && !inspector.is_superuser && (
+                <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
+                  Inspector
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex items-center">
+        {/* BUTTON ONLY RENDERS IF SUPER ADMIN */}
+        {canModify ? (
+          <button
+            onClick={() => handleToggleStatus(inspector.id)}
+            className={`px-4 py-2 rounded text-sm font-medium text-white transition-colors ${
+              inspector.is_active
+                ? "bg-orange-500 hover:bg-orange-600"
+                : "bg-green-500 hover:bg-green-600"
+            }`}
+          >
+            {inspector.is_active ? "Deshabilitar" : "Activar"}
+          </button>
+        ) : (
+           // Optional: Show "View Only" text for Inspector Jefe so it doesn't look broken
+           !isCurrentUser && (
+             <span className="text-gray-400 text-xs italic">Solo lectura</span>
+           )
+        )}
+
+        {isCurrentUser && <span className="text-gray-400 text-sm italic ml-2">(Tú)</span>}
+      </div>
+        </div>
+      </div>
+    );
+  })}
+</div>
                   )}
                 </div>
               )}
