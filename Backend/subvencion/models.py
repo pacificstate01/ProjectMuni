@@ -1,6 +1,9 @@
 from django.db import models
 from django.conf import settings
-from backend.models import Concurso  # Import Concurso model
+from backend.models import Concurso,Postulacion  
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.utils import timezone
 
 class Form2ASubmission(models.Model):
     ESTADOS = (
@@ -15,7 +18,6 @@ class Form2ASubmission(models.Model):
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     
-    # ADD THIS: Link to Concurso
     concurso = models.ForeignKey(
         Concurso,
         on_delete=models.CASCADE,
@@ -47,7 +49,6 @@ class Form2ASubmission(models.Model):
     fecha_evaluacion = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        # Optional: Ensure one Form2A per user per concurso
         unique_together = ['user', 'concurso']
         ordering = ['-fecha_creacion']
 
@@ -68,16 +69,16 @@ class Form2BSubmission(models.Model):
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     
-    # ADD THIS: Link to Concurso
+    #Link to Concurso
     concurso = models.ForeignKey(
         Concurso,
         on_delete=models.CASCADE,
         related_name='form2b_submissions',
-        null=True,  # Allow null for existing data
+        null=True, 
         blank=True
     )
     
-    # Form data for Form2B (7 steps)
+    # Form data for Form2B 
     paso1_data = models.JSONField()
     paso2_data = models.JSONField()
     paso3_data = models.JSONField()
@@ -102,9 +103,9 @@ class Form2BSubmission(models.Model):
     fecha_evaluacion = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        # Optional: Ensure one Form2B per user per concurso
         unique_together = ['user', 'concurso']
         ordering = ['-fecha_creacion']
 
     def __str__(self):
         return f"Form2B-{self.id} - {self.user} - {self.estado}"
+

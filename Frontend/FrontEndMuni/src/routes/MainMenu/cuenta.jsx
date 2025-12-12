@@ -26,7 +26,6 @@ const Cuenta = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // Password requirements
   const passwordRequirements = [
     "Mínimo 8 caracteres",
     "Al menos una letra mayúscula",
@@ -35,7 +34,6 @@ const Cuenta = () => {
     "Al menos un carácter especial (!@#$%^&*)"
   ];
 
-  // Load user data from backend
   useEffect(() => {
     if (user) {
       setFormData(prev => ({
@@ -55,7 +53,7 @@ const Cuenta = () => {
       ...prev,
       [name]: type === 'checkbox' ? checked : value
     }));
-    // Clear messages when user starts typing
+
     setErrorMessage("");
     setSuccessMessage("");
   };
@@ -67,7 +65,6 @@ const Cuenta = () => {
     }));
   };
 
-  // Function to translate Django error messages to Spanish
   const translateErrorMessage = (error) => {
     const errorTranslations = {
       "This password is too short. It must contain at least 8 characters.": 
@@ -92,7 +89,6 @@ const Cuenta = () => {
         "Error al actualizar la contraseña"
     };
 
-    // If it's a field-specific error array, take the first one
     if (Array.isArray(error)) {
       return errorTranslations[error[0]] || error[0];
     }
@@ -107,7 +103,7 @@ const Cuenta = () => {
     setSuccessMessage("");
 
     try {
-      // Prepare update data
+   
       const updateData = {
         primer_nombre: formData.primer_nombre,
         segundo_nombre: formData.segundo_nombre,
@@ -116,10 +112,10 @@ const Cuenta = () => {
         email: formData.email,
       };
 
-      // Update profile
+     
       const response = await authAPI.updateProfile(updateData);
       
-      // Update password if requested
+     
       if (formData.cambiarClave) {
         if (formData.nuevaClave !== formData.confirmarClave) {
           setErrorMessage("Las contraseñas no coinciden");
@@ -140,12 +136,12 @@ const Cuenta = () => {
         });
       }
 
-      // Update context with new user data
+     
       updateUser(response.data);
       
       setSuccessMessage("¡Datos actualizados correctamente!");
       
-      // Clear password fields
+     
       setFormData(prev => ({
         ...prev,
         cambiarClave: false,
@@ -159,7 +155,7 @@ const Cuenta = () => {
       const errorData = error.response?.data;
       
       if (errorData) {
-        // Handle field-specific errors
+       
         if (typeof errorData === 'object') {
           
           const firstErrorKey = Object.keys(errorData)[0];

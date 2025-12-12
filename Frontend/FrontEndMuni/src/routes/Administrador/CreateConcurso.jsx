@@ -11,7 +11,7 @@ const CreateConcurso = () => {
         fondo: "",
         fecha_apertura: new Date().toISOString().split('T')[0], // Today
         fecha_cierre: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days from now
-        estado: "activo"  // CHANGED: Default to active for admin-created concursos
+        estado: "activo"  
     });
     
     const [loading, setLoading] = useState(false);
@@ -33,7 +33,6 @@ const CreateConcurso = () => {
         setSuccess("");
 
         try {
-            // Convert dates to ISO format
             const dataToSend = {
                 ...formData,
                 fecha_apertura: new Date(formData.fecha_apertura).toISOString(),
@@ -44,7 +43,6 @@ const CreateConcurso = () => {
             
             setSuccess("Concurso creado exitosamente!");
             
-            // Redirect to admin dashboard after 2 seconds
             setTimeout(() => {
                 navigate("/admin/dashboard");
             }, 2000);
@@ -84,7 +82,6 @@ const CreateConcurso = () => {
                     </div>
                 </div>
 
-                {/* Success/Error Messages */}
                 {error && (
                     <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-md">
                         {error}

@@ -11,7 +11,7 @@ const Login = () => {
   const navigate = useNavigate();  
   const { login, isAuthenticated } = useAuth();
 
-  // Redirect if already authenticated
+
   useEffect(() => {
     if (isAuthenticated) {
       navigate('/menu');
@@ -26,7 +26,7 @@ const Login = () => {
   const handleLogin = async (e) => {
     e.preventDefault();
     
-    // Validation
+    
     if(!userrut.trim()){
       setErrors({userrut: "RUT requerido"})
       return;

@@ -1,19 +1,30 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate, useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2B1 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
-  
+  const { concursoId } = useOutletContext();
   const existingData = getFormData('form2B').paso1;
 
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     titulo: '',
     descripcionProblema: '',
     informacionRelevante: '',
     ...existingData.formData 
   });
-
+  useEffect(() => {
+    if (concursoId) {
+      console.log("Concurso ID in Formulario2B1:", concursoId);
+      setLocalFormData(prev => ({
+        ...prev,
+        concurso_id: concursoId
+      }));
+      updateStepFormData('form2B', 'paso1', 'concurso_id', concursoId);
+    }
+  }, [concursoId]);
   const [errors, setErrors] = useState({});
 
   
@@ -39,14 +50,16 @@ const Formulario2B1 = () => {
     };
   }, [localFormData, errors]);
 
-  // Validation functions
+ 
   const validateText = (value) => {
     return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
   };
 
   const validateForm = () => {
     const newErrors = {};
-
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
     // Validate título
     if (!localFormData.titulo.trim()) {
       newErrors.titulo = 'El título es obligatorio';
@@ -85,7 +98,7 @@ const Formulario2B1 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso1', field, cleanedValue);
 
-    // Clear error when user starts typing
+   
     if (errors[field]) {
       setErrors(prev => ({
         ...prev,
@@ -94,7 +107,7 @@ const Formulario2B1 = () => {
     }
   };
 
-  // Character counters
+ 
   const characterCounts = {
     titulo: localFormData.titulo.length,
     descripcionProblema: localFormData.descripcionProblema.length,

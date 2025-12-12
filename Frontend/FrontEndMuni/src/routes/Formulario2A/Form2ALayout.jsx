@@ -18,7 +18,7 @@ const Form2ALayout = () => {
 
   const stepValidationRef = useRef({});
 
-  // Log concursoId to verify it's working
+  
   useEffect(() => {
     console.log("Concurso ID in Form2ALayout:", concursoId);
     if (!concursoId) {
@@ -132,7 +132,6 @@ const Form2ALayout = () => {
       const form2AData = getFormData("form2A");
 
       const submissionData = {
-        // FIXED: Use "concurso" to match API expectation
         concurso: concursoId,
         paso1_data: form2AData.paso1?.formData || {},
         paso2_data: form2AData.paso2?.formData || {},
@@ -145,13 +144,13 @@ const Form2ALayout = () => {
 
       console.log("Submitting Form2A with concurso_id:", concursoId, submissionData);
 
-      // FIXED: Pass concursoId as second parameter
+  
       const response = await formsAPI.submitForm2A(submissionData);
 
       if (response.status === 201) {
         console.log("Form submitted successfully!", response.data);
         await showSuccessAlert();
-        navigate(`/postulaciones`);
+        navigate("/postulaciones/");
       }
     } catch (error) {
       console.error("Error submitting form 2A:", error);
@@ -183,7 +182,6 @@ const Form2ALayout = () => {
       const form2AData = getFormData("form2A");
   
       const draftData = {
-        // FIXED: Use "concurso" to match API expectation
         concurso: concursoId,
         paso1_data: form2AData.paso1?.formData || {},
         paso2_data: form2AData.paso2?.formData || {},
@@ -196,7 +194,6 @@ const Form2ALayout = () => {
   
       console.log("Saving draft with concurso:", concursoId, draftData);
   
-      // FIXED: Pass concursoId as second parameter
       const response = await formsAPI.saveForm2ADraft(draftData);
   
       if (response.status === 201) {
@@ -210,7 +207,7 @@ const Form2ALayout = () => {
           background: "#fff",
           color: "#000",
         });
-        navigate('/postulaciones');
+        navigate('/postulaciones/');
       }
     } catch (error) {
       console.error("❌ Error saving draft:", error);
@@ -254,7 +251,6 @@ const Form2ALayout = () => {
     }, 50);
   };
 
-  // Navigate buttons to include concursoId in URLs
   const navigateToStep = (stepNum) => {
     navigate(`/form2a/${concursoId}/paso${stepNum}`);
   };
@@ -292,7 +288,7 @@ const Form2ALayout = () => {
             </div>
             <div className="space-x-2 flex-col">   
               <button
-                onClick={() => navigate("/postulaciones")}
+                onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
                 className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
               >
                 Volver

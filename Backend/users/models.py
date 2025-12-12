@@ -24,10 +24,7 @@ class CustomUser(AbstractUser):
     primer_apellido = models.CharField(max_length=100, blank=True, null=True)
     segundo_apellido = models.CharField(max_length=100, blank=True, null=True)
     
-
     razon_social = models.CharField(max_length=255, blank=True, null=True)
-    
-   
     email = models.EmailField(unique=True)
     is_inspector = models.BooleanField(default=False)
     can_create_admins = models.BooleanField(default=False)

@@ -1,25 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
-
+import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B4 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
-  //Load existing data from context
+  
   const existingData = getFormData('form2B').paso4;
-
+  const { concursoId } = useOutletContext();
   const [localFormData, setLocalFormData] = useState({
+    concurso_id: concursoId,
     organizacionSinSede: '',
     criterioSeleccionado: '',
     definicionDiagnostico: '',
     accionesInclusion: { accion1: '', accion2: '' },
     accionGenero: '',
     accionesAmbiental: { medida: '', accion: '' },
-    ...existingData.formData // Load saved data
+    ...existingData.formData 
   });
 
-  const [errors, setErrors] = useState({});
+  useEffect(() => {
+      if (concursoId) {
+        console.log("Concurso ID in Formulario2B4:", concursoId);
+        setLocalFormData(prev => ({
+          ...prev,
+          concurso_id: concursoId
+        }));
+        
+        updateStepFormData('form2B', 'paso4', 'concurso_id', concursoId);
+      }
+    }, [concursoId]);
+    const [errors, setErrors] = useState({});
 
-  //Listen for validation events from parent layout
+  
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso4') {
@@ -42,25 +54,26 @@ const Formulario2B4 = () => {
     };
   }, [localFormData, errors]);
 
-  // Validation functions
   const validateText = (value) => {
     return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
   };
 
   const validateForm = () => {
     const newErrors = {};
-
-    // Validate organización sin sede (optional but with length limits)
+    if (!concursoId) {
+      newErrors.concurso_id = "ID del concurso no encontrado";
+    }
+ 
     if (localFormData.organizacionSinSede.trim().length > 1000) {
       newErrors.organizacionSinSede = 'La descripción no puede exceder los 1000 caracteres';
     }
 
-    // Validate criterio seleccionado
+  
     if (!localFormData.criterioSeleccionado) {
       newErrors.criterioSeleccionado = 'Debe seleccionar al menos un criterio de selección';
     }
 
-    // Validate fields based on selected criteria
+ 
     if (localFormData.criterioSeleccionado === 'originalidad') {
       if (!localFormData.definicionDiagnostico.trim()) {
         newErrors.definicionDiagnostico = 'La definición del diagnóstico es obligatoria para el criterio de originalidad';
@@ -125,7 +138,6 @@ const Formulario2B4 = () => {
     const cleanedValue = validateText(value);
     
     if (subField) {
-      // For nested objects like accionesInclusion and accionesAmbiental
       const newNestedData = {
         ...localFormData[field],
         [subField]: cleanedValue
@@ -152,7 +164,7 @@ const Formulario2B4 = () => {
         }));
       }
     } else {
-      // For regular fields
+    
       const newFormData = {
         ...localFormData,
         [field]: cleanedValue
@@ -161,7 +173,7 @@ const Formulario2B4 = () => {
       setLocalFormData(newFormData);
       updateStepFormData('form2B', 'paso4', field, cleanedValue);
 
-      // Clear errors
+ 
       if (errors[field]) {
         setErrors(prev => ({
           ...prev,
@@ -180,7 +192,7 @@ const Formulario2B4 = () => {
     setLocalFormData(newFormData);
     updateStepFormData('form2B', 'paso4', 'criterioSeleccionado', criterio);
 
-    // Clear criterio error when user selects one
+   
     if (errors.criterioSeleccionado) {
       setErrors(prev => ({
         ...prev,
@@ -189,7 +201,7 @@ const Formulario2B4 = () => {
     }
   };
 
-  // Character counters
+
   const characterCounts = {
     organizacionSinSede: localFormData.organizacionSinSede.length,
     definicionDiagnostico: localFormData.definicionDiagnostico.length,
