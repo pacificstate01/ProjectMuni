@@ -45,10 +45,14 @@ class PostulacionSerializer(serializers.ModelSerializer):
     concurso_fondo = serializers.CharField(source='concurso.fondo', read_only=True)
     completa = serializers.BooleanField(read_only=True)
     puede_enviar = serializers.BooleanField(read_only=True)
+    
+    # --- FIX START ---
+    # Changed from PrimaryKeyRelatedField to SerializerMethodField
+    # This forces DRF to use get_form2a_id() instead of looking for a database link
     form2a_id = serializers.SerializerMethodField()
     form2b_id = serializers.SerializerMethodField()
-    # FIX FOR DASHBOARD: Map 'fecha_envio' to 'fecha_postulacion'
-    # This ensures your React code: new Date(postulacion.fecha_postulacion) works.
+    # --- FIX END ---
+
     fecha_postulacion = serializers.DateTimeField(source='fecha_envio', read_only=True)
     
     class Meta:
@@ -64,32 +68,38 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'form2b_fecha_completado',
             'fecha_creacion',
             'fecha_envio',
-            'fecha_postulacion', # <--- Added this field
+            'fecha_postulacion',
             'usuario_email',
             'usuario_nombre',
             'concurso_nombre',
             'concurso_fondo',
             'completa',
             'puede_enviar',
-            'form2a_id', # <--- Add here
+            'form2a_id', 
             'form2b_id'
         ]
         read_only_fields = ['usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio']
+
     def get_form2a_id(self, obj):
-        # We find the form linked to this user and contest
-        # Note: Ideally you'd link them via ForeignKey, but looking them up works too
-        from subvencion.models import Form2ASubmission # Import inside method to avoid circular import
-        form = Form2ASubmission.objects.filter(user=obj.usuario, concurso=obj.concurso).first()
+        # We manually find the form for this User + Concurso
+        from subvencion.models import Form2ASubmission
+        # Order by -id ensures we get the latest one if duplicates exist
+        form = Form2ASubmission.objects.filter(
+            user=obj.usuario, 
+            concurso=obj.concurso
+        ).order_by('-id').first()
         return form.id if form else None
 
     def get_form2b_id(self, obj):
         from subvencion.models import Form2BSubmission
-        form = Form2BSubmission.objects.filter(user=obj.usuario, concurso=obj.concurso).first()
+        form = Form2BSubmission.objects.filter(
+            user=obj.usuario, 
+            concurso=obj.concurso
+        ).order_by('-id').first()
         return form.id if form else None
     
     def get_usuario_nombre(self, obj):
         if obj.usuario:
-            # Safer way to handle names (avoids "None None" if name is missing)
             nombre = obj.usuario.primer_nombre or ""
             apellido = obj.usuario.primer_apellido or ""
             full_name = f"{nombre} {apellido}".strip()
@@ -97,8 +107,6 @@ class PostulacionSerializer(serializers.ModelSerializer):
         return "Usuario Desconocido"
     
     def create(self, validated_data):
-        # NOTE: This logic is good for safety, but remember our 
-        # 'submit_postulacion' view handles the actual creation now.
         request = self.context.get('request')
         if request and request.user.is_authenticated:
             validated_data['usuario'] = request.user
