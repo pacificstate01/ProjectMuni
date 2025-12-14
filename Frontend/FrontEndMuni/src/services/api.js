@@ -131,10 +131,20 @@ export const adminAPI = {
   
   // Postulaciones methods
   getPostulaciones: () => adminApi.get('/postulaciones/').then(res => res.data),
-  getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`).then(res => res.data),
+  getPostulacion: (id) => api.get(`/postulaciones/${id}/`),
   createPostulacion: (postulacionData) => adminApi.post('/postulaciones/', postulacionData),
-  evaluatePostulacion: (id, data) => adminApi.post(`/postulaciones/${id}/evaluar_postulacion/`, data),
-  // Stats
+  evaluatePostulacion: (id, data) => {
+    // If it is a correction request (has checkboxes), use the specific endpoint
+    if (data.accion === 'subsanar' || data.unlock_form2a !== undefined) {
+        return api.post(`/postulaciones/${id}/solicitar-correccion/`, {
+            unlock_form2a: data.unlock_form2a,
+            unlock_form2b: data.unlock_form2b,
+            comentarios: data.comentarios
+        });
+    }
+    // Otherwise standard evaluate (Approve/Reject)
+    return api.post(`/postulaciones/${id}/evaluate/`, data);
+  },
   getStats: () => adminApi.get('/admin/stats/').then(res => res.data),
 };
 // Regular user API - uses api instance
@@ -148,28 +158,61 @@ export const authAPI = {
 };
 // Forms API
 export const formsAPI = {
-  submitForm2A: (formData) => api.post('/subvencion/form2a/', { ...formData, estado: "enviada" }),
-  saveForm2ADraft: (formData) => api.post('/subvencion/form2a/', { ...formData, estado: "borrador" }),
-  getForm2ADrafts: (concursoId = null) => 
-    api.get(concursoId ? `/subvencion/form2a/?concurso=${concursoId}` : '/subvencion/form2a/'),
+  // --- FORM 2A ---
+  submitForm2A: (data) => {
+      if (data instanceof FormData) {
+          data.append('estado', 'enviada'); 
+          // FIX: Set Content-Type to undefined so browser adds the boundary
+          return api.post('/subvencion/form2a/', data, { 
+              headers: { 'Content-Type': undefined } 
+          });
+      }
+      return api.post('/subvencion/form2a/', { ...data, estado: "enviada" });
+  },
+
+  saveForm2ADraft: (data) => {
+      if (data instanceof FormData) {
+          // FIX: Set Content-Type to undefined so browser adds the boundary
+          return api.post('/subvencion/form2a/', data, { 
+              headers: { 'Content-Type': undefined } 
+          });
+      }
+      return api.post('/subvencion/form2a/', { ...data, estado: "borrador" });
+  },
+
+  getForm2ADrafts: (concursoId) => api.get(`/subvencion/form2a/?concurso=${concursoId}`),
   getMyForm2AForms: () => api.get('/subvencion/form2a/'),
   getForm2ADraft: (id) => api.get(`/subvencion/form2a/${id}/`),
-  updateForm2ADraft: (id, formData) => 
-    api.patch(`/subvencion/form2a/${id}/`, formData),
-  submitForm2AFinal: (id) => 
-    api.patch(`/subvencion/form2a/${id}/`, { estado: "enviada" }),
+  updateForm2ADraft: (id, formData) => api.patch(`/subvencion/form2a/${id}/`, formData),
   
+  // --- FORM 2B ---
+  submitForm2B: (data) => {
+      if (data instanceof FormData) {
+           data.append('estado', 'enviada');
+           // FIX: Set Content-Type to undefined
+           return api.post('/subvencion/form2b/', data, { 
+               headers: { 'Content-Type': undefined } 
+           });
+      }
+      return api.post('/subvencion/form2b/', { ...data, estado: "enviada" });
+  },
+
+  saveForm2BDraft: (data) => {
+      if (data instanceof FormData) {
+           // FIX: Set Content-Type to undefined
+           return api.post('/subvencion/form2b/', data, { 
+               headers: { 'Content-Type': undefined } 
+           });
+      }
+      return api.post('/subvencion/form2b/', { ...data, estado: "borrador" });
+  },
   
-  submitForm2B: (formData) => api.post('/subvencion/form2b/', { ...formData, estado: "enviada" }),
-  saveForm2BDraft: (formData) => api.post('/subvencion/form2b/', { ...formData, estado: "borrador" }),
-  getForm2BDrafts: (concursoId = null) => 
-    api.get(concursoId ? `/subvencion/form2b/?concurso=${concursoId}` : '/subvencion/form2b/'),
+  // ... rest of your code ...
+  getForm2BDrafts: (concursoId) => api.get(`/subvencion/form2b/?concurso=${concursoId}`),
   getMyForm2BForms: () => api.get('/subvencion/form2b/'),
   getForm2BDraft: (id) => api.get(`/subvencion/form2b/${id}/`),
-  updateForm2BDraft: (id, formData) => 
-    api.patch(`/subvencion/form2b/${id}/`, formData),
-  submitForm2BFinal: (id) => 
-    api.patch(`/subvencion/form2b/${id}/`, { estado: "enviada" }),
+  updateForm2BDraft: (id, formData) => api.patch(`/subvencion/form2b/${id}/`, formData),
+  submitForm2BFinal: (id) => api.patch(`/subvencion/form2b/${id}/`, { estado: "enviada" }),
 };
 // Add this at the bottom of api.js with your other exports
 export const postulacionAPI = {

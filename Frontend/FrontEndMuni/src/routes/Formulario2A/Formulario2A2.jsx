@@ -2,21 +2,21 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
+// --- IMPORT THE NEW COMPONENT ---
+import SmartFileInput from "../SmartFileInput";
 
 const Formulario2A2 = () => {
   const navigate = useNavigate();
-  
- 
   const { concursoId } = useOutletContext();
   
-  const [isOpen, setIsOpen] = useState(false);
-  const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   
-  const existingData = getFormData('form2A').paso2;
-  
- 
+  // 1. Get Data cleanly from Context
+  const stepData = getFormData('form2A').paso2 || {};
+  const dbData = stepData.formData || {};   // URLs strings from Database
+  const contextFiles = stepData.files || {}; // File Objects (New Uploads)
+
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId, 
     nombre: "", 
@@ -25,83 +25,33 @@ const Formulario2A2 = () => {
     comuna: "", 
     telefono: "", 
     correo: "",
-    ...existingData.formData
+    ...dbData // Load saved text data
   });
 
-  const [file, setFile] = useState(existingData.files?.documento_representacion || null);
-  const [fileName, setFileName] = useState(""); 
-
-  
   useEffect(() => {
     if (concursoId) {
-      console.log("Concurso ID in Formulario2A2:", concursoId);
-      setLocalFormData(prev => ({
-        ...prev,
-        concurso_id: concursoId
-      }));
-      
+      setLocalFormData(prev => ({ ...prev, concurso_id: concursoId }));
       updateStepFormData('form2A', 'paso2', 'concurso_id', concursoId);
     }
   }, [concursoId]);
-  
-  useEffect(() => {
-    if (existingData.files?.documento_representacion) {
-      const contextFile = existingData.files.documento_representacion;
-      setFile(contextFile);
-      
-      setFileName(contextFile.name || "Documento cargado");
-    }
-  }, [existingData.files?.documento_representacion]);
-
-  const handleOptionSelect = (option) => {
-    setSelectedOption(option);
-    setIsOpen(false);
-  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    
-    const updatedData = {
-      ...localFormData,
-      [name]: value
-    };
-    
-    setLocalFormData(updatedData);
-    
+    setLocalFormData(prev => ({ ...prev, [name]: value }));
     updateStepFormData('form2A','paso2', name, value);
 
     if (errors[name]) {
-      setErrors(prev => ({
-        ...prev,
-        [name]: ""
-      }));
+      setErrors(prev => ({ ...prev, [name]: "" }));
     }
   };
 
-  const handleFileChange = (e) => {
-    const selectedFile = e.target.files[0];
-    if (selectedFile) {
-      setFile(selectedFile);
-      setFileName(selectedFile.name); 
-      updateStepFile('form2A','paso2', 'documento_representacion', selectedFile);
-      
-      if (errors.file) {
-        setErrors(prev => ({
-          ...prev,
-          file: ""
-        }));
-      }
-    }
-  };
-
-  const handleClearFile = () => {
-    setFile(null);
-    setFileName("");
-    updateStepFile('form2A','paso2', 'documento_representacion', null);
+  // 2. Simplified File Handler for SmartInput
+  const handleFileUpdate = (name, file) => {
+    updateStepFile('form2A', 'paso2', name, file);
     
-    const fileInput = document.getElementById('file_input');
-    if (fileInput) {
-      fileInput.value = '';
+    // Clear error if file is selected
+    if (errors[name]) {
+        setErrors(prev => ({ ...prev, [name]: "" }));
     }
   };
 
@@ -109,7 +59,6 @@ const Formulario2A2 = () => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso2') {
         const isValid = validateForm();
-        
         const validationEvent = new CustomEvent('stepValidation', {
           detail: {
             step: 'paso2',
@@ -120,42 +69,36 @@ const Formulario2A2 = () => {
         window.dispatchEvent(validationEvent);
       }
     };
-
     window.addEventListener('validateStep', handleValidateStep);
-    return () => {
-      window.removeEventListener('validateStep', handleValidateStep);
-    };
-  }, [localFormData, errors, file]);
+    return () => window.removeEventListener('validateStep', handleValidateStep);
+  }, [localFormData, contextFiles, dbData]); // Depend on context files & dbData
 
   const validateForm = () => {
     const newErrors = {};
     
-    
-    if (!concursoId) {
-      newErrors.concurso_id = "ID del concurso no encontrado";
-    }
-    
-   
-    if (!localFormData.nombre.trim()) newErrors.nombre = "Nombre requerido";
-    if (!localFormData.rut.trim()) newErrors.rut = "RUT requerido";
-    if (!localFormData.domicilio.trim()) newErrors.domicilio = "Domicilio requerido";
-    if (!localFormData.comuna.trim()) newErrors.comuna = "Comuna requerida";
-    if (!localFormData.telefono.trim()) newErrors.telefono = "Teléfono requerido";
-    if (!localFormData.correo.trim()) newErrors.correo = "Correo requerido";
-    
-    // Validate file
-    if (!file) {
-      newErrors.file = "Documento requerido";
-    }
+    if (!concursoId) newErrors.concurso_id = "ID del concurso no encontrado";
+    if (!localFormData.nombre?.trim()) newErrors.nombre = "Nombre requerido";
+    if (!localFormData.rut?.trim()) newErrors.rut = "RUT requerido";
+    if (!localFormData.domicilio?.trim()) newErrors.domicilio = "Domicilio requerido";
+    if (!localFormData.comuna?.trim()) newErrors.comuna = "Comuna requerida";
+    if (!localFormData.telefono?.trim()) newErrors.telefono = "Teléfono requerido";
+    if (!localFormData.correo?.trim()) newErrors.correo = "Correo requerido";
     
     // Email validation
     if (localFormData.correo && !/\S+@\S+\.\S+/.test(localFormData.correo)) {
       newErrors.correo = "Correo electrónico inválido";
     }
-
     // RUT validation
     if (localFormData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(localFormData.rut)) {
       newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
+    }
+
+    // 3. Smart File Validation
+    // Valid if: (We have a NEW file) OR (We have an OLD file URL)
+    const hasFile = contextFiles.documento_representacion || dbData.documento_representacion;
+    
+    if (!hasFile) {
+        newErrors.documento_representacion = "Documento requerido";
     }
 
     setErrors(newErrors);
@@ -173,164 +116,98 @@ const Formulario2A2 = () => {
       <div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700 h-10">
-              1. Nombre: *
-            </label>
+            <label className="block text-sm font-medium text-gray-700 h-10">1. Nombre: *</label>
             <input
               type="text"
               name="nombre"
-              value={localFormData.nombre}
+              value={localFormData.nombre || ""}
               onChange={handleInputChange}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("nombre") ? "border-red-500" : "border-gray-300"
-              }`}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("nombre") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
-            {getError("nombre") && (
-              <p className="text-red-500 text-xs mt-1">{getError("nombre")}</p>
-            )}
+            {getError("nombre") && <p className="text-red-500 text-xs mt-1">{getError("nombre")}</p>}
           </div>
 
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700 h-10">
-              2. RUT: *
-            </label>
+            <label className="block text-sm font-medium text-gray-700 h-10">2. RUT: *</label>
             <input
               type="text"
               name="rut"
-              value={localFormData.rut}
+              value={localFormData.rut || ""}
               onChange={handleInputChange}
               placeholder="12.345.678-9"
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("rut") ? "border-red-500" : "border-gray-300"
-              }`}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("rut") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
-            {getError("rut") && (
-              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
-            )}
+            {getError("rut") && <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>}
           </div>
         </div>
 
-        <div className="space-y-2">
-          <label
-            htmlFor="file_input"
-            className="block mb-2 text-sm font-medium text-gray-900"
-          >
-            3. Indicar documento que acredita representación: *
-          </label>
-          
-          {file && (
-            <div className="mb-2 p-3 bg-green-50 border border-green-200 rounded-lg flex justify-between items-center">
-              <div>
-                <p className="text-green-700 text-sm font-medium">
-                  📎 {fileName}
-                </p>
-                <p className="text-green-600 text-xs">
-                  Documento cargado correctamente
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleClearFile}
-                className="text-red-600 hover:text-red-800 text-sm font-medium"
-              >
-                ✕ Eliminar
-              </button>
-            </div>
-          )}
-          
-          <input
-            className={`block w-full text-sm text-gray-900 border rounded-lg cursor-pointer bg-gray-50 focus:outline-none ${
-              getError("file") ? "border-red-500" : "border-gray-300"
-            }`}
-            id="file_input"
-            type="file"
-            onChange={handleFileChange}
-          />
-          <p className="text-gray-500 text-xs mt-1">
-            {file ? "Seleccione otro archivo para reemplazar" : "Seleccione un archivo"}
-          </p>
-          {getError("file") && (
-            <p className="text-red-500 text-xs mt-1">{getError("file")}</p>
-          )}
+        {/* --- 4. NEW SMART FILE INPUT --- */}
+        <div className="space-y-2 mt-4">
+            <SmartFileInput 
+                label="3. Indicar documento que acredita representación: *"
+                name="documento_representacion"
+                currentFileUrl={dbData.documento_representacion} // Logic: URL from DB
+                newFile={contextFiles.documento_representacion}  // Logic: File Object from User
+                onChange={handleFileUpdate}
+            />
+            {getError("documento_representacion") && (
+                <p className="text-red-500 text-xs mt-1">{getError("documento_representacion")}</p>
+            )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              4. Domicilio: *
-            </label>
+            <label className="block text-sm font-medium text-gray-700">4. Domicilio: *</label>
             <input
               type="text"
               name="domicilio"
-              value={localFormData.domicilio}
+              value={localFormData.domicilio || ""}
               onChange={handleInputChange}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("domicilio") ? "border-red-500" : "border-gray-300"
-              }`}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("domicilio") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
-            {getError("domicilio") && (
-              <p className="text-red-500 text-xs mt-1">{getError("domicilio")}</p>
-            )}
+            {getError("domicilio") && <p className="text-red-500 text-xs mt-1">{getError("domicilio")}</p>}
           </div>
 
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              5. Comuna: *
-            </label>
+            <label className="block text-sm font-medium text-gray-700">5. Comuna: *</label>
             <input
               type="text"
               name="comuna"
-              value={localFormData.comuna}
+              value={localFormData.comuna || ""}
               onChange={handleInputChange}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("comuna") ? "border-red-500" : "border-gray-300"
-              }`}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("comuna") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
-            {getError("comuna") && (
-              <p className="text-red-500 text-xs mt-1">{getError("comuna")}</p>
-            )}
+            {getError("comuna") && <p className="text-red-500 text-xs mt-1">{getError("comuna")}</p>}
           </div>
 
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              6. Teléfono: *
-            </label>
+            <label className="block text-sm font-medium text-gray-700">6. Teléfono: *</label>
             <input
               type="text"
               name="telefono"
-              value={localFormData.telefono}
+              value={localFormData.telefono || ""}
               onChange={handleInputChange}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("telefono") ? "border-red-500" : "border-gray-300"
-              }`}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("telefono") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
-            {getError("telefono") && (
-              <p className="text-red-500 text-xs mt-1">{getError("telefono")}</p>
-            )}
+            {getError("telefono") && <p className="text-red-500 text-xs mt-1">{getError("telefono")}</p>}
           </div>
           
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              7. Correo Electrónico: *
-            </label>
+            <label className="block text-sm font-medium text-gray-700">7. Correo Electrónico: *</label>
             <input
               type="email"
               name="correo"
-              value={localFormData.correo}
+              value={localFormData.correo || ""}
               onChange={handleInputChange}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("correo") ? "border-red-500" : "border-gray-300"
-              }`}
+              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("correo") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
-            {getError("correo") && (
-              <p className="text-red-500 text-xs mt-1">{getError("correo")}</p>
-            )}
+            {getError("correo") && <p className="text-red-500 text-xs mt-1">{getError("correo")}</p>}
           </div>
         </div>
       </div>

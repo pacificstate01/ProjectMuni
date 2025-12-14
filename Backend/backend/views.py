@@ -1,15 +1,19 @@
 from rest_framework import viewsets, status, filters, permissions
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
+from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import transaction
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
-from . serializers import ConcursoSerializer,PostulacionSerializer
+
+# Models & Serializers
+from .serializers import ConcursoSerializer, PostulacionSerializer
 from .models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
+
 User = get_user_model()
 
 class ConcursoViewSet(viewsets.ModelViewSet):
@@ -38,7 +42,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         
-        # FIX: Allow Superusers, Jefes (can_create_admins), AND regular Inspectors
+        # Allow Superusers, Jefes, and Inspectors to see all
         if user.is_superuser or (hasattr(user, 'can_create_admins') and user.can_create_admins) or getattr(user, 'is_inspector', False):
             return Postulacion.objects.all()
             
@@ -48,14 +52,9 @@ class PostulacionViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         serializer.save(usuario=self.request.user)
 
-    # --- NEW LOGIC STARTS HERE ---
-
+    # --- ACTION: CHECK READINESS ---
     @action(detail=False, methods=['get'])
     def check_readiness(self, request):
-        """
-        Frontend calls this to decide if 'Postular' button is enabled.
-        URL: /api/postulaciones/check_readiness/?concurso=1
-        """
         concurso_id = request.query_params.get('concurso')
         if not concurso_id:
             return Response({'error': 'Concurso ID required'}, status=400)
@@ -67,7 +66,6 @@ class PostulacionViewSet(viewsets.ModelViewSet):
         has_form2b = Form2BSubmission.objects.filter(user=user, concurso_id=concurso_id).exists()
 
         # 2. Check if already postulated
-        # We also check if it's NOT in 'subsanacion' mode (if you implement that later)
         existing_postulacion = Postulacion.objects.filter(
             usuario=user, 
             concurso_id=concurso_id
@@ -77,11 +75,13 @@ class PostulacionViewSet(viewsets.ModelViewSet):
         can_postulate = False
 
         if existing_postulacion:
-            # If rejected or withdrawn, maybe they can't postulate. 
-            # If active, they certainly can't.
-            already_postulated = True
+            # If it is 'subsanacion', they ARE allowed to postulate again (Re-submit)
+            if existing_postulacion.estado == 'subsanacion':
+                already_postulated = False # Logic tweak to allow button enablement
+                can_postulate = True
+            else:
+                already_postulated = True
         else:
-            # If no postulation exists, they can postulate IF forms are ready
             if has_form2a and has_form2b:
                 can_postulate = True
 
@@ -92,11 +92,11 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             'can_postulate': can_postulate
         })
 
+    # --- ACTION: SUBMIT (CREATE OR UPDATE) ---
     @action(detail=False, methods=['post'])
     def submit_postulacion(self, request):
         """
-        The 'Checkout' Action.
-        Creates Postulacion AND Freezes Forms.
+        Handles both NEW submissions and CORRECTION (Subsanacion) re-submissions.
         """
         concurso_id = request.data.get('concurso_id')
         user = request.user
@@ -104,9 +104,8 @@ class PostulacionViewSet(viewsets.ModelViewSet):
         if not concurso_id:
             return Response({'error': 'Concurso ID is required'}, status=400)
 
-        # Atomic Transaction: All or Nothing
         with transaction.atomic():
-            # A. Security Check: Are forms really there?
+            # A. Check Forms exist
             try:
                 form2a = Form2ASubmission.objects.get(user=user, concurso_id=concurso_id)
                 form2b = Form2BSubmission.objects.get(user=user, concurso_id=concurso_id)
@@ -116,29 +115,41 @@ class PostulacionViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # B. Prevent Double Postulation
-            if Postulacion.objects.filter(usuario=user, concurso_id=concurso_id).exists():
-                return Response(
-                    {'error': 'Ya has enviado una postulación para este concurso.'},
-                    status=status.HTTP_400_BAD_REQUEST
+            # B. Check for Existing Postulation
+            existing_postulacion = Postulacion.objects.filter(usuario=user, concurso_id=concurso_id).first()
+
+            if existing_postulacion:
+                # SCENARIO 1: RE-SUBMISSION (CORRECTION)
+                if existing_postulacion.estado == 'subsanacion' or existing_postulacion.estado == 'borrador':
+                    # Update existing record
+                    postulacion = existing_postulacion
+                    postulacion.estado = 'enviada' # Send back to admin
+                    postulacion.fecha_envio = timezone.now()
+                    postulacion.save()
+                    message = 'Correcciones enviadas exitosamente. Su postulación está nuevamente en revisión.'
+                else:
+                    # SCENARIO 2: BLOCKED
+                    return Response(
+                        {'error': f'Ya existe una postulación con estado: {existing_postulacion.estado}. No se puede reenviar.'},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+            else:
+                # SCENARIO 3: NEW SUBMISSION
+                concurso = get_object_or_404(Concurso, id=concurso_id)
+                postulacion = Postulacion.objects.create(
+                    usuario=user,
+                    concurso=concurso,
+                    estado='enviada',
+                    fecha_envio=timezone.now(),
+                    form2a_completado=True,
+                    form2b_completado=True,
+                    form2a_fecha_completado=timezone.now(),
+                    form2b_fecha_completado=timezone.now()
                 )
+                message = 'Postulación enviada exitosamente.'
 
-            # C. Create Postulacion
-            concurso = get_object_or_404(Concurso, id=concurso_id)
-            
-            postulacion = Postulacion.objects.create(
-                usuario=user,
-                concurso=concurso,
-                estado='enviada', # Initial state for Admin Review
-                fecha_envio=timezone.now(),
-                form2a_completado=True,
-                form2b_completado=True,
-                form2a_fecha_completado=timezone.now(),
-                form2b_fecha_completado=timezone.now()
-            )
-
-            # D. FREEZE THE FORMS (Change status to 'enviada')
-            # This triggers the lock in your Form ViewSets
+            # C. LOCK THE FORMS
+            # Regardless of create or update, we ensure forms are locked now.
             form2a.estado = 'enviada'
             form2a.fecha_envio = timezone.now()
             form2a.save()
@@ -148,15 +159,13 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             form2b.save()
 
             return Response({
-                'message': 'Postulación enviada exitosamente. Sus formularios han sido bloqueados para revisión.',
+                'message': message,
                 'postulacion_id': postulacion.id
-            }, status=status.HTTP_201_CREATED)
+            }, status=status.HTTP_200_OK)
+
+    # --- ACTION: ADMIN EVALUATE (Legacy / Simple) ---
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAdminUser])
     def evaluar_postulacion(self, request, pk=None):
-        """
-        Admin Endpoint to Approve, Reject, or Request Correction.
-        Payload: { "accion": "aprobar" | "rechazar" | "subsanar", "comentarios": "..." }
-        """
         postulacion = self.get_object()
         accion = request.data.get('accion')
         comentarios = request.data.get('comentarios', '')
@@ -164,56 +173,98 @@ class PostulacionViewSet(viewsets.ModelViewSet):
         if not accion:
             return Response({'error': 'Acción requerida'}, status=400)
 
-        # Atomic because we update Postulacion AND Forms
         with transaction.atomic():
-            # fetch forms
-            form2a = Form2ASubmission.objects.get(user=postulacion.usuario, concurso=postulacion.concurso)
-            form2b = Form2BSubmission.objects.get(user=postulacion.usuario, concurso=postulacion.concurso)
+            # fetch forms safely
+            try:
+                form2a = postulacion.form2a
+                form2b = postulacion.form2b
+            except ObjectDoesNotExist:
+                return Response({'error': 'Formularios no encontrados'}, status=400)
 
             if accion == 'aprobar':
-                new_status = 'aprobada'
-                postulacion.estado = new_status
-                # Forms remain locked as 'aprobada'
-                form2a.estado = 'aprobada'
-                form2b.estado = 'aprobada'
+                postulacion.estado = 'aprobada'
+                if form2a: form2a.estado = 'aprobada'
+                if form2b: form2b.estado = 'aprobada'
 
             elif accion == 'rechazar':
-                new_status = 'rechazada'
-                postulacion.estado = new_status
-                # Forms locked as 'rechazada'
-                form2a.estado = 'rechazada'
-                form2b.estado = 'rechazada'
+                postulacion.estado = 'rechazada'
+                if form2a: form2a.estado = 'rechazada'
+                if form2b: form2b.estado = 'rechazada'
 
+            # Note: We keep 'subsanar' here as a fallback, but 'solicitar_correccion' is better
             elif accion == 'subsanar':
-                # THE LOOP: Unlock forms for the user
-                new_status = 'subsanacion' # Or 'borrador' depending on your pref
-                postulacion.estado = 'borrador' # Set back to draft so they can click "Postular" again
-                
-                # Unlock forms so perform_update allows edits
-                form2a.estado = 'subsanacion' 
-                form2b.estado = 'subsanacion'
-                
-                # Optional: Save admin comments to the form so user sees them
-                form2a.comentarios_evaluacion = comentarios
-                form2b.comentarios_evaluacion = comentarios
+                postulacion.estado = 'subsanacion'
+                # Default behavior: unlock both if using this generic endpoint
+                if form2a: form2a.estado = 'subsanacion'
+                if form2b: form2b.estado = 'subsanacion'
 
             else:
                 return Response({'error': 'Acción no válida'}, status=400)
 
-            # Save everything
+            # Save
             postulacion.save()
-            form2a.save()
-            form2b.save()
+            if form2a: form2a.save()
+            if form2b: form2b.save()
 
-            return Response({'message': f'Postulación actualizada a: {new_status}'})
+            return Response({'message': f'Postulación actualizada a: {postulacion.estado}'})
+
+    # --- ACTION: ADMIN REQUEST CORRECTION (Granular) ---
+    @action(detail=True, methods=['post'], url_path='solicitar-correccion')
+    def solicitar_correccion(self, request, pk=None):
+        postulacion = self.get_object()
+        
+        unlock_f2a = request.data.get('unlock_form2a', False)
+        unlock_f2b = request.data.get('unlock_form2b', False)
+        comentarios = request.data.get('comentarios', '')
+
+        try:
+            with transaction.atomic():
+                # 1. Update Parent Postulacion
+                postulacion.estado = 'subsanacion'
+                if hasattr(postulacion, 'comentarios_admin'):
+                    postulacion.comentarios_admin = comentarios
+                postulacion.save()
+
+                # 2. Update Form 2A
+                if unlock_f2a:
+                    try:
+                        # FIX: Explicitly query the form using User + Concurso
+                        f2a = Form2ASubmission.objects.get(
+                            user=postulacion.usuario, 
+                            concurso=postulacion.concurso
+                        )
+                        f2a.estado = 'subsanacion' # UNLOCK
+                        f2a.save()
+                        print(f"Form 2A unlocked for Postulacion {pk}")
+                    except Form2ASubmission.DoesNotExist:
+                        print("Form 2A not found in database for this user/concurso")
+
+                # 3. Update Form 2B
+                if unlock_f2b:
+                    try:
+                        # FIX: Explicitly query the form using User + Concurso
+                        f2b = Form2BSubmission.objects.get(
+                            user=postulacion.usuario, 
+                            concurso=postulacion.concurso
+                        )
+                        f2b.estado = 'subsanacion' # UNLOCK
+                        f2b.save()
+                        print(f"Form 2B unlocked for Postulacion {pk}")
+                    except Form2BSubmission.DoesNotExist:
+                        print("Form 2B not found in database for this user/concurso")
+
+            return Response({'status': 'ok'})
+
+        except Exception as e:
+            print(f"ERROR: {e}")
+            return Response({'error': str(e)}, status=500)
 
 
-
+# --- OTHER VIEWS ---
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def concursos_disponibles(request):
-
     user = request.user
     concursos_activos = Concurso.objects.filter(estado='activo')
     concursos_aplicados = Postulacion.objects.filter(
