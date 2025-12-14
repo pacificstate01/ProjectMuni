@@ -1,7 +1,6 @@
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react"; 
-import styles from "../../css/login.module.css";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
 
@@ -9,37 +8,95 @@ const Form2BLayout = () => {
   const { concursoId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { getFormData } = useForm(); 
+  
+  // Extract updateFormData to populate context
+  const { getFormData, updateFormData } = useForm(); 
 
   const currentStep = location.pathname.split("/").pop();
   const isLastStep = currentStep === "paso7"; 
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  
+  // --- FIX: Loading State to prevent "Empty Step 1" race condition ---
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [dataLoaded, setDataLoaded] = useState(false);
 
   const stepValidationRef = useRef({});
 
+  // --- DATA LOADING LOGIC ---
   useEffect(() => {
-    console.log("Concurso ID in Form2BLayout:", concursoId);
-    if (!concursoId) {
-      console.error("No concursoId found in URL!");
-    }
+    const loadSavedData = async () => {
+        // Optimization: If data is already loaded in this session, don't re-fetch
+        if (dataLoaded) {
+            setInitialLoading(false);
+            return;
+        }
+
+        if (!concursoId) return;
+
+        try {
+            console.log("🔍 Checking for saved drafts/corrections (Form 2B)...");
+            const response = await formsAPI.getForm2BDrafts(concursoId);
+            
+            let data = null;
+            if (Array.isArray(response.data)) {
+                data = response.data[0]; 
+            } else {
+                data = response.data;
+            }
+
+            if (data) {
+                console.log("📂 Found Form 2B Data:", data);
+
+                // Allow 'borrador' AND 'subsanacion' to load data
+                if (data.estado === 'borrador' || data.estado === 'subsanacion') {
+                    console.log("✅ Loading data into Context...");
+                    
+                    // Populate Context for all 7 steps
+                    if (data.paso1_data) updateFormData("form2B", "paso1", { formData: data.paso1_data });
+                    if (data.paso2_data) updateFormData("form2B", "paso2", { formData: data.paso2_data });
+                    if (data.paso3_data) updateFormData("form2B", "paso3", { formData: data.paso3_data });
+                    if (data.paso4_data) updateFormData("form2B", "paso4", { formData: data.paso4_data });
+                    if (data.paso5_data) updateFormData("form2B", "paso5", { formData: data.paso5_data });
+                    if (data.paso6_data) updateFormData("form2B", "paso6", { formData: data.paso6_data });
+                    if (data.paso7_data) updateFormData("form2B", "paso7", { formData: data.paso7_data });
+
+                    setDataLoaded(true); 
+                }
+            }
+        } catch (error) {
+            console.error("Error loading saved form data:", error);
+        } finally {
+            // --- CRITICAL: Stop loading spinner regardless of success/failure ---
+            setInitialLoading(false);
+        }
+    };
+
+    loadSavedData();
+  }, [concursoId, updateFormData, dataLoaded]);
+
+
+  // Helper logging
+  useEffect(() => {
+    if (!concursoId) console.error("No concursoId found in URL!");
   }, [concursoId]);
 
   const currentYear = new Date().getFullYear().toString().slice(-2);
 
+  // Validation Listener
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step, errors: stepErrors } = event.detail;
       setStepValidation((prev) => ({ ...prev, [step]: isValid }));
       stepValidationRef.current[step] = isValid;
     };
-
     window.addEventListener("stepValidation", handleStepValidation);
     return () => {
       window.removeEventListener("stepValidation", handleStepValidation);
     };
   }, []);
 
+  // Text Color Fix (Updated to depend on initialLoading)
   useEffect(() => {
     const fixInputTextColor = () => {
       const allInputs = document.querySelectorAll(
@@ -49,13 +106,14 @@ const Form2BLayout = () => {
         input.style.color = "#000";
       });
     };
-    fixInputTextColor();
-  }, [currentStep]);
+    if (!initialLoading) {
+        fixInputTextColor();
+    }
+  }, [currentStep, initialLoading]);
 
+  // Navigation Logic
   const handleSiguiente = (e) => {
-    const validationEvent = new CustomEvent("validateStep", {
-      detail: { step: currentStep },
-    });
+    const validationEvent = new CustomEvent("validateStep", { detail: { step: currentStep } });
     window.dispatchEvent(validationEvent);
 
     setTimeout(() => {
@@ -63,7 +121,7 @@ const Form2BLayout = () => {
       const nextStep = currentStepNumber + 1;
 
       if (stepValidationRef.current[currentStep]) {
-        if (nextStep <= 7) { // Form2B has 7 steps
+        if (nextStep <= 7) { 
           navigate(`/form2b/${concursoId}/paso${nextStep}`);
         }
       } else {
@@ -75,13 +133,11 @@ const Form2BLayout = () => {
   const handleAtras = (e) => {
     const currentStepNumber = parseInt(currentStep.replace("paso", ""));
     const prevStep = currentStepNumber - 1;
-    if (prevStep >= 1) {
-      navigate(`/form2b/${concursoId}/paso${prevStep}`);
-    }
+    if (prevStep >= 1) navigate(`/form2b/${concursoId}/paso${prevStep}`);
   };
 
-  const showConfirmationDialog = () => {
-    return Swal.fire({
+  // Alerts
+  const showConfirmationDialog = () => Swal.fire({
       title: "¿Está seguro de enviar el formulario?",
       text: "Una vez enviado, no podrá realizar modificaciones.",
       icon: "question",
@@ -89,47 +145,31 @@ const Form2BLayout = () => {
       confirmButtonColor: "#3085d6",
       cancelButtonColor: "#d33",
       confirmButtonText: "Sí, enviar formulario",
-      cancelButtonText: "Cancelar",
-      background: "#fff",
-      color: "#000",
-    });
-  };
+      cancelButtonText: "Cancelar"
+  });
 
-  const showSuccessAlert = () => {
-    return Swal.fire({
+  const showSuccessAlert = () => Swal.fire({
       title: "¡Formulario enviado!",
       text: "El formulario ha sido enviado correctamente.",
       icon: "success",
-      confirmButtonColor: "#3085d6",
-      confirmButtonText: "Aceptar",
-      background: "#fff",
-      color: "#000",
-    });
-  };
+      confirmButtonColor: "#3085d6"
+  });
 
-  const showErrorAlert = (message) => {
-    return Swal.fire({
+  const showErrorAlert = (message) => Swal.fire({
       title: "Error",
-      text: message || "Ha ocurrido un error al enviar el formulario.",
+      text: message || "Ha ocurrido un error.",
       icon: "error",
-      confirmButtonColor: "#d33",
-      confirmButtonText: "Aceptar",
-      background: "#fff",
-      color: "#000",
-    });
-  };
+      confirmButtonColor: "#d33"
+  });
   
-  const hasErrors = Object.keys(stepValidation).some(
-    (step) => stepValidation[step] === false
-  );
+  const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false);
 
+  // Submission Logic
   const handleFinalSubmissionForm2B = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
-
     try {
       const form2BData = getFormData("form2B");
-
       const submissionData = {
         concurso: concursoId,
         paso1_data: form2BData.paso1?.formData || {},
@@ -141,20 +181,14 @@ const Form2BLayout = () => {
         paso7_data: form2BData.paso7?.formData || {},
         estado: "enviada",
       };
-
-      console.log("Submitting Form2B with concurso_id:", concursoId, submissionData);
-
-   
+      
       const response = await formsAPI.submitForm2B(submissionData);
-
-      if (response.status === 201) {
-        console.log("Form submitted successfully!", response.data);
+      if (response.status === 201 || response.status === 200) {
         await showSuccessAlert();
         navigate(`/postulaciones`);
       }
     } catch (error) {
-      console.error("Error submitting form 2B:", error);
-      await showErrorAlert(error.response?.data?.detail || error.message || "Error al enviar el formulario");
+      await showErrorAlert(error.response?.data?.detail || error.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -169,20 +203,14 @@ const Form2BLayout = () => {
       confirmButtonColor: "#3085d6",
       cancelButtonColor: "#d33",
       confirmButtonText: "Sí, guardar",
-      cancelButtonText: "Cancelar",
-      background: "#fff",
-      color: "#000",
+      cancelButtonText: "Cancelar"
     });
   
-    if (!result.isConfirmed) {
-      return;
-    }
+    if (!result.isConfirmed) return;
   
     try {
       const form2BData = getFormData("form2B");
-  
       const draftData = {
-
         concurso: concursoId,
         paso1_data: form2BData.paso1?.formData || {},
         paso2_data: form2BData.paso2?.formData || {},
@@ -194,69 +222,43 @@ const Form2BLayout = () => {
         estado: "borrador",
       };
   
-      console.log("Saving draft with concurso:", concursoId, draftData);
-  
-    
       const response = await formsAPI.saveForm2BDraft(draftData);
-  
-      if (response.status === 201) {
-        console.log("Draft saved with ID:", response.data.id);
-        
-        await Swal.fire({
-          title: "¡Borrador guardado!",
-          text: "El borrador ha sido guardado correctamente.",
-          icon: "success",
-          confirmButtonColor: "#3085d6",
-          background: "#fff",
-          color: "#000",
-        });
+      if (response.status === 201 || response.status === 200) {
+        await Swal.fire({ title: "¡Borrador guardado!", icon: "success", confirmButtonColor: "#3085d6" });
         navigate('/postulaciones');
       }
     } catch (error) {
-      console.error("❌ Error saving draft:", error);
-      
-      await Swal.fire({
-        title: "Error",
-        text: "Error al guardar el borrador: " + (error.response?.data?.detail || error.message),
-        icon: "error",
-        confirmButtonColor: "#d33",
-        background: "#fff", 
-        color: "#000",
-      });
+      await Swal.fire({ title: "Error", text: "Error al guardar el borrador", icon: "error" });
     }
   };
 
   const handleSubmitForm = async () => {
-    const validationEvent = new CustomEvent("validateStep", {
-      detail: { step: currentStep },
-    });
+    const validationEvent = new CustomEvent("validateStep", { detail: { step: currentStep } });
     window.dispatchEvent(validationEvent);
-
     setTimeout(async () => {
       if (stepValidationRef.current[currentStep]) {
-        console.log("All steps valid, ready to submit Form2B!");
         const result = await showConfirmationDialog();
-        if (result.isConfirmed) {
-          await handleFinalSubmissionForm2B();
-        }
+        if (result.isConfirmed) await handleFinalSubmissionForm2B();
       } else {
-        await Swal.fire({
-          title: "Formulario incompleto",
-          text: "Por favor, complete todos los campos requeridos antes de enviar.",
-          icon: "warning",
-          confirmButtonColor: "#3085d6",
-          confirmButtonText: "Entendido",
-          background: "#fff",
-          color: "#000",
-        });
+        await Swal.fire({ title: "Formulario incompleto", text: "Complete todos los campos.", icon: "warning" });
         window.scrollTo(0, 0);
       }
     }, 50);
   };
 
-  const navigateToStep = (stepNum) => {
-    navigate(`/form2b/${concursoId}/paso${stepNum}`);
-  };
+  const navigateToStep = (stepNum) => navigate(`/form2b/${concursoId}/paso${stepNum}`);
+
+  // --- NEW: RENDER LOADING SPINNER ---
+  if (initialLoading) {
+      return (
+          <div className="flex items-center justify-center min-h-screen bg-gray-50">
+              <div className="text-center">
+                  <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mx-auto mb-4"></div>
+                  <h2 className="text-xl font-semibold text-gray-700">Cargando datos del formulario...</h2>
+              </div>
+          </div>
+      );
+  }
 
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -274,7 +276,7 @@ const Form2BLayout = () => {
           </div>
           <div className="absolute top-4 right-8 flex flex-col items-end space-y-2">
             <div className="flex space-x-1">
-              {[1, 2, 3, 4, 5, 6, 7].map((num) => ( // Form2B has 7 steps
+              {[1, 2, 3, 4, 5, 6, 7].map((num) => ( 
                 <button
                   key={num}
                   type="button"
@@ -317,7 +319,6 @@ const Form2BLayout = () => {
               {currentYear}
             </span>
           </div>
-          {/* Display concursoId for debugging */}
           <div className="mt-1 text-sm text-gray-600">
             Concurso ID: {concursoId || "No encontrado"}
           </div>
@@ -336,7 +337,6 @@ const Form2BLayout = () => {
         )}
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          {/* Pass concursoId to child components via Outlet context */}
           <Outlet context={{ concursoId }} />
           
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
@@ -366,7 +366,7 @@ const Form2BLayout = () => {
                 </span>
               </button>
             )}
-            {currentStep === "paso7" && ( // Form2B's last step is paso7
+            {currentStep === "paso7" && ( 
               <button
                 onClick={handleSubmitForm}
                 disabled={isSubmitting}
