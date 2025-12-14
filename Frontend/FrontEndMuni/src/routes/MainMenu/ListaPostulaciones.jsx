@@ -190,6 +190,8 @@ const ListaPostulaciones = () => {
           form2b_completado: formsForConcurso.form2b.some(f => f.estado === 'enviada'),
           form2a_borrador: formsForConcurso.form2a.some(f => f.estado === 'borrador'),
           form2b_borrador: formsForConcurso.form2b.some(f => f.estado === 'borrador'),
+          form2a_subsanacion: formsForConcurso.form2a.some(f => f.estado === 'subsanacion'),
+          form2b_subsanacion: formsForConcurso.form2b.some(f => f.estado === 'subsanacion'),
           total_forms: formsForConcurso.form2a.length + formsForConcurso.form2b.length
         };
       });
@@ -213,6 +215,11 @@ const ListaPostulaciones = () => {
   };
 
   const calculateOverallStatus = (forms) => {
+    // Check for subsanacion first
+    const hasSubsanacion = forms.form2a.some(f => f.estado === 'subsanacion') || 
+                           forms.form2b.some(f => f.estado === 'subsanacion');
+    if (hasSubsanacion) return 'subsanacion'; // New Status
+
     const form2aEnviada = forms.form2a.some(f => f.estado === 'enviada');
     const form2bEnviada = forms.form2b.some(f => f.estado === 'enviada');
     const hasAnyBorrador = forms.form2a.some(f => f.estado === 'borrador') || 
@@ -271,6 +278,7 @@ const ListaPostulaciones = () => {
     const config = {
       enviada: { color: 'bg-green-100 text-green-800', text: 'Enviada' },
       borrador: { color: 'bg-yellow-100 text-yellow-800', text: 'Borrador' },
+      subsanacion: { color: 'bg-orange-100 text-orange-800', text: 'Corrección Requerida' },
       en_proceso: { color: 'bg-blue-100 text-blue-800', text: 'En Proceso' },
       revisando: { color: 'bg-purple-100 text-purple-800', text: 'En Revisión' },
       aprobada: { color: 'bg-green-100 text-green-800', text: 'Aprobada' },
@@ -286,6 +294,28 @@ const ListaPostulaciones = () => {
       </span>
     );
   };
+  const getFormLabel = (isCompleted, isSubsanacion, isDraft) => {
+    if (isSubsanacion) return (
+        <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-orange-100 text-orange-800 font-bold">
+            Corregir
+        </span>
+    );
+    if (isCompleted) return (
+        <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-green-100 text-green-800">
+            Completado 
+        </span>
+    );
+    if (isDraft) return (
+        <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-yellow-100 text-yellow-800">
+            Borrador 
+        </span>
+    );
+    return (
+        <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-gray-100 text-gray-800">
+            No iniciado
+        </span>
+    );
+};
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -652,37 +682,29 @@ const ListaPostulaciones = () => {
                             </td>
                             <td className="px-6 py-4">
                               <div className="flex space-x-2">
-                                <div className={`inline-flex items-center px-2 py-1 rounded text-xs ${
-                                  item.form2a_completado ? 'bg-green-100 text-green-800' : 
-                                  item.form2a_borrador ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
-                                }`}>
-                                  2A: {item.form2a_completado ? 'Completado' : item.form2a_borrador ? 'Borrador' : 'No iniciado'} 
-                                  {item.form2a_count > 0 && ` (${item.form2a_count})`}
+                                {/* FIX 2: Check for subsanacion in the table cell */}
+                                <div className="flex items-center gap-1">
+                                    <span className="text-gray-500 text-xs font-bold mr-1">2A:</span>
+                                    {getFormLabel(item.form2a_completado, item.form2a_subsanacion, item.form2a_borrador, item.form2a_count)}
                                 </div>
-                                
-                                <div className={`inline-flex items-center px-2 py-1 rounded text-xs ${
-                                  item.form2b_completado ? 'bg-green-100 text-green-800' : 
-                                  item.form2b_borrador ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
-                                }`}>
-                                  2B: {item.form2b_completado ? 'Completado' : item.form2b_borrador ? 'Borrador' : 'No iniciado'}
-                                  {item.form2b_count > 0 && ` (${item.form2b_count})`}
+                                <div className="flex items-center gap-1">
+                                    <span className="text-gray-500 text-xs font-bold mr-1">2B:</span>
+                                    {getFormLabel(item.form2b_completado, item.form2b_subsanacion, item.form2b_borrador, item.form2b_count)}
                                 </div>
                               </div>
                               
-                              {totalBorradores > 0 && (
-                                <div className="mt-1 text-xs text-gray-500">
-                                  {totalBorradores} borrador(es)
-                                </div>
-                              )}
+                              
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
                               <div className="flex space-x-2">
-                                {(item.estado === 'borrador' || item.estado === 'en_proceso') ? (
+                                {(item.estado === 'borrador' || item.estado === 'en_proceso' || item.estado === 'subsanacion') ? (
                                   <button
                                     onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
+                                    className={`text-white font-medium py-2 px-4 rounded transition-colors text-sm ${
+                                        item.estado === 'subsanacion' ? 'bg-yellow-500 hover:bg-orange-500' : 'bg-blue-600 hover:bg-blue-700'
+                                    }`}
                                   >
-                                    {item.estado === 'borrador' ? 'Continuar' : 'Completar'}
+                                    {item.estado === 'subsanacion' ? 'Corregir' : (item.estado === 'borrador' ? 'Continuar' : 'Completar')}
                                   </button>
                                 ) : item.estado === 'enviada' ? (
                                   <button

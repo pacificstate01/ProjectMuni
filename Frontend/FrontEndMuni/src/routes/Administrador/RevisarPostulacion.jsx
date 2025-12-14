@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { adminAPI, formsAPI } from '../../services/api'; // Import formsAPI
+import api, { adminAPI, formsAPI } from '../../services/api'; // Ensure 'api' is imported for custom calls
 
 const RevisarPostulacion = () => {
   const { id } = useParams();
@@ -8,12 +8,16 @@ const RevisarPostulacion = () => {
   
   const [postulacion, setPostulacion] = useState(null);
   const [loading, setLoading] = useState(true);
+  
+  // SUBSANACION STATES
   const [showSubsanarModal, setShowSubsanarModal] = useState(false);
   const [comentarios, setComentarios] = useState("");
+  const [unlock2A, setUnlock2A] = useState(false); // New: Checkbox state
+  const [unlock2B, setUnlock2B] = useState(false); // New: Checkbox state
 
-  // MODAL STATES
+  // MODAL STATES (For viewing details)
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalContent, setModalContent] = useState(null); // Stores the form JSON
+  const [modalContent, setModalContent] = useState(null);
   const [modalTitle, setModalTitle] = useState("");
   const [loadingForm, setLoadingForm] = useState(false);
 
@@ -23,8 +27,13 @@ const RevisarPostulacion = () => {
 
   const loadData = async () => {
     try {
-      const data = await adminAPI.getPostulacion(id);
-      setPostulacion(data);
+      const response = await adminAPI.getPostulacion(id);
+      
+      // FIX: Access .data to get the actual JSON object
+      // If you don't do this, 'postulacion.usuario_nombre' is undefined because 
+      // it is hidden inside 'postulacion.data.usuario_nombre'
+      setPostulacion(response.data); 
+      
     } catch (error) {
       console.error("Error loading postulacion:", error);
       alert("Error al cargar la postulación");
@@ -43,7 +52,6 @@ const RevisarPostulacion = () => {
     try {
         let response;
         if (formType === "2A") {
-            // Use the ID from the serializer
             if (postulacion.form2a_id) {
                 response = await formsAPI.getForm2ADraft(postulacion.form2a_id);
             }
@@ -67,15 +75,16 @@ const RevisarPostulacion = () => {
     }
   };
 
-  const handleDecision = async (accion, comentariosEnvio = "") => {
+  // HANDLES APPROVE / REJECT (Old Logic)
+  const handleDecision = async (accion) => {
     if (!window.confirm(`¿Estás seguro de que deseas ${accion} esta postulación?`)) return;
 
     try {
       await adminAPI.evaluatePostulacion(id, {
         accion: accion,
-        comentarios: comentariosEnvio
+        comentarios: "" // No comment needed for simple approve/reject usually
       });
-      alert(`Postulación ${accion === 'subsanar' ? 'enviada a corrección' : accion + 'da'} exitosamente.`);
+      alert(`Postulación ${accion}da exitosamente.`);
       navigate('/admin/dashboard'); 
     } catch (error) {
       console.error(`Error al ${accion}:`, error);
@@ -83,20 +92,103 @@ const RevisarPostulacion = () => {
     }
   };
 
+  // --- NEW: HANDLE CORRECTION WITH SELECTIVE UNLOCK ---
+  const handleEnviarCorreccion = async () => {
+      // Validation
+      if (!comentarios.trim()) {
+          alert("Debes escribir una observación explicando qué corregir.");
+          return;
+      }
+      if (!unlock2A && !unlock2B) {
+          alert("Debes seleccionar al menos un formulario para desbloquear.");
+          return;
+      }
+
+      try {
+          // We call the custom action we created in the ViewSet
+          await api.post(`/postulaciones/${id}/solicitar-correccion/`, {
+              unlock_form2a: unlock2A,
+              unlock_form2b: unlock2B,
+              comentarios: comentarios
+          });
+
+          alert("Solicitud enviada. Los formularios seleccionados han sido desbloqueados para el usuario.");
+          setShowSubsanarModal(false);
+          navigate('/admin/dashboard');
+
+      } catch (error) {
+          console.error("Error sending correction:", error);
+          alert("Error al enviar la solicitud de corrección.");
+      }
+  };
+
   // Helper to render JSON data cleanly
+  // Helper to render JSON data cleanly with SMART FILE DETECTION
   const renderValue = (value) => {
-    if (Array.isArray(value)) return <div className="pl-4 border-l-2 border-gray-200">{value.map((v, i) => <div key={i} className="mb-2">{renderValue(v)}</div>)}</div>;
-    if (typeof value === 'object' && value !== null) return <div className="pl-4 border-l-2 border-gray-200">{Object.entries(value).map(([k, v]) => <div key={k}><span className="font-semibold">{k.replace(/_/g, " ")}:</span> {renderValue(v)}</div>)}</div>;
+    // 1. Handle Null/Empty
+    if (value === null || value === "" || value === undefined) {
+      return <span className="text-gray-400 italic">No especificado</span>;
+    }
+
+    // 2. Handle Arrays (Recursive)
+    if (Array.isArray(value)) {
+      return (
+        <div className="pl-4 border-l-2 border-gray-200 space-y-1">
+          {value.map((v, i) => <div key={i}>{renderValue(v)}</div>)}
+        </div>
+      );
+    }
+
+    // 3. Handle Objects (Recursive)
+    if (typeof value === 'object') {
+      return (
+        <div className="pl-4 border-l-2 border-gray-200 mt-1 space-y-1">
+          {Object.entries(value).map(([k, v]) => (
+            <div key={k} className="text-sm">
+              <span className="font-semibold text-gray-700 capitalize">
+                {k.replace(/_/g, " ")}:
+              </span>{" "}
+              {renderValue(v)}
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    // 4. Handle Booleans
     if (typeof value === 'boolean') return value ? "Sí" : "No";
+
+    // 5. --- FILE DETECTION LOGIC ---
+    // We check if it's a string and starts with standard URL patterns or ends with extensions
+    if (typeof value === 'string') {
+      const isUrl = value.startsWith('http') || value.startsWith('/media');
+      const isFile = /\.(pdf|jpg|jpeg|png|docx|doc|xls|xlsx|zip)$/i.test(value);
+
+      if (isUrl && isFile) {
+        // Extract filename for display (e.g., "documento.pdf")
+        const fileName = value.split('/').pop().split('?')[0]; 
+        
+        return (
+          <a 
+            href={value} 
+            target="_blank" 
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 mt-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 transition-colors text-sm font-medium"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+            Ver Archivo ({fileName})
+          </a>
+        );
+      }
+    }
+
+    // 6. Default String Render
     return <span>{value}</span>;
   };
 
   const renderFormData = (formData) => {
      if (formData.error) return <div className="text-red-600">{formData.error}</div>;
-     
-     // Filter out non-step keys
      const keys = Object.keys(formData).filter(k => k.startsWith('paso'));
-     
      return (
          <div className="space-y-4">
              {keys.map(key => (
@@ -160,12 +252,12 @@ const RevisarPostulacion = () => {
                 <h3 className="font-bold text-lg mb-2">Formulario 2B</h3>
                 <p className="text-sm text-gray-500 mb-4">Presupuesto y Cronograma</p>
                 <div className="flex items-center justify-between">
-                     <span className={`px-2 py-1 rounded text-xs ${postulacion.form2b_completado ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
+                      <span className={`px-2 py-1 rounded text-xs ${postulacion.form2b_completado ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                         {postulacion.form2b_completado ? "Completado" : "Pendiente"}
                     </span>
                     <button 
-                         onClick={() => handleViewForm("2B")}
-                         className="text-blue-600 hover:text-blue-800 text-sm font-medium hover:underline"
+                          onClick={() => handleViewForm("2B")}
+                          className="text-blue-600 hover:text-blue-800 text-sm font-medium hover:underline"
                     >
                         Ver Detalles
                     </button>
@@ -188,12 +280,10 @@ const RevisarPostulacion = () => {
       {modalOpen && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
               <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col">
-                  {/* Modal Header */}
                   <div className="flex justify-between items-center p-4 border-b">
                       <h3 className="text-xl font-bold text-gray-800">{modalTitle}</h3>
                       <button onClick={() => setModalOpen(false)} className="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
                   </div>
-                  {/* Modal Body */}
                   <div className="p-6 overflow-y-auto flex-1">
                       {loadingForm ? (
                           <div className="text-center py-10"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto"></div><p className="mt-2 text-gray-500">Cargando formulario...</p></div>
@@ -201,7 +291,6 @@ const RevisarPostulacion = () => {
                           modalContent && renderFormData(modalContent)
                       )}
                   </div>
-                  {/* Modal Footer */}
                   <div className="p-4 border-t bg-gray-50 text-right">
                       <button onClick={() => setModalOpen(false)} className="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Cerrar</button>
                   </div>
@@ -209,15 +298,50 @@ const RevisarPostulacion = () => {
           </div>
       )}
 
-      {/* --- SUBSANACION MODAL --- */}
+      {/* --- SUBSANACION MODAL (UPDATED WITH CHECKBOXES) --- */}
       {showSubsanarModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
             <div className="bg-white rounded-lg p-6 max-w-md w-full">
-                <h3 className="text-lg font-bold mb-4">Solicitar Subsanación</h3>
-                <textarea className="w-full border border-gray-300 rounded p-2 mb-4 h-32" placeholder="Indique qué debe corregir el usuario..." value={comentarios} onChange={(e) => setComentarios(e.target.value)} />
+                <h3 className="text-lg font-bold mb-4 text-yellow-700">Solicitar Corrección</h3>
+                
+                {/* SELECTIVE UNLOCK CHECKBOXES */}
+                <div className="mb-4 bg-yellow-50 p-3 rounded border border-yellow-200">
+                    <p className="text-sm font-bold text-gray-700 mb-2">Seleccione formularios a desbloquear:</p>
+                    <div className="flex flex-col gap-2">
+                        <label className="flex items-center space-x-2 cursor-pointer">
+                            <input 
+                                type="checkbox" 
+                                className="w-4 h-4 text-yellow-600"
+                                checked={unlock2A} 
+                                onChange={(e) => setUnlock2A(e.target.checked)} 
+                            />
+                            <span className="text-sm text-gray-700">Formulario 2.A (Identificación)</span>
+                        </label>
+                        <label className="flex items-center space-x-2 cursor-pointer">
+                            <input 
+                                type="checkbox" 
+                                className="w-4 h-4 text-yellow-600"
+                                checked={unlock2B} 
+                                onChange={(e) => setUnlock2B(e.target.checked)} 
+                            />
+                            <span className="text-sm text-gray-700">Formulario 2.B (Presupuesto)</span>
+                        </label>
+                    </div>
+                </div>
+
+                <textarea 
+                    className="w-full border border-gray-300 rounded p-2 mb-4 h-32 focus:ring-2 focus:ring-yellow-500 focus:border-transparent" 
+                    placeholder="Indique detalladamente qué debe corregir el usuario..." 
+                    value={comentarios} 
+                    onChange={(e) => setComentarios(e.target.value)} 
+                />
+                
                 <div className="flex justify-end gap-3">
                     <button onClick={() => setShowSubsanarModal(false)} className="text-gray-500 hover:text-gray-700 px-4 py-2">Cancelar</button>
-                    <button onClick={() => handleDecision('subsanar', comentarios)} className="bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded font-bold">Enviar</button>
+                    {/* Call the NEW function */}
+                    <button onClick={handleEnviarCorreccion} className="bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded font-bold shadow">
+                        Enviar Solicitud
+                    </button>
                 </div>
             </div>
         </div>
