@@ -35,25 +35,24 @@ const AdminDashboard = () => {
             setConcursos([]);
           }
           break;
-          case "postulaciones":
+        case "postulaciones":
           try {
             const response = await adminAPI.getPostulaciones();
-            
+
             console.log("Respuesta Postulaciones:", response); // <--- CHECK CONSOLE
-            
+
             let data = [];
-            
+
             // CASE 1: Pagination (The data is inside .results)
             if (response.results && Array.isArray(response.results)) {
-                data = response.results;
-            } 
+              data = response.results;
+            }
             // CASE 2: Flat Array (No pagination)
             else if (Array.isArray(response)) {
-                data = response;
+              data = response;
             }
-            
-            setPostulaciones(data);
 
+            setPostulaciones(data);
           } catch (error) {
             console.error("Error loading postulaciones:", error);
             setPostulaciones([]);
@@ -103,10 +102,6 @@ const AdminDashboard = () => {
     navigate("/admin/crear-concurso");
   };
 
-  const handleEditConcurso = (concursoId) => {
-    navigate(`/admin/editar-concurso/${concursoId}`);
-  };
-
   const handleDeleteConcurso = async (concursoId) => {
     if (window.confirm("¿Estás seguro de eliminar este concurso?")) {
       try {
@@ -131,16 +126,13 @@ const AdminDashboard = () => {
   };
 
   const handleToggleStatus = async (inspectorId) => {
-  
     const inspector = inspectors.find((i) => i.id === inspectorId);
     const action = inspector.is_active ? "deshabilitar" : "activar";
 
     if (window.confirm(`¿Estás seguro de ${action} este inspector?`)) {
       try {
-        
         const response = await adminAPI.toggleInspectorStatus(inspectorId);
-        
-       
+
         setInspectors(
           inspectors.map((insp) =>
             insp.id === inspectorId
@@ -273,18 +265,18 @@ const AdminDashboard = () => {
             >
               Postulaciones
             </button>
-              
+
             {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
-            <button
-              className={`font-medium pb-2 ${
-                activeTab === "inspectors"
-                  ? "text-blue-600 border-b-2 border-blue-600"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
-              onClick={() => setActiveTab("inspectors")}
-            >
-              Inspectores
-            </button>
+              <button
+                className={`font-medium pb-2 ${
+                  activeTab === "inspectors"
+                    ? "text-blue-600 border-b-2 border-blue-600"
+                    : "text-gray-500 hover:text-gray-700"
+                }`}
+                onClick={() => setActiveTab("inspectors")}
+              >
+                Inspectores
+              </button>
             )}
           </div>
         </div>
@@ -323,62 +315,93 @@ const AdminDashboard = () => {
                         No hay concursos disponibles
                       </p>
                     ) : (
-                      concursos.map((concurso) => (
-                        <div
-                          key={concurso.id}
-                          className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
-                        >
-                          <div className="flex justify-between items-center">
-                            <div className="flex-1">
-                              <h3 className="font-semibold text-gray-800">
-                                {concurso.nombre}
-                              </h3>
-                              <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                                <span>
-                                  Apertura:{" "}
-                                  {new Date(
-                                    concurso.fecha_apertura
-                                  ).toLocaleDateString()}
-                                </span>
-                                <span>
-                                  Cierre:{" "}
-                                  {new Date(
-                                    concurso.fecha_cierre
-                                  ).toLocaleDateString()}
-                                </span>
-                                <span
-                                  className={`px-2 py-1 rounded ${
-                                    concurso.activo
-                                      ? "bg-green-100 text-green-800"
-                                      : "bg-gray-100 text-gray-800"
+                      concursos.map((concurso) => {
+                        const isGreyedOut = !concurso.activo;
+                        // 1. CHECK: Does it have postulations?
+                        const hasPostulations =
+                          concurso.total_postulaciones > 0;
+
+                        return (
+                          <div
+                            key={concurso.id}
+                            className={`border rounded-lg p-4 transition-all ${
+                              isGreyedOut
+                                ? "bg-gray-100 border-gray-300 opacity-60"
+                                : "bg-white border-gray-200 hover:bg-blue-50 hover:border-blue-300"
+                            }`}
+                          >
+                            <div className="flex justify-between items-center">
+                              <div className="flex-1">
+                                <h3
+                                  className={`font-semibold ${
+                                    isGreyedOut
+                                      ? "text-gray-500"
+                                      : "text-gray-800"
                                   }`}
                                 >
-                                  {concurso.activo ? "Activo" : "Inactivo"}
-                                </span>
-                                <span className="text-blue-600">
-                                  {concurso.total_postulaciones} postulaciones
-                                </span>
+                                  {concurso.nombre}
+                                  {isGreyedOut && (
+                                    <span className="ml-2 text-xs uppercase text-gray-500">
+                                      (Cerrado)
+                                    </span>
+                                  )}
+                                </h3>
+
+                                <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+                                  <span>
+                                    Apertura:{" "}
+                                    {new Date(
+                                      concurso.fecha_apertura
+                                    ).toLocaleDateString()}
+                                  </span>
+                                  <span>
+                                    Cierre:{" "}
+                                    {new Date(
+                                      concurso.fecha_cierre
+                                    ).toLocaleDateString()}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-1 rounded text-xs font-bold ${
+                                      concurso.activo
+                                        ? "bg-green-100 text-green-800"
+                                        : "bg-gray-200 text-gray-600"
+                                    }`}
+                                  >
+                                    {concurso.activo ? "Activo" : "Inactivo"}
+                                  </span>
+                                  <span className="text-blue-600 font-medium">
+                                    {concurso.total_postulaciones} postulaciones
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div className="flex space-x-2">
+                                {/* 2. BUTTON LOGIC: Disable if has postulations */}
+                                <button
+                                  onClick={() =>
+                                    handleDeleteConcurso(concurso.id)
+                                  }
+                                  disabled={hasPostulations} // Determines clickability
+                                  title={
+                                    hasPostulations
+                                      ? "No se puede eliminar porque ya tiene postulaciones"
+                                      : "Eliminar concurso"
+                                  }
+                                  className={`px-3 py-1 rounded text-sm text-white transition-colors ${
+                                    hasPostulations
+                                      ? "bg-gray-300 cursor-not-allowed text-gray-500" // DISABLED STYLE
+                                      : isGreyedOut
+                                      ? "bg-gray-400 hover:bg-gray-500"
+                                      : "bg-red-500 hover:bg-red-600" // ENABLED STYLE
+                                  }`}
+                                >
+                                  Eliminar
+                                </button>
                               </div>
                             </div>
-                            <div className="flex space-x-2">
-                              <button
-                                onClick={() => handleEditConcurso(concurso.id)}
-                                className="bg-blue-500 hover:bg-blue-600 text-white px-3 py-1 rounded text-sm"
-                              >
-                                Editar
-                              </button>
-                              <button
-                                onClick={() =>
-                                  handleDeleteConcurso(concurso.id)
-                                }
-                                className="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm"
-                              >
-                                Eliminar
-                              </button>
-                            </div>
                           </div>
-                        </div>
-                      ))
+                        );
+                      })
                     )}
                   </div>
                 </div>
@@ -446,110 +469,125 @@ const AdminDashboard = () => {
               )}
 
               {/* INSPECTORS TAB */}
-              {(adminUser?.is_superuser || adminUser?.can_create_admins) && activeTab === "inspectors" && (
-                <div>
-                  <div className="flex justify-between items-center mb-6">
-                    <h2 className="text-2xl font-bold text-gray-800">
-                      Gestión de Inspectores
-                    </h2>
-                    {adminUser?.can_create_admins && (
-                      <button
-                        onClick={handleCreateInspector}
-                        className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
-                      >
-                        Crear Inspector
-                      </button>
+              {(adminUser?.is_superuser || adminUser?.can_create_admins) &&
+                activeTab === "inspectors" && (
+                  <div>
+                    <div className="flex justify-between items-center mb-6">
+                      <h2 className="text-2xl font-bold text-gray-800">
+                        Gestión de Inspectores
+                      </h2>
+                      {adminUser?.can_create_admins && (
+                        <button
+                          onClick={handleCreateInspector}
+                          className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                        >
+                          Crear Inspector
+                        </button>
+                      )}
+                    </div>
+
+                    {inspectors.length === 0 ? (
+                      <p className="text-center text-gray-500 py-8">
+                        No hay inspectores registrados
+                      </p>
+                    ) : (
+                      <div className="space-y-4">
+                        {inspectors.map((inspector) => {
+                          const isCurrentUser = inspector.id === adminUser?.id;
+                          const isSuperAdmin = inspector.is_superuser;
+
+                          // Check if the current user has permission to modify this inspector
+                          const canModify =
+                            adminUser?.is_superuser && !isCurrentUser;
+
+                          return (
+                            <div
+                              key={inspector.id}
+                              // ADDED: Opacity change if disabled
+                              className={`border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-all ${
+                                !inspector.is_active
+                                  ? "bg-gray-100 opacity-75"
+                                  : "bg-white"
+                              }`}
+                            >
+                              <div className="flex justify-between items-center">
+                                <div className="flex-1">
+                                  <h3 className="font-semibold text-gray-800 flex items-center gap-2">
+                                    {inspector.primer_nombre}{" "}
+                                    {inspector.primer_apellido}
+                                    {/* ADDED: Status Badge */}
+                                    {!inspector.is_active && (
+                                      <span className="bg-gray-500 text-white px-2 py-0.5 rounded text-xs">
+                                        Deshabilitado
+                                      </span>
+                                    )}
+                                    {inspector.is_superuser && (
+                                      <span className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
+                                        Super Admin
+                                      </span>
+                                    )}
+                                  </h3>
+
+                                  <div className="flex space-x-4 text-sm text-gray-600 mt-1">
+                                    <span>Email: {inspector.email}</span>
+                                    <span>RUT: {inspector.rut_completo}</span>
+
+                                    {inspector.can_create_admins &&
+                                      !inspector.is_superuser && (
+                                        <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
+                                          Inspector-Jefe
+                                        </span>
+                                      )}
+                                    {!inspector.can_create_admins &&
+                                      !inspector.is_superuser && (
+                                        <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
+                                          Inspector
+                                        </span>
+                                      )}
+                                  </div>
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="flex items-center">
+                                  {/* BUTTON ONLY RENDERS IF SUPER ADMIN */}
+                                  {canModify ? (
+                                    <button
+                                      onClick={() =>
+                                        handleToggleStatus(inspector.id)
+                                      }
+                                      className={`px-4 py-2 rounded text-sm font-medium text-white transition-colors ${
+                                        inspector.is_active
+                                          ? "bg-orange-500 hover:bg-orange-600"
+                                          : "bg-green-500 hover:bg-green-600"
+                                      }`}
+                                    >
+                                      {inspector.is_active
+                                        ? "Deshabilitar"
+                                        : "Activar"}
+                                    </button>
+                                  ) : (
+                                    // Optional: Show "View Only" text for Inspector Jefe so it doesn't look broken
+                                    !isCurrentUser && (
+                                      <span className="text-gray-400 text-xs italic">
+                                        Solo lectura
+                                      </span>
+                                    )
+                                  )}
+
+                                  {isCurrentUser && (
+                                    <span className="text-gray-400 text-sm italic ml-2">
+                                      (Tú)
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-
-                  {inspectors.length === 0 ? (
-                    <p className="text-center text-gray-500 py-8">
-                      No hay inspectores registrados
-                    </p>
-                  ) : (
-                    <div className="space-y-4">
-  {inspectors.map((inspector) => {
-    const isCurrentUser = inspector.id === adminUser?.id;
-    const isSuperAdmin = inspector.is_superuser;
-    
-    // Check if the current user has permission to modify this inspector
-    const canModify = adminUser?.is_superuser && !isCurrentUser;
-
-    return (
-      <div
-        key={inspector.id}
-        // ADDED: Opacity change if disabled
-        className={`border border-gray-200 rounded-lg p-4 hover:bg-gray-50 transition-all ${
-          !inspector.is_active ? "bg-gray-100 opacity-75" : "bg-white"
-        }`}
-      >
-        <div className="flex justify-between items-center">
-          <div className="flex-1">
-            <h3 className="font-semibold text-gray-800 flex items-center gap-2">
-              {inspector.primer_nombre} {inspector.primer_apellido}
-              
-              {/* ADDED: Status Badge */}
-              {!inspector.is_active && (
-                <span className="bg-gray-500 text-white px-2 py-0.5 rounded text-xs">
-                  Deshabilitado
-                </span>
-              )}
-
-              {inspector.is_superuser && (
-                <span className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-                  Super Admin
-                </span>
-              )}
-            </h3>
-            
-            <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-              <span>Email: {inspector.email}</span>
-              <span>RUT: {inspector.rut_completo}</span>
-              
-              {inspector.can_create_admins && !inspector.is_superuser && (
-                <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
-                  Inspector-Jefe
-                </span>
-              )}
-              {!inspector.can_create_admins && !inspector.is_superuser && (
-                <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
-                  Inspector
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex items-center">
-        {/* BUTTON ONLY RENDERS IF SUPER ADMIN */}
-        {canModify ? (
-          <button
-            onClick={() => handleToggleStatus(inspector.id)}
-            className={`px-4 py-2 rounded text-sm font-medium text-white transition-colors ${
-              inspector.is_active
-                ? "bg-orange-500 hover:bg-orange-600"
-                : "bg-green-500 hover:bg-green-600"
-            }`}
-          >
-            {inspector.is_active ? "Deshabilitar" : "Activar"}
-          </button>
-        ) : (
-           // Optional: Show "View Only" text for Inspector Jefe so it doesn't look broken
-           !isCurrentUser && (
-             <span className="text-gray-400 text-xs italic">Solo lectura</span>
-           )
-        )}
-
-        {isCurrentUser && <span className="text-gray-400 text-sm italic ml-2">(Tú)</span>}
-      </div>
-        </div>
-      </div>
-    );
-  })}
-</div>
-                  )}
-                </div>
-              )}
+                )}
             </>
           )}
         </div>

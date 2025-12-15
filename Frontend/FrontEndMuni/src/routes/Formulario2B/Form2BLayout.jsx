@@ -9,7 +9,6 @@ const Form2BLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   
-  // Extract updateFormData to populate context
   const { getFormData, updateFormData } = useForm(); 
 
   const currentStep = location.pathname.split("/").pop();
@@ -17,16 +16,15 @@ const Form2BLayout = () => {
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  // --- FIX: Loading State to prevent "Empty Step 1" race condition ---
+  // --- Loading State (Kept your fix) ---
   const [initialLoading, setInitialLoading] = useState(true);
   const [dataLoaded, setDataLoaded] = useState(false);
 
   const stepValidationRef = useRef({});
 
-  // --- DATA LOADING LOGIC ---
+  // --- DATA LOADING LOGIC (Kept your logic) ---
   useEffect(() => {
     const loadSavedData = async () => {
-        // Optimization: If data is already loaded in this session, don't re-fetch
         if (dataLoaded) {
             setInitialLoading(false);
             return;
@@ -48,18 +46,15 @@ const Form2BLayout = () => {
             if (data) {
                 console.log("📂 Found Form 2B Data:", data);
 
-                // Allow 'borrador' AND 'subsanacion' to load data
                 if (data.estado === 'borrador' || data.estado === 'subsanacion') {
                     console.log("✅ Loading data into Context...");
                     
                     // Populate Context for all 7 steps
-                    if (data.paso1_data) updateFormData("form2B", "paso1", { formData: data.paso1_data });
-                    if (data.paso2_data) updateFormData("form2B", "paso2", { formData: data.paso2_data });
-                    if (data.paso3_data) updateFormData("form2B", "paso3", { formData: data.paso3_data });
-                    if (data.paso4_data) updateFormData("form2B", "paso4", { formData: data.paso4_data });
-                    if (data.paso5_data) updateFormData("form2B", "paso5", { formData: data.paso5_data });
-                    if (data.paso6_data) updateFormData("form2B", "paso6", { formData: data.paso6_data });
-                    if (data.paso7_data) updateFormData("form2B", "paso7", { formData: data.paso7_data });
+                    ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"].forEach(step => {
+                        if (data[`${step}_data`]) {
+                            updateFormData("form2B", step, { formData: data[`${step}_data`] });
+                        }
+                    });
 
                     setDataLoaded(true); 
                 }
@@ -67,14 +62,12 @@ const Form2BLayout = () => {
         } catch (error) {
             console.error("Error loading saved form data:", error);
         } finally {
-            // --- CRITICAL: Stop loading spinner regardless of success/failure ---
             setInitialLoading(false);
         }
     };
 
     loadSavedData();
   }, [concursoId, updateFormData, dataLoaded]);
-
 
   // Helper logging
   useEffect(() => {
@@ -86,7 +79,7 @@ const Form2BLayout = () => {
   // Validation Listener
   useEffect(() => {
     const handleStepValidation = (event) => {
-      const { isValid, step, errors: stepErrors } = event.detail;
+      const { isValid, step } = event.detail;
       setStepValidation((prev) => ({ ...prev, [step]: isValid }));
       stepValidationRef.current[step] = isValid;
     };
@@ -96,7 +89,7 @@ const Form2BLayout = () => {
     };
   }, []);
 
-  // Text Color Fix (Updated to depend on initialLoading)
+  // Text Color Fix
   useEffect(() => {
     const fixInputTextColor = () => {
       const allInputs = document.querySelectorAll(
@@ -136,6 +129,8 @@ const Form2BLayout = () => {
     if (prevStep >= 1) navigate(`/form2b/${concursoId}/paso${prevStep}`);
   };
 
+  const navigateToStep = (stepNum) => navigate(`/form2b/${concursoId}/paso${stepNum}`);
+
   // Alerts
   const showConfirmationDialog = () => Swal.fire({
       title: "¿Está seguro de enviar el formulario?",
@@ -162,25 +157,44 @@ const Form2BLayout = () => {
       confirmButtonColor: "#d33"
   });
   
-  const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false);
+  // =========================================================
+  // --- HELPER: PREPARE DATA (THE FILE UPLOAD FIX) ---
+  // =========================================================
+  const prepareSubmissionPayload = (targetEstado) => {
+      const form2BData = getFormData("form2B");
+      const formData = new FormData();
+      
+      // Basic Info
+      formData.append("concurso", concursoId);
+      formData.append("estado", targetEstado);
 
-  // Submission Logic
+      // Append Text Data (Steps 1 to 7)
+      ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"].forEach(step => {
+          formData.append(`${step}_data`, JSON.stringify(form2BData[step]?.formData || {}));
+      });
+
+      // --- APPEND FILES (Step 7) ---
+      // Loop through all files in Paso 7 Context
+      const filesPaso7 = form2BData.paso7?.files || {};
+      Object.keys(filesPaso7).forEach(key => {
+          const file = filesPaso7[key];
+          if (file instanceof File) {
+              formData.append(key, file);
+          }
+      });
+
+      return formData;
+  };
+
+  // =========================================================
+  // --- SUBMISSION HANDLERS (UPDATED) ---
+  // =========================================================
   const handleFinalSubmissionForm2B = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const form2BData = getFormData("form2B");
-      const submissionData = {
-        concurso: concursoId,
-        paso1_data: form2BData.paso1?.formData || {},
-        paso2_data: form2BData.paso2?.formData || {},
-        paso3_data: form2BData.paso3?.formData || {},
-        paso4_data: form2BData.paso4?.formData || {},
-        paso5_data: form2BData.paso5?.formData || {},
-        paso6_data: form2BData.paso6?.formData || {},
-        paso7_data: form2BData.paso7?.formData || {},
-        estado: "enviada",
-      };
+      // FIX: Use Helper to get FormData instead of JSON
+      const submissionData = prepareSubmissionPayload("enviada");
       
       const response = await formsAPI.submitForm2B(submissionData);
       if (response.status === 201 || response.status === 200) {
@@ -193,7 +207,7 @@ const Form2BLayout = () => {
       setIsSubmitting(false);
     }
   };
-
+  const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false); 
   const handleGuardarBorrador = async () => {
     const result = await Swal.fire({
       title: "¿Guardar borrador?",
@@ -209,18 +223,8 @@ const Form2BLayout = () => {
     if (!result.isConfirmed) return;
   
     try {
-      const form2BData = getFormData("form2B");
-      const draftData = {
-        concurso: concursoId,
-        paso1_data: form2BData.paso1?.formData || {},
-        paso2_data: form2BData.paso2?.formData || {},
-        paso3_data: form2BData.paso3?.formData || {},
-        paso4_data: form2BData.paso4?.formData || {},
-        paso5_data: form2BData.paso5?.formData || {},
-        paso6_data: form2BData.paso6?.formData || {},
-        paso7_data: form2BData.paso7?.formData || {},
-        estado: "borrador",
-      };
+      // FIX: Use Helper to get FormData instead of JSON
+      const draftData = prepareSubmissionPayload("borrador");
   
       const response = await formsAPI.saveForm2BDraft(draftData);
       if (response.status === 201 || response.status === 200) {
@@ -246,9 +250,7 @@ const Form2BLayout = () => {
     }, 50);
   };
 
-  const navigateToStep = (stepNum) => navigate(`/form2b/${concursoId}/paso${stepNum}`);
-
-  // --- NEW: RENDER LOADING SPINNER ---
+  // --- RENDER LOADING SPINNER (Kept your exact logic) ---
   if (initialLoading) {
       return (
           <div className="flex items-center justify-center min-h-screen bg-gray-50">
