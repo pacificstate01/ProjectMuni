@@ -94,7 +94,6 @@ class Form2BViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        
         if user.is_superuser or user.is_staff or (hasattr(user, 'can_create_admins') and user.can_create_admins):
             queryset = Form2BSubmission.objects.all()
         else:
@@ -105,50 +104,46 @@ class Form2BViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(concurso_id=concurso_id)
         
         return queryset.order_by('-id')
-    
+
+    # --- REUSABLE FILE HANDLER FOR FORM 2B ---
+    def _handle_files(self, request, instance):
+        if not request.FILES:
+            return
+
+        print(f"📂 [Form2B] Files Received: {list(request.FILES.keys())}")
+
+        # Prepare JSON copy for Step 7
+        updated_paso7 = instance.paso7_data.copy() if instance.paso7_data else {}
+        should_save = False
+
+        for field_name, file_obj in request.FILES.items():
+            # 1. Generate path
+            ext = os.path.splitext(file_obj.name)[1]
+            filename = f"{field_name}_{instance.id}{ext}"
+            file_path = f"uploads/concurso_{instance.concurso_id}/form2b_user_{instance.user_id}/{filename}"
+
+            # 2. Save to Disk
+            if default_storage.exists(file_path):
+                default_storage.delete(file_path)
+            saved_path = default_storage.save(file_path, ContentFile(file_obj.read()))
+            file_url = default_storage.url(saved_path)
+            
+            print(f"💾 File Saved: {file_url}")
+
+            # 3. Map to JSON (All Form 2B files go to paso7_data)
+            updated_paso7[field_name] = file_url
+            should_save = True
+
+        # 4. Save Instance
+        if should_save:
+            instance.paso7_data = updated_paso7
+            instance.save()
+            print("🎉 [Form2B] Files linked to database JSON.")
+
     def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
+        instance = serializer.save(user=self.request.user)
+        self._handle_files(self.request, instance)
 
     def perform_update(self, serializer):
         instance = serializer.save()
-
-        if self.request.FILES:
-            print(f"📂 [Form 2B] Archivos recibidos: {self.request.FILES.keys()}")
-
-            # Get current JSONs
-            # Note: We assume 'justificacionServicios' and 'justificacionRemuneraciones' 
-            # are objects inside 'paso7_data'.
-            
-            updated_paso7 = instance.paso7_data.copy() if instance.paso7_data else {}
-            
-            # Ensure internal structure exists
-            if 'formData' not in updated_paso7: updated_paso7['formData'] = {}
-            if 'justificacionServicios' not in updated_paso7['formData']: 
-                updated_paso7['formData']['justificacionServicios'] = {'archivos': []}
-            if 'justificacionRemuneraciones' not in updated_paso7['formData']: 
-                updated_paso7['formData']['justificacionRemuneraciones'] = {'archivos': []}
-
-            # Helper to append URL to specific array
-            def append_file_url(section, url):
-                current_list = updated_paso7['formData'][section].get('archivos', [])
-                if isinstance(current_list, list):
-                    current_list.append(url)
-                else:
-                    updated_paso7['formData'][section]['archivos'] = [url]
-
-            for field_name, file_obj in self.request.FILES.items():
-                # Save File
-                ext = os.path.splitext(file_obj.name)[1]
-                filename = f"{field_name}{ext}" # e.g. servicios_file_12345.pdf
-                file_path = f"uploads/concurso_{instance.concurso_id}/form2b_user_{instance.user_id}/{filename}"
-                saved_path = default_storage.save(file_path, ContentFile(file_obj.read()))
-                file_url = default_storage.url(saved_path)
-
-                # Route to correct array based on Prefix
-                if field_name.startswith('servicios_file'):
-                    append_file_url('justificacionServicios', file_url)
-                elif field_name.startswith('remuneraciones_file'):
-                    append_file_url('justificacionRemuneraciones', file_url)
-
-            instance.paso7_data = updated_paso7
-            instance.save()
+        self._handle_files(self.request, instance)

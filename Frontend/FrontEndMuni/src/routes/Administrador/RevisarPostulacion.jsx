@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api, { adminAPI, formsAPI } from '../../services/api'; // Ensure 'api' is imported for custom calls
-
+import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
+import api, { adminAPI, formsAPI } from '../../services/api'; 
+const API_BASE_URL = 'http://localhost:8000/api';
 const RevisarPostulacion = () => {
+  // We use the URL from api.js to ensure consistency
   const { id } = useParams();
   const navigate = useNavigate();
   
@@ -12,8 +14,8 @@ const RevisarPostulacion = () => {
   // SUBSANACION STATES
   const [showSubsanarModal, setShowSubsanarModal] = useState(false);
   const [comentarios, setComentarios] = useState("");
-  const [unlock2A, setUnlock2A] = useState(false); // New: Checkbox state
-  const [unlock2B, setUnlock2B] = useState(false); // New: Checkbox state
+  const [unlock2A, setUnlock2A] = useState(false); 
+  const [unlock2B, setUnlock2B] = useState(false); 
 
   // MODAL STATES (For viewing details)
   const [modalOpen, setModalOpen] = useState(false);
@@ -28,21 +30,16 @@ const RevisarPostulacion = () => {
   const loadData = async () => {
     try {
       const response = await adminAPI.getPostulacion(id);
-      
-      // FIX: Access .data to get the actual JSON object
-      // If you don't do this, 'postulacion.usuario_nombre' is undefined because 
-      // it is hidden inside 'postulacion.data.usuario_nombre'
       setPostulacion(response.data); 
-      
     } catch (error) {
       console.error("Error loading postulacion:", error);
-      alert("Error al cargar la postulación");
+      Swal.fire("Error", "Error al cargar la postulación", "error");
     } finally {
       setLoading(false);
     }
   };
 
-  // FETCH FORM DETAILS
+  // FETCH FORM DETAILS (Kept exactly as you had it)
   const handleViewForm = async (formType) => {
     setModalOpen(true);
     setLoadingForm(true);
@@ -75,36 +72,72 @@ const RevisarPostulacion = () => {
     }
   };
 
-  // HANDLES APPROVE / REJECT (Old Logic)
+  // --- MODIFIED: APPROVE / REJECT WITH SWEETALERT ---
   const handleDecision = async (accion) => {
-    if (!window.confirm(`¿Estás seguro de que deseas ${accion} esta postulación?`)) return;
+    const isRechazo = accion === 'rechazar';
 
-    try {
-      await adminAPI.evaluatePostulacion(id, {
-        accion: accion,
-        comentarios: "" // No comment needed for simple approve/reject usually
-      });
-      alert(`Postulación ${accion}da exitosamente.`);
-      navigate('/admin/dashboard'); 
-    } catch (error) {
-      console.error(`Error al ${accion}:`, error);
-      alert("Error al procesar la solicitud.");
+    // Configuration for the popup
+    const result = await Swal.fire({
+      title: isRechazo ? '¿Rechazar Postulación?' : '¿Aprobar Postulación?',
+      text: isRechazo 
+        ? "Esta acción es definitiva. Debes indicar el motivo del rechazo." 
+        : "La postulación pasará a estado Aprobado.",
+      icon: isRechazo ? 'warning' : 'question',
+      showCancelButton: true,
+      confirmButtonColor: isRechazo ? '#d33' : '#10B981', // Red for reject, Green for approve
+      cancelButtonColor: '#3085d6',
+      confirmButtonText: isRechazo ? 'Sí, Rechazar' : 'Sí, Aprobar',
+      cancelButtonText: 'Cancelar',
+      // If rejecting, we show a TEXT AREA input
+      input: isRechazo ? 'textarea' : null,
+      inputPlaceholder: isRechazo ? 'Escriba la razón del rechazo aquí...' : '',
+      inputValidator: (value) => {
+        // If rejecting, validation ensures the admin writes something
+        if (isRechazo && !value) {
+          return '¡Debes escribir una razón para rechazar!';
+        }
+      }
+    });
+
+    if (result.isConfirmed) {
+        try {
+            // Show loading
+            Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
+
+            await adminAPI.evaluatePostulacion(id, {
+                accion: accion,
+                comentarios: result.value || "" // Send the text from SweetAlert if rejected
+            });
+            
+            await Swal.fire(
+                isRechazo ? 'Rechazada' : 'Aprobada',
+                `La postulación ha sido ${isRechazo ? 'rechazada' : 'aprobada'} exitosamente.`,
+                'success'
+            );
+            
+            navigate('/admin/dashboard'); 
+        } catch (error) {
+            console.error(`Error al ${accion}:`, error);
+            Swal.fire("Error", "Hubo un error al procesar la solicitud.", "error");
+        }
     }
   };
 
-  // --- NEW: HANDLE CORRECTION WITH SELECTIVE UNLOCK ---
+  // --- MODIFIED: CORRECTION WITH SWEETALERT ---
   const handleEnviarCorreccion = async () => {
       // Validation
       if (!comentarios.trim()) {
-          alert("Debes escribir una observación explicando qué corregir.");
+          Swal.fire("Atención", "Debes escribir una observación explicando qué corregir.", "warning");
           return;
       }
       if (!unlock2A && !unlock2B) {
-          alert("Debes seleccionar al menos un formulario para desbloquear.");
+          Swal.fire("Atención", "Debes seleccionar al menos un formulario para desbloquear.", "warning");
           return;
       }
 
       try {
+          Swal.fire({ title: 'Enviando solicitud...', didOpen: () => Swal.showLoading() });
+
           // We call the custom action we created in the ViewSet
           await api.post(`/postulaciones/${id}/solicitar-correccion/`, {
               unlock_form2a: unlock2A,
@@ -112,25 +145,28 @@ const RevisarPostulacion = () => {
               comentarios: comentarios
           });
 
-          alert("Solicitud enviada. Los formularios seleccionados han sido desbloqueados para el usuario.");
           setShowSubsanarModal(false);
+          
+          await Swal.fire(
+              'Solicitud Enviada', 
+              'El usuario ha sido notificado y los formularios desbloqueados.', 
+              'success'
+          );
+
           navigate('/admin/dashboard');
 
       } catch (error) {
           console.error("Error sending correction:", error);
-          alert("Error al enviar la solicitud de corrección.");
+          Swal.fire("Error", "Error al enviar la solicitud de corrección.", "error");
       }
   };
 
-  // Helper to render JSON data cleanly
   // Helper to render JSON data cleanly with SMART FILE DETECTION
   const renderValue = (value) => {
-    // 1. Handle Null/Empty
     if (value === null || value === "" || value === undefined) {
       return <span className="text-gray-400 italic">No especificado</span>;
     }
 
-    // 2. Handle Arrays (Recursive)
     if (Array.isArray(value)) {
       return (
         <div className="pl-4 border-l-2 border-gray-200 space-y-1">
@@ -139,7 +175,6 @@ const RevisarPostulacion = () => {
       );
     }
 
-    // 3. Handle Objects (Recursive)
     if (typeof value === 'object') {
       return (
         <div className="pl-4 border-l-2 border-gray-200 mt-1 space-y-1">
@@ -155,22 +190,26 @@ const RevisarPostulacion = () => {
       );
     }
 
-    // 4. Handle Booleans
     if (typeof value === 'boolean') return value ? "Sí" : "No";
 
-    // 5. --- FILE DETECTION LOGIC ---
-    // We check if it's a string and starts with standard URL patterns or ends with extensions
+    // --- FILE DETECTION & FIX ---
     if (typeof value === 'string') {
       const isUrl = value.startsWith('http') || value.startsWith('/media');
       const isFile = /\.(pdf|jpg|jpeg|png|docx|doc|xls|xlsx|zip)$/i.test(value);
 
       if (isUrl && isFile) {
-        // Extract filename for display (e.g., "documento.pdf")
+        let fullUrl = value;
+        if (value.startsWith('/media')) {
+             const base = API_BASE_URL.replace(/\/$/, ""); 
+             const path = value.replace(/^\//, "");
+             fullUrl = `${base}/${path}`;
+        }
+
         const fileName = value.split('/').pop().split('?')[0]; 
         
         return (
           <a 
-            href={value} 
+            href={fullUrl} 
             target="_blank" 
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 mt-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 transition-colors text-sm font-medium"
@@ -182,7 +221,6 @@ const RevisarPostulacion = () => {
       }
     }
 
-    // 6. Default String Render
     return <span>{value}</span>;
   };
 
@@ -266,13 +304,85 @@ const RevisarPostulacion = () => {
         </div>
 
         {/* DECISION AREA */}
+        {/* DECISION AREA */}
         <div className="bg-white shadow rounded-lg p-6 mt-4">
             <h2 className="text-lg font-bold text-gray-900 mb-4">Dictamen de Evaluación</h2>
-            <div className="flex flex-col sm:flex-row gap-4 justify-end">
-                <button onClick={() => setShowSubsanarModal(true)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded shadow">Solicitar Corrección</button>
-                <button onClick={() => handleDecision('rechazar')} className="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded shadow">Rechazar</button>
-                <button onClick={() => handleDecision('aprobar')} className="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded shadow">Aprobar</button>
-            </div>
+            
+            {/* SCENARIO 1: FINALIZED (Approved or Rejected) */}
+            {['aprobada', 'adjudicada', 'rechazada'].includes(postulacion.estado) ? (
+                <div className={`border-l-4 p-4 rounded-r ${
+                    postulacion.estado === 'rechazada' 
+                    ? 'bg-red-50 border-red-500' 
+                    : 'bg-green-50 border-green-500'
+                }`}>
+                    <div className="flex items-start">
+                        <div className="flex-shrink-0">
+                            {postulacion.estado === 'rechazada' ? (
+                                <svg className="h-5 w-5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                                </svg>
+                            ) : (
+                                <svg className="h-5 w-5 text-green-500" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                                </svg>
+                            )}
+                        </div>
+                        <div className="ml-3">
+                            <h3 className={`text-lg font-medium ${
+                                postulacion.estado === 'rechazada' ? 'text-red-800' : 'text-green-800'
+                            }`}>
+                                Postulación {postulacion.estado === 'rechazada' ? 'Rechazada' : 'Aprobada'}
+                            </h3>
+                            <div className={`mt-2 text-sm ${
+                                postulacion.estado === 'rechazada' ? 'text-red-700' : 'text-green-700'
+                            }`}>
+                                <p>
+                                    Este dictamen es definitivo. 
+                                    {postulacion.estado === 'rechazada' 
+                                        ? ' Se ha notificado al usuario del rechazo.' 
+                                        : ' El concurso ha sido adjudicado.'}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            ) : postulacion.estado === 'subsanacion' ? (
+                /* SCENARIO 2: WAITING FOR CORRECTION */
+                <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r">
+                    <div className="flex items-start">
+                        <div className="flex-shrink-0">
+                            <svg className="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                                <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                            </svg>
+                        </div>
+                        <div className="ml-3">
+                            <h3 className="text-sm font-medium text-yellow-800">Evaluación Pausada</h3>
+                            <div className="mt-2 text-sm text-yellow-700">
+                                <p>Esperando correcciones del usuario. No puedes dictaminar hasta que se reenvíe el formulario.</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            ) : (
+                /* SCENARIO 3: ACTIVE (Show Buttons) */
+                <div className="flex flex-col sm:flex-row gap-4 justify-end">
+                    <button 
+                        onClick={() => setShowSubsanarModal(true)} 
+                        className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
+                    >
+                        Solicitar Corrección
+                    </button>
+                    
+                    <button 
+                        onClick={() => handleDecision('aprobar')} 
+                        className="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
+                    >
+                        Aprobar
+                    </button>
+                </div>
+            )}
         </div>
       </div>
 
