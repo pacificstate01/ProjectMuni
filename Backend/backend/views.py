@@ -164,7 +164,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             }, status=status.HTTP_200_OK)
 
     # --- ACTION: ADMIN EVALUATE (Legacy / Simple) ---
-    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAdminUser])
+    @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated], url_path='evaluate')
     def evaluar_postulacion(self, request, pk=None):
         postulacion = self.get_object()
         accion = request.data.get('accion')
@@ -174,34 +174,33 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             return Response({'error': 'Acción requerida'}, status=400)
 
         with transaction.atomic():
-            # fetch forms safely
-            try:
-                form2a = postulacion.form2a
-                form2b = postulacion.form2b
-            except ObjectDoesNotExist:
-                return Response({'error': 'Formularios no encontrados'}, status=400)
+            # 1. FIND THE FORMS SAFELY
+            # We look for forms belonging to this User for this Concurso
+            form2a = Form2ASubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first()
+            form2b = Form2BSubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first()
 
+            # 2. APPLY LOGIC
             if accion == 'aprobar':
-                postulacion.estado = 'aprobada'
+                postulacion.estado = 'aprobada' 
                 if form2a: form2a.estado = 'aprobada'
                 if form2b: form2b.estado = 'aprobada'
 
             elif accion == 'rechazar':
                 postulacion.estado = 'rechazada'
+                
+                # Save rejection comment
+                if hasattr(postulacion, 'comentarios_rechazo'):
+                     postulacion.comentarios_rechazo = comentarios
+                elif hasattr(postulacion, 'comentarios_admin'):
+                     postulacion.comentarios_admin = comentarios
+                
                 if form2a: form2a.estado = 'rechazada'
                 if form2b: form2b.estado = 'rechazada'
-
-            # Note: We keep 'subsanar' here as a fallback, but 'solicitar_correccion' is better
-            elif accion == 'subsanar':
-                postulacion.estado = 'subsanacion'
-                # Default behavior: unlock both if using this generic endpoint
-                if form2a: form2a.estado = 'subsanacion'
-                if form2b: form2b.estado = 'subsanacion'
 
             else:
                 return Response({'error': 'Acción no válida'}, status=400)
 
-            # Save
+            # 3. SAVE EVERYTHING
             postulacion.save()
             if form2a: form2a.save()
             if form2b: form2b.save()

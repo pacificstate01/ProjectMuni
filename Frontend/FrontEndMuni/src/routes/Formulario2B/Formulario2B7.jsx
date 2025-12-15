@@ -1,148 +1,115 @@
 import React, { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
+
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
-  const existingData = getFormData("form2B").paso7;
+  const { concursoId } = useOutletContext();
+
+  // --- 1. GET DATA FROM CONTEXT ---
+  const existingData = getFormData("form2B").paso7 || {};
   const existingFormData = existingData.formData || {};
   const contextFiles = existingData.files || {};
 
+  // Helper to find NEW files in context (Green)
   const getNewFilesForSection = (sectionPrefix) => {
     return Object.keys(contextFiles)
-      // Fix for "file is null" error: Ensure file exists before mapping
-      .filter((key) => key.startsWith(sectionPrefix) && contextFiles[key]) 
+      .filter((key) => key.startsWith(sectionPrefix) && contextFiles[key])
       .map((key) => ({ key, file: contextFiles[key] }));
   };
-  const { concursoId } = useOutletContext();
+
   const MAX_FILES_SERVICIOS = 10;
   const MAX_FILES_REMUNERACIONES = 10;
   const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+
+  // --- 2. INITIALIZE STATE ---
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
     presupuesto: [
       {
         categoria: "Materiales Aseo y Oficina.",
-        items: [
-          {
-            detalle: "",
-            cantidad: "",
-            precioUnitario: "",
-            valorTotal: "",
-            montoAsignado: "",
-            montoAprobado: "",
-          },
-        ],
+        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
       },
       {
         categoria: "Insumos médicos y Afines.",
-        items: [
-          {
-            detalle: "",
-            cantidad: "",
-            precioUnitario: "",
-            valorTotal: "",
-            montoAsignado: "",
-            montoAprobado: "",
-          },
-        ],
+        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
       },
       {
         categoria: "Alimentación para Actividad.",
-        items: [
-          {
-            detalle: "",
-            cantidad: "",
-            precioUnitario: "",
-            valorTotal: "",
-            montoAsignado: "",
-            montoAprobado: "",
-          },
-        ],
+        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
       },
       {
         categoria: "Pasajes y Movilización.",
-        items: [
-          {
-            detalle: "",
-            cantidad: "",
-            precioUnitario: "",
-            valorTotal: "",
-            montoAsignado: "",
-            montoAprobado: "",
-          },
-        ],
+        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
       },
       {
-        categoria:
-          "Reparaciones y mejoras menores de la sede de funcionamiento.",
-        items: [
-          {
-            detalle: "",
-            cantidad: "",
-            precioUnitario: "",
-            valorTotal: "",
-            montoAsignado: "",
-            montoAprobado: "",
-          },
-        ],
+        categoria: "Reparaciones y mejoras menores de la sede de funcionamiento.",
+        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
       },
       {
         categoria: "Otros (especificar).",
-        items: [
-          {
-            detalle: "",
-            cantidad: "",
-            precioUnitario: "",
-            valorTotal: "",
-            montoAsignado: "",
-            montoAprobado: "",
-          },
-        ],
+        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
       },
     ],
     justificacionServicios: { descripcion: "", archivos: [] },
     justificacionRemuneraciones: { descripcion: "", archivos: [] },
-    ...existingData?.formData,
+    ...existingFormData, // Load text fields (presupuesto, descripciones)
   });
 
-  useEffect(() => {
-    if (concursoId) {
-      console.log("Concurso ID in Formulario2B5:", concursoId);
-      setLocalFormData((prev) => ({
-        ...prev,
-        concurso_id: concursoId,
-      }));
-      updateStepFormData("form2B", "paso5", "concurso_id", concursoId);
-    }
-  }, [concursoId]);
   const [errors, setErrors] = useState({});
 
-  const validateText = (value) => {
-    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
-  };
+  // --- 3. THE BRIDGE: LOAD SAVED FILES FROM DB TO ARRAYS ---
+  // The backend saves files as "servicios_file_XYZ": "URL".
+  // This effect gathers them into the 'archivos' array so they appear in Blue.
+  useEffect(() => {
+      if (Object.keys(existingFormData).length > 0) {
+          const serviciosUrls = [];
+          const remuneracionesUrls = [];
 
+          Object.keys(existingFormData).forEach(key => {
+              const value = existingFormData[key];
+              // Check if it's a file URL string
+              if (typeof value === 'string' && (value.startsWith('/media/') || value.startsWith('http'))) {
+                  if (key.startsWith('servicios_file')) {
+                      serviciosUrls.push(value);
+                  } else if (key.startsWith('remuneraciones_file')) {
+                      remuneracionesUrls.push(value);
+                  }
+              }
+          });
+
+          setLocalFormData(prev => ({
+              ...prev,
+              justificacionServicios: {
+                  ...prev.justificacionServicios,
+                  archivos: serviciosUrls
+              },
+              justificacionRemuneraciones: {
+                  ...prev.justificacionRemuneraciones,
+                  archivos: remuneracionesUrls
+              }
+          }));
+      }
+  }, [existingFormData]);
+
+  // --- 4. CONCURSO ID SYNC ---
+  useEffect(() => {
+    if (concursoId) {
+      setLocalFormData((prev) => ({ ...prev, concurso_id: concursoId }));
+      updateStepFormData("form2B", "paso7", "concurso_id", concursoId);
+    }
+  }, [concursoId]);
+
+  // --- 5. HELPERS (VALIDATION & FORMATTING) ---
+  const validateText = (value) => value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
+  
   const validateNumber = (value) => {
     const cleaned = value.replace(/[^0-9.]/g, "");
     const parts = cleaned.split(".");
-    if (parts.length > 2) {
-      return parts[0] + "." + parts.slice(1).join("");
-    }
-    return cleaned;
+    return parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : cleaned;
   };
 
-  const validateInteger = (value) => {
-    return value.replace(/[^0-9]/g, "");
-  };
-
-  const formatCurrency = (value) => {
-    if (!value) return "";
-    const number = parseFloat(value);
-    return isNaN(number) ? "" : number.toLocaleString("es-CL");
-  };
-
-  const parseCurrency = (value) => {
-    return value.replace(/\./g, "");
-  };
+  const validateInteger = (value) => value.replace(/[^0-9]/g, "");
 
   const calculateValorTotal = (cantidad, precioUnitario) => {
     const cant = parseFloat(cantidad) || 0;
@@ -150,186 +117,123 @@ const Formulario2B7 = () => {
     return (cant * precio).toString();
   };
 
-  useEffect(() => {
-    const handleValidateStep = (event) => {
-      if (event.detail.step === "paso7") {
-        const isValid = validateForm();
-
-        const validationEvent = new CustomEvent("stepValidation", {
-          detail: {
-            step: "paso7",
-            isValid: isValid,
-            errors: errors,
-          },
-        });
-        window.dispatchEvent(validationEvent);
-      }
-    };
-
-    window.addEventListener("validateStep", handleValidateStep);
-    return () => {
-      window.removeEventListener("validateStep", handleValidateStep);
-    };
-  }, [localFormData, errors]);
-
+  // --- 6. FORM VALIDATION ---
   const validateForm = () => {
     const newErrors = {};
-    if (!concursoId) {
-      newErrors.concurso_id = "ID del concurso no encontrado";
-    }
+    if (!concursoId) newErrors.concurso_id = "ID del concurso no encontrado";
+
+    // Validate Budget
     localFormData.presupuesto.forEach((categoria, categoriaIndex) => {
       categoria.items.forEach((item, itemIndex) => {
-        if (!item.detalle.trim()) {
-          newErrors[`detalle_${categoriaIndex}_${itemIndex}`] =
-            "El detalle es obligatorio";
-        }
-        if (!item.cantidad.trim()) {
-          newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] =
-            "La cantidad es obligatoria";
-        }
-        if (!item.precioUnitario.trim()) {
-          newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] =
-            "El precio unitario es obligatorio";
-        }
-        if (!item.montoAsignado.trim()) {
-          newErrors[`montoAsignado_${categoriaIndex}_${itemIndex}`] =
-            "El monto asignado es obligatorio";
-        }
-        if (!item.montoAprobado.trim()) {
-          newErrors[`montoAprobado_${categoriaIndex}_${itemIndex}`] =
-            "El monto aprobado es obligatorio";
-        }
-
-        // Validate numeric fields are valid numbers
-        if (item.cantidad && isNaN(parseFloat(item.cantidad))) {
-          newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] =
-            "La cantidad debe ser un número válido";
-        }
-        if (item.precioUnitario && isNaN(parseFloat(item.precioUnitario))) {
-          newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] =
-            "El precio unitario debe ser un número válido";
-        }
-        if (item.montoAsignado && isNaN(parseFloat(item.montoAsignado))) {
-          newErrors[`montoAsignado_${categoriaIndex}_${itemIndex}`] =
-            "El monto asignado debe ser un número válido";
-        }
-        if (item.montoAprobado && isNaN(parseFloat(item.montoAprobado))) {
-          newErrors[`montoAprobado_${categoriaIndex}_${itemIndex}`] =
-            "El monto aprobado debe ser un número válido";
-        }
+        if (!item.detalle.trim()) newErrors[`detalle_${categoriaIndex}_${itemIndex}`] = "El detalle es obligatorio";
+        if (!item.cantidad.trim()) newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] = "La cantidad es obligatoria";
+        if (!item.precioUnitario.trim()) newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] = "El precio unitario es obligatorio";
+        if (!item.montoAsignado.trim()) newErrors[`montoAsignado_${categoriaIndex}_${itemIndex}`] = "El monto asignado es obligatorio";
+        if (!item.montoAprobado.trim()) newErrors[`montoAprobado_${categoriaIndex}_${itemIndex}`] = "El monto aprobado es obligatorio";
       });
     });
 
-    // Validate justificaciones descriptions
+    // Validate Descriptions
     if (!localFormData.justificacionServicios.descripcion.trim()) {
-      newErrors.justificacionServicios =
-        "La descripción de servicios es obligatoria";
+      newErrors.justificacionServicios = "La descripción de servicios es obligatoria";
     }
-
     if (!localFormData.justificacionRemuneraciones.descripcion.trim()) {
-      newErrors.justificacionRemuneraciones =
-        "La descripción de remuneraciones es obligatoria";
+      newErrors.justificacionRemuneraciones = "La descripción de remuneraciones es obligatoria";
     }
 
-    // Validate file uploads are required
-    if (localFormData.justificacionServicios.archivos.length === 0) {
-      newErrors.archivosServicios =
-        "Debe adjuntar al menos un archivo para justificación de servicios";
-    }
+    // Validate Files (Check SAVED + NEW)
+    const totalServicios = localFormData.justificacionServicios.archivos.length + getNewFilesForSection("servicios_file").length;
+    const totalRemuneraciones = localFormData.justificacionRemuneraciones.archivos.length + getNewFilesForSection("remuneraciones_file").length;
 
-    if (localFormData.justificacionRemuneraciones.archivos.length === 0) {
-      newErrors.archivosRemuneraciones =
-        "Debe adjuntar al menos un archivo para justificación de remuneraciones";
-    }
+    if (totalServicios === 0) newErrors.archivosServicios = "Debe adjuntar al menos un archivo.";
+    if (totalRemuneraciones === 0) newErrors.archivosRemuneraciones = "Debe adjuntar al menos un archivo.";
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
+  // --- 7. EVENT LISTENERS ---
+  useEffect(() => {
+    const handleValidateStep = (event) => {
+      if (event.detail.step === "paso7") {
+        const isValid = validateForm();
+        window.dispatchEvent(new CustomEvent("stepValidation", {
+          detail: { step: "paso7", isValid: isValid, errors: errors },
+        }));
+      }
+    };
+    window.addEventListener("validateStep", handleValidateStep);
+    return () => window.removeEventListener("validateStep", handleValidateStep);
+  }, [localFormData, errors]);
+
+  // --- 8. HANDLERS (BUDGET & TEXT) ---
   const handleItemChange = (categoriaIndex, itemIndex, field, value) => {
     const nuevoPresupuesto = [...localFormData.presupuesto];
+    let cleanedValue = value;
 
-    if (field === "detalle") {
-      nuevoPresupuesto[categoriaIndex].items[itemIndex][field] =
-        validateText(value);
-    } else if (field === "cantidad") {
-      nuevoPresupuesto[categoriaIndex].items[itemIndex][field] =
-        validateInteger(value);
+    if (field === "detalle") cleanedValue = validateText(value);
+    else if (field === "cantidad") cleanedValue = validateInteger(value);
+    else cleanedValue = validateNumber(value);
 
-      // Recalculate valorTotal when quantity changes
-      const cantidad = validateInteger(value);
-      const precioUnitario =
-        nuevoPresupuesto[categoriaIndex].items[itemIndex].precioUnitario;
-      nuevoPresupuesto[categoriaIndex].items[itemIndex].valorTotal =
-        calculateValorTotal(cantidad, precioUnitario);
-    } else if (field === "precioUnitario") {
-      const cleanedValue = validateNumber(value);
-      nuevoPresupuesto[categoriaIndex].items[itemIndex][field] = cleanedValue;
+    nuevoPresupuesto[categoriaIndex].items[itemIndex][field] = cleanedValue;
 
-      // Recalculate valorTotal when price changes
-      const cantidad =
-        nuevoPresupuesto[categoriaIndex].items[itemIndex].cantidad;
-      nuevoPresupuesto[categoriaIndex].items[itemIndex].valorTotal =
-        calculateValorTotal(cantidad, cleanedValue);
-    } else {
-      const cleanedValue = validateNumber(value);
-      nuevoPresupuesto[categoriaIndex].items[itemIndex][field] = cleanedValue;
+    // Auto-Calculate Total
+    if (field === "cantidad" || field === "precioUnitario") {
+        const cant = nuevoPresupuesto[categoriaIndex].items[itemIndex].cantidad;
+        const precio = nuevoPresupuesto[categoriaIndex].items[itemIndex].precioUnitario;
+        nuevoPresupuesto[categoriaIndex].items[itemIndex].valorTotal = calculateValorTotal(cant, precio);
     }
 
-    const newFormData = {
-      ...localFormData,
-      presupuesto: nuevoPresupuesto,
-    };
-
+    const newFormData = { ...localFormData, presupuesto: nuevoPresupuesto };
     setLocalFormData(newFormData);
     updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
-
+    
+    // Clear error
     const errorKey = `${field}_${categoriaIndex}_${itemIndex}`;
-    if (errors[errorKey]) {
-      setErrors((prev) => ({
-        ...prev,
-        [errorKey]: "",
-      }));
-    }
+    if (errors[errorKey]) setErrors(prev => ({ ...prev, [errorKey]: "" }));
   };
 
   const handleJustificacionChange = (seccion, value) => {
-    const cleanedValue = validateText(value);
-    const newJustificacion = {
-      ...localFormData[seccion],
-      descripcion: cleanedValue,
-    };
-
-    const newFormData = {
-      ...localFormData,
-      [seccion]: newJustificacion,
-    };
-
+    const newJustificacion = { ...localFormData[seccion], descripcion: validateText(value) };
+    const newFormData = { ...localFormData, [seccion]: newJustificacion };
+    
     setLocalFormData(newFormData);
     updateStepFormData("form2B", "paso7", seccion, newJustificacion);
+    if (errors[seccion]) setErrors(prev => ({ ...prev, [seccion]: "" }));
+  };
+  const formatCurrency = (value) => {
+    if (!value) return '';
+    const number = parseFloat(value);
+    return isNaN(number) ? '' : number.toLocaleString('es-CL');
+  };
+  const calcularTotalCategoria = (idx, f) => localFormData.presupuesto[idx].items.reduce((acc, i) => acc + (parseFloat(i[f])||0), 0);
+  const parseCurrency = (v) => v.replace(/\./g, '');
+  const calcularTotalGeneral = (f) => localFormData.presupuesto.reduce((acc, c) => acc + c.items.reduce((iAcc, i) => iAcc + (parseFloat(i[f])||0), 0), 0);
+  const agregarItem = (categoriaIndex) => {
+    const nuevoPresupuesto = [...localFormData.presupuesto];
+    nuevoPresupuesto[categoriaIndex].items.push({
+      detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: ""
+    });
+    setLocalFormData({ ...localFormData, presupuesto: nuevoPresupuesto });
+    updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
+  };
 
-    if (errors[seccion]) {
-      setErrors((prev) => ({
-        ...prev,
-        [seccion]: "",
-      }));
+  const eliminarItem = (categoriaIndex, itemIndex) => {
+    const nuevoPresupuesto = [...localFormData.presupuesto];
+    if (nuevoPresupuesto[categoriaIndex].items.length > 1) {
+      nuevoPresupuesto[categoriaIndex].items.splice(itemIndex, 1);
+      setLocalFormData({ ...localFormData, presupuesto: nuevoPresupuesto });
+      updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
     }
   };
 
+  // --- 9. FILE HANDLERS (YOUR LOGIC) ---
   const handleFileUpload = (seccion, files) => {
-    const sectionPrefix =
-      seccion === "justificacionServicios"
-        ? "servicios_file"
-        : "remuneraciones_file";
-    const maxFiles =
-      seccion === "justificacionServicios"
-        ? MAX_FILES_SERVICIOS
-        : MAX_FILES_REMUNERACIONES;
+    const sectionPrefix = seccion === "justificacionServicios" ? "servicios_file" : "remuneraciones_file";
+    const maxFiles = seccion === "justificacionServicios" ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
 
-    // Count Total (Saved URLs + New Files)
     const savedCount = localFormData[seccion].archivos.length;
     const currentNewFiles = getNewFilesForSection(sectionPrefix);
-
     const fileArray = Array.from(files);
 
     if (savedCount + currentNewFiles.length + fileArray.length > maxFiles) {
@@ -342,121 +246,51 @@ const Formulario2B7 = () => {
         alert(`El archivo ${file.name} excede 10MB`);
         return;
       }
-      // Generate Unique Key so files don't overwrite each other
-      const uniqueKey = `${sectionPrefix}_${Date.now()}_${Math.random()
-        .toString(36)
-        .substr(2, 5)}`;
+      // Unique Key for Context
+      const uniqueKey = `${sectionPrefix}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
       updateStepFile("form2B", "paso7", uniqueKey, file);
     });
 
-    // Clear error
-    const errorKey =
-      seccion === "justificacionServicios"
-        ? "archivosServicios"
-        : "archivosRemuneraciones";
-    if (errors[errorKey]) setErrors((prev) => ({ ...prev, [errorKey]: "" }));
+    const errorKey = seccion === "justificacionServicios" ? "archivosServicios" : "archivosRemuneraciones";
+    if (errors[errorKey]) setErrors(prev => ({ ...prev, [errorKey]: "" }));
   };
 
   const removeFile = (seccion, identifier) => {
-    // If it's a string, it's a New File Key (remove from Context)
     if (typeof identifier === "string") {
+      // Remove New File from Context
       updateStepFile("form2B", "paso7", identifier, null);
-    }
-    // If it's a number, it's an Old File Index (We can't easily delete saved files yet, or you can implement logic here)
-    else {
+    } else {
       alert("No se pueden eliminar archivos ya guardados en esta etapa.");
     }
   };
 
-  const agregarItem = (categoriaIndex) => {
-    const nuevoPresupuesto = [...localFormData.presupuesto];
-    nuevoPresupuesto[categoriaIndex].items.push({
-      detalle: "",
-      cantidad: "",
-      precioUnitario: "",
-      valorTotal: "",
-      montoAsignado: "",
-      montoAprobado: "",
-    });
-
-    const newFormData = {
-      ...localFormData,
-      presupuesto: nuevoPresupuesto,
-    };
-
-    setLocalFormData(newFormData);
-    updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
-  };
-
-  const eliminarItem = (categoriaIndex, itemIndex) => {
-    const nuevoPresupuesto = [...localFormData.presupuesto];
-    if (nuevoPresupuesto[categoriaIndex].items.length > 1) {
-      nuevoPresupuesto[categoriaIndex].items.splice(itemIndex, 1);
-
-      const newFormData = {
-        ...localFormData,
-        presupuesto: nuevoPresupuesto,
-      };
-
-      setLocalFormData(newFormData);
-      updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
-    }
-  };
-
-  const calcularTotalCategoria = (categoriaIndex, campo) => {
-    return localFormData.presupuesto[categoriaIndex].items.reduce(
-      (total, item) => {
-        const valor = parseFloat(item[campo]) || 0;
-        return total + valor;
-      },
-      0
-    );
-  };
-
-  const calcularTotalGeneral = (campo) => {
-    return localFormData.presupuesto.reduce((total, categoria) => {
-      const subtotal = categoria.items.reduce((catTotal, item) => {
-        const valor = parseFloat(item[campo]) || 0;
-        return catTotal + valor;
-      }, 0);
-      return total + subtotal;
-    }, 0);
-  };
-
-  const getError = (field, categoriaIndex = null, itemIndex = null) => {
-    if (categoriaIndex !== null && itemIndex !== null) {
-      return errors[`${field}_${categoriaIndex}_${itemIndex}`];
-    }
-    return errors[field];
-  };
+  // --- 10. RENDER FILES SECTION ---
   const renderFilesSection = (seccion, errorKey, prefix) => {
-    // 1. Get Lists
-    const savedFiles = localFormData[seccion].archivos; // URLs from DB
-    const newFiles = getNewFilesForSection(prefix);     // Objects from Context
+    // A. Saved Files (Filter out corrupt objects from old bug)
+    const savedFiles = (localFormData[seccion].archivos || []).filter(url => typeof url === 'string');
+    // B. New Files
+    const newFiles = getNewFilesForSection(prefix);
     
-    // 2. Calculate Real-Time Counts
     const totalCount = savedFiles.length + newFiles.length;
     const maxFiles = seccion === 'justificacionServicios' ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
     const isFull = totalCount >= maxFiles;
 
     return (
       <div className="mt-4">
-          {/* DYNAMIC LABEL WITH COUNT */}
           <label className="block mb-2 text-sm font-medium text-gray-900">
               Documentos adjuntos <span className="text-red-500 ml-1">*</span>
               <span className={`ml-2 text-sm ${isFull ? 'text-red-500 font-bold' : 'text-gray-500'}`}>
-                 ({totalCount}/{maxFiles} archivos)
+                  ({totalCount}/{maxFiles} archivos)
               </span>
           </label>
           
-          {/* UPLOAD BOX */}
           <div className="flex items-center justify-center w-full mb-3">
               <label className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-gray-100 ${
                    getError(errorKey) ? 'border-red-500 bg-red-50' : 'border-gray-300 bg-gray-50'
               } ${isFull ? 'opacity-50 cursor-not-allowed' : ''}`}>
                   <div className="flex flex-col items-center justify-center pt-5 pb-6">
                       <svg className="w-8 h-8 mb-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                      <p className="mb-2 text-sm text-gray-500"><span className="font-semibold">Click para subir</span></p>
+                      <p className="mb-2 text-sm text-gray-500"><span className="font-semibold">Click para subir</span> (Max {maxFiles})</p>
                   </div>
                   <input type="file" multiple className="hidden" 
                       onChange={(e) => handleFileUpload(seccion, e.target.files)}
@@ -468,35 +302,35 @@ const Formulario2B7 = () => {
           {getError(errorKey) && <p className="text-red-500 text-xs mb-2">{getError(errorKey)}</p>}
 
           <div className="space-y-2">
-              {/* A. SAVED FILES (Blue) */}
+              {/* SAVED FILES (Blue) */}
               {savedFiles.map((url, index) => (
                   <div key={`saved-${index}`} className="flex items-center justify-between bg-blue-50 px-3 py-2 rounded mb-1 border border-blue-100">
                        <div className="flex items-center overflow-hidden">
                           <span className="text-lg mr-2">📎</span>
-                          <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 hover:underline truncate">
-                              {typeof url === 'string' ? url.split('/').pop().split('?')[0] : "Archivo Guardado"}
+                          <a href={url.startsWith('http') ? url : `http://localhost:8000${url}`} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 hover:underline truncate">
+                              {url.split('/').pop().split('?')[0]}
                           </a>
                        </div>
                        <span className="text-xs text-blue-600 font-bold whitespace-nowrap ml-2">Guardado</span>
                   </div>
               ))}
 
-              {/* B. NEW FILES (Green) */}
+              {/* NEW FILES (Green) */}
               {newFiles.map(({key, file}) => (
                   <div key={key} className="flex items-center justify-between bg-green-50 px-3 py-2 rounded mb-1 border border-green-100">
                       <div className="flex items-center overflow-hidden">
-                          <svg className="w-5 h-5 text-green-600 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                          <span className="text-lg mr-2 text-green-600">📄</span>
                           <span className="text-sm text-green-800 truncate">{file.name}</span>
                       </div>
-                      <button type="button" onClick={() => removeFile(seccion, key)} className="text-red-500 hover:text-red-700 font-bold ml-2 p-1">
-                          ✕
-                      </button>
+                      <button type="button" onClick={() => removeFile(seccion, key)} className="text-red-500 hover:text-red-700 font-bold ml-2 p-1">✕</button>
                   </div>
               ))}
           </div>
       </div>
     );
-};
+  };
+
+  const getError = (field) => errors[field];
   return (
     <div className="p-6">
       <div className="space-y-6">
