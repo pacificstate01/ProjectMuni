@@ -76,33 +76,43 @@ const ListaPostulaciones = () => {
   };
 
 
+  // 1. ADD THIS NEW STATE
+  const [completedConcursos, setCompletedConcursos] = useState([]);
+
+  // 2. UPDATE THIS FUNCTION
   const fetchExistingForms = async () => {
     try {
-      
-      const [form2aResponse, form2bResponse] = await Promise.all([
+      // We fetch forms to know what is "En Proceso"
+      const [form2aResponse, form2bResponse, postulacionesResponse] = await Promise.all([
         api.get('/subvencion/form2a/').catch(() => ({ data: [] })),
-        api.get('/subvencion/form2b/').catch(() => ({ data: [] }))
+        api.get('/subvencion/form2b/').catch(() => ({ data: [] })),
+        // Fetch actual postulaciones to know what is "Completado"
+        api.get('/postulaciones/').catch(() => ({ data: [] })) 
       ]);
 
+      // Logic for "En Proceso" (Drafts)
       const form2aData = Array.isArray(form2aResponse.data) ? form2aResponse.data : [];
       const form2bData = Array.isArray(form2bResponse.data) ? form2bResponse.data : [];
       
+      const startedIds = new Set();
+      form2aData.forEach(form => { if (form.concurso) startedIds.add(form.concurso.toString()); });
+      form2bData.forEach(form => { if (form.concurso) startedIds.add(form.concurso.toString()); });
+      setConcursosConFormularios(Array.from(startedIds));
+
+      // Logic for "Completado" (Sent/Approved/Rejected)
+      const postulacionesData = Array.isArray(postulacionesResponse.data) ? postulacionesResponse.data : [];
+      const completedIds = new Set();
       
-      const concursoIds = new Set();
-      
-      form2aData.forEach(form => {
-        if (form.concurso) concursoIds.add(form.concurso.toString());
+      postulacionesData.forEach(post => {
+        // If state is NOT borrador, we consider it "Postulado" in the context of the open contests list
+        if (post.estado !== 'borrador' && post.concurso) {
+            completedIds.add(post.concurso.toString());
+        }
       });
-      
-      form2bData.forEach(form => {
-        if (form.concurso) concursoIds.add(form.concurso.toString());
-      });
-      
-      setConcursosConFormularios(Array.from(concursoIds));
+      setCompletedConcursos(Array.from(completedIds));
       
     } catch (error) {
-      console.error('Error fetching existing forms:', error);
-      setConcursosConFormularios([]);
+      console.error('Error fetching existing data:', error);
     }
   };
 
@@ -155,6 +165,7 @@ const ListaPostulaciones = () => {
         }
       });
 
+      // --- DEFINING concursoIds HERE ---
       const concursoIds = Object.keys(formsByConcurso);
       
       if (concursoIds.length === 0) {
@@ -172,12 +183,16 @@ const ListaPostulaciones = () => {
       
       const concursoResponses = await Promise.all(concursoPromises);
       
+      // --- NOW WE CAN USE concursoIds ---
       const result = concursoIds.map((id, index) => {
         const concursoInfo = concursoResponses[index]?.data;
         const formsForConcurso = formsByConcurso[id];
         
         const estado = calculateOverallStatus(formsForConcurso);
         
+        // Define completed states for the check
+        const terminalStates = ['enviada', 'aprobada', 'adjudicada', 'rechazada'];
+
         return {
           concurso_id: id,
           concurso_info: concursoInfo,
@@ -186,8 +201,9 @@ const ListaPostulaciones = () => {
           form2b: formsForConcurso.form2b,
           form2a_count: formsForConcurso.form2a.length,
           form2b_count: formsForConcurso.form2b.length,
-          form2a_completado: formsForConcurso.form2a.some(f => f.estado === 'enviada'),
-          form2b_completado: formsForConcurso.form2b.some(f => f.estado === 'enviada'),
+          // FIX: Check against terminal states
+          form2a_completado: formsForConcurso.form2a.some(f => terminalStates.includes(f.estado)),
+          form2b_completado: formsForConcurso.form2b.some(f => terminalStates.includes(f.estado)),
           form2a_borrador: formsForConcurso.form2a.some(f => f.estado === 'borrador'),
           form2b_borrador: formsForConcurso.form2b.some(f => f.estado === 'borrador'),
           form2a_subsanacion: formsForConcurso.form2a.some(f => f.estado === 'subsanacion'),
@@ -215,19 +231,38 @@ const ListaPostulaciones = () => {
   };
 
   const calculateOverallStatus = (forms) => {
-    // Check for subsanacion first
+    // 1. Priority: Check for Correction (Subsanacion)
     const hasSubsanacion = forms.form2a.some(f => f.estado === 'subsanacion') || 
                            forms.form2b.some(f => f.estado === 'subsanacion');
-    if (hasSubsanacion) return 'subsanacion'; // New Status
+    if (hasSubsanacion) return 'subsanacion'; 
 
-    const form2aEnviada = forms.form2a.some(f => f.estado === 'enviada');
-    const form2bEnviada = forms.form2b.some(f => f.estado === 'enviada');
+    // 2. Priority: Check for Final Decisions (Approved/Rejected)
+    // If the backend set forms to 'aprobada', we return 'aprobada'
+    const isApproved = forms.form2a.some(f => ['aprobada', 'adjudicada'].includes(f.estado)) || 
+                       forms.form2b.some(f => ['aprobada', 'adjudicada'].includes(f.estado));
+    if (isApproved) return 'aprobada';
+
+    const isRejected = forms.form2a.some(f => f.estado === 'rechazada') || 
+                       forms.form2b.some(f => f.estado === 'rechazada');
+    if (isRejected) return 'rechazada';
+
+    // 3. Priority: Check if Sent (Enviada)
+    // We consider it "Enviada" if both forms are in any finished state (enviada, aprobada, etc.)
+    const terminalStates = ['enviada', 'aprobada', 'adjudicada', 'rechazada'];
+    const form2aReady = forms.form2a.some(f => terminalStates.includes(f.estado));
+    const form2bReady = forms.form2b.some(f => terminalStates.includes(f.estado));
+    
+    if (form2aReady && form2bReady) return 'enviada';
+
+    // 4. Default: Drafts or In Process
     const hasAnyBorrador = forms.form2a.some(f => f.estado === 'borrador') || 
                            forms.form2b.some(f => f.estado === 'borrador');
     
-    if (form2aEnviada && form2bEnviada) return 'enviada';
     if (hasAnyBorrador) return 'borrador';
+    
+    // If we have forms but none of the above matches, it's just started
     if (forms.form2a.length > 0 || forms.form2b.length > 0) return 'en_proceso';
+    
     return 'no_iniciada';
   };
 
@@ -519,74 +554,97 @@ const ListaPostulaciones = () => {
                       </tr>
                     </thead>
                     <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredConcursos.length === 0 ? (
-                        <tr>
-                          <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
-                            {concursos.length === 0 
-                              ? 'No hay concursos disponibles en este momento.' 
-                              : 'No se encontraron concursos con los filtros aplicados.'}
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredConcursos.map(concurso => {
-                          const hasStarted = hasFormsStarted(concurso.id);
-                          
-                          return (
-                            <tr key={concurso.id} className="hover:bg-gray-50">
-                              <td className="px-6 py-4">
-                                <div>
-                                  <div className="font-medium text-gray-900">{concurso.nombre}</div>
-                                  <div className="text-sm text-gray-500 mt-1 line-clamp-2">
-                                    {concurso.descripcion}
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-6 py-4">
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                  {concurso.fondo}
-                                </span>
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                {new Date(concurso.fecha_apertura).toLocaleDateString()}
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                  new Date(concurso.fecha_cierre) < new Date()
-                                    ? 'bg-red-100 text-red-800'
-                                    : 'bg-green-100 text-green-800'
-                                }`}>
-                                  {new Date(concurso.fecha_cierre).toLocaleDateString()}
-                                </span>
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                {hasStarted ? (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                    En Proceso
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                    No Iniciado
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <button
-                                  onClick={() => handlePostular(concurso.id)}
-                                  disabled={hasStarted}
-                                  className={`font-medium py-2 px-4 rounded transition-colors ${
-                                    hasStarted
-                                      ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-                                      : 'bg-blue-600 hover:bg-blue-700 text-white'
-                                  }`}
-                                >
-                                  {hasStarted ? 'En Proceso' : 'Postular'}
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
+  {filteredConcursos.length === 0 ? (
+    <tr>
+      <td colSpan="6" className="px-6 py-12 text-center text-gray-500">
+        {concursos.length === 0 
+          ? 'No hay concursos disponibles en este momento.' 
+          : 'No se encontraron concursos con los filtros aplicados.'}
+      </td>
+    </tr>
+  ) : (
+    filteredConcursos.map(concurso => {
+      const hasStarted = hasFormsStarted(concurso.id);
+      // Check if specifically completed
+      const isCompleted = completedConcursos.includes(concurso.id.toString());
+      
+      return (
+        <tr key={concurso.id} className="hover:bg-gray-50">
+          <td className="px-6 py-4">
+            <div>
+              <div className="font-medium text-gray-900">{concurso.nombre}</div>
+              <div className="text-sm text-gray-500 mt-1 line-clamp-2">
+                {concurso.descripcion}
+              </div>
+            </div>
+          </td>
+          <td className="px-6 py-4">
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+              {concurso.fondo}
+            </span>
+          </td>
+          <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+            {new Date(concurso.fecha_apertura).toLocaleDateString()}
+          </td>
+          <td className="px-6 py-4 whitespace-nowrap">
+            <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+              new Date(concurso.fecha_cierre) < new Date()
+                ? 'bg-red-100 text-red-800'
+                : 'bg-green-100 text-green-800'
+            }`}>
+              {new Date(concurso.fecha_cierre).toLocaleDateString()}
+            </span>
+          </td>
+          
+          {/* --- MODIFIED ESTADO COLUMN --- */}
+          <td className="px-6 py-4 whitespace-nowrap">
+            {isCompleted ? (
+              // 1. STATE: POSTULADO
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-200">
+                <svg className="mr-1.5 h-2 w-2 text-green-400" fill="currentColor" viewBox="0 0 8 8">
+                  <circle cx="4" cy="4" r="3" />
+                </svg>
+                Postulado
+              </span>
+            ) : hasStarted ? (
+              // 2. STATE: EN PROCESO
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
+                En Proceso
+              </span>
+            ) : (
+              // 3. STATE: NO INICIADO
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                No Iniciado
+              </span>
+            )}
+          </td>
+
+          {/* --- MODIFIED ACCIONES COLUMN --- */}
+          <td className="px-6 py-4 whitespace-nowrap">
+            {isCompleted ? (
+               // 1. ACTION: COMPLETADO (Grey Box/Button)
+               <span className="inline-block bg-gray-100 text-gray-500 font-medium py-2 px-4 rounded border border-gray-200 text-sm cursor-default select-none">
+                 Completado
+               </span>
+            ) : (
+               // 2. ACTION: BUTTON (Postular / En Proceso)
+              <button
+                onClick={() => handlePostular(concurso.id)}
+                className={`font-medium py-2 px-4 rounded transition-colors text-sm shadow-sm ${
+                  hasStarted
+                    ? 'bg-yellow-500 hover:bg-yellow-600 text-white'
+                    : 'bg-blue-600 hover:bg-blue-700 text-white'
+                }`}
+              >
+                {hasStarted ? 'Continuar' : 'Postular'}
+              </button>
+            )}
+          </td>
+        </tr>
+      );
+    })
+  )}
+</tbody>
                   </table>
                 </div>
 
@@ -696,33 +754,41 @@ const ListaPostulaciones = () => {
                               
                             </td>
                             <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="flex space-x-2">
-                                {(item.estado === 'borrador' || item.estado === 'en_proceso' || item.estado === 'subsanacion') ? (
-                                  <button
-                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                    className={`text-white font-medium py-2 px-4 rounded transition-colors text-sm ${
-                                        item.estado === 'subsanacion' ? 'bg-yellow-500 hover:bg-orange-500' : 'bg-blue-600 hover:bg-blue-700'
-                                    }`}
-                                  >
-                                    {item.estado === 'subsanacion' ? 'Corregir' : (item.estado === 'borrador' ? 'Continuar' : 'Completar')}
-                                  </button>
-                                ) : item.estado === 'enviada' ? (
-                                  <button
-                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                    className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
-                                  >
-                                    Ver
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                    className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
-                                  >
-                                    Comenzar
-                                  </button>
-                                )}
-                              </div>
-                            </td>
+  <div className="flex space-x-2">
+    {/* SCENARIO 1: EDITABLE (Draft / In Process / Correction) */}
+    {(item.estado === 'borrador' || item.estado === 'en_proceso' || item.estado === 'subsanacion') ? (
+      <button
+        onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+        className={`text-white font-medium py-2 px-4 rounded transition-colors text-sm ${
+          item.estado === 'subsanacion' 
+            ? 'bg-yellow-500 hover:bg-orange-500' 
+            : 'bg-blue-600 hover:bg-blue-700'
+        }`}
+      >
+        {item.estado === 'subsanacion' ? 'Corregir' : (item.estado === 'borrador' ? 'Continuar' : 'Completar')}
+      </button>
+
+    // SCENARIO 2: FINALIZED (Sent / Approved / Rejected) -> SHOW "VER"
+    // 👇 FIX 2: Added 'aprobada', 'adjudicada', 'rechazada' here
+    ) : ['enviada', 'aprobada', 'adjudicada', 'rechazada'].includes(item.estado) ? (
+      <button
+        onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+        className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
+      >
+        Ver
+      </button>
+
+    // SCENARIO 3: NOT STARTED
+    ) : (
+      <button
+        onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+        className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
+      >
+        Comenzar
+      </button>
+    )}
+  </div>
+</td>
                           </tr>
                         );
                       })
