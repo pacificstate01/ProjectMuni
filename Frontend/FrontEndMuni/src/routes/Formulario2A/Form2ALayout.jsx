@@ -9,38 +9,50 @@ const Form2ALayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   
-  const { getFormData, updateFormData } = useForm(); 
+  const { getFormData, updateFormData,resetForm } = useForm(); 
 
   const currentStep = location.pathname.split("/").pop();
   const isLastStep = currentStep === "paso6";
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  // Loading State
+
   const [initialLoading, setInitialLoading] = useState(true);
   const [dataLoaded, setDataLoaded] = useState(false);
   const stepValidationRef = useRef({});
 
-  // --- RESTORED: Current Year Logic ---
+  
   const currentYear = new Date().getFullYear().toString().slice(-2);
-
-  // --- 1. DATA LOADING ---
   useEffect(() => {
     const loadSavedData = async () => {
         if (dataLoaded) { setInitialLoading(false); return; }
+        if (!concursoId) return;
+
+        const currentContextData = getFormData("form2A");
+  
+        const storedConcursoId = currentContextData.paso1?.formData?.concurso_id;
+
+        if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
+            console.warn("⚠️ Data from a different contest detected! Wiping Form 2A memory...");
+            resetForm("form2A"); 
+        }
 
         try {
+            console.log("🔍 Checking for saved drafts/corrections (Form 2A)...");
             const response = await formsAPI.getForm2ADrafts(concursoId);
             let data = Array.isArray(response.data) ? response.data[0] : response.data;
 
             if (data && (data.estado === 'borrador' || data.estado === 'subsanacion')) {
-                // Populate Context
                 ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(step => {
                     if (data[`${step}_data`]) {
                         updateFormData("form2A", step, { formData: data[`${step}_data`] });
                     }
                 });
                 setDataLoaded(true); 
+            } else {
+                if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
+                    console.log("New contest, no draft found. Starting fresh.");
+                }
             }
         } catch (error) {
             console.error("Error loading saved form data:", error);
@@ -49,12 +61,9 @@ const Form2ALayout = () => {
         }
     };
 
-    if (concursoId) {
-        loadSavedData();
-    }
-  }, [concursoId, updateFormData, dataLoaded]);
+    loadSavedData();
+  }, [concursoId]);
 
-  // --- VALIDATION & UI EFFECTS ---
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step } = event.detail;
@@ -73,7 +82,7 @@ const Form2ALayout = () => {
     fixInputTextColor();
   }, [currentStep, initialLoading]);
 
-  // --- NAVIGATION ---
+
   const handleSiguiente = () => {
     const validationEvent = new CustomEvent("validateStep", { detail: { step: currentStep } });
     window.dispatchEvent(validationEvent);
@@ -96,31 +105,29 @@ const Form2ALayout = () => {
 
   const navigateToStep = (stepNum) => navigate(`/form2a/${concursoId}/paso${stepNum}`);
 
-  // =========================================================
-  // --- HELPER: PREPARE DATA (THE LOGIC FIX) ---
-  // =========================================================
+
   const prepareSubmissionPayload = (targetEstado) => {
       const form2AData = getFormData("form2A");
       const formData = new FormData();
       
-      // Basic Info
+     
       formData.append("concurso", concursoId);
       formData.append("estado", targetEstado);
 
-      // Append Text Data (JSON Strings)
+     
       ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(step => {
           formData.append(`${step}_data`, JSON.stringify(form2AData[step]?.formData || {}));
       });
 
-      // --- APPEND FILES (Step 2 & Step 6) ---
+    
       
-      // Step 2 File
+    
       const filePaso2 = form2AData.paso2?.files?.documento_representacion;
       if (filePaso2 instanceof File) {
           formData.append("documento_representacion", filePaso2);
       }
 
-      // Step 6 Files
+    
       const filesPaso6 = form2AData.paso6?.files || {};
       Object.keys(filesPaso6).forEach(key => {
           const file = filesPaso6[key];
@@ -132,7 +139,7 @@ const Form2ALayout = () => {
       return formData;
   };
 
-  // --- SUBMISSION HANDLERS ---
+  
   const handleGuardarBorrador = async () => {
     const result = await Swal.fire({
       title: "¿Guardar borrador?",
@@ -201,7 +208,7 @@ const Form2ALayout = () => {
     }, 50);
   };
 
-  // --- RENDER ---
+
   const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false);
 
   if (initialLoading) {
