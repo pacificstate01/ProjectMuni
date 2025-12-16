@@ -9,20 +9,20 @@ const Form2BLayout = () => {
   const location = useLocation();
   const navigate = useNavigate();
   
-  const { getFormData, updateFormData } = useForm(); 
+  const { getFormData, updateFormData,resetForm } = useForm(); 
 
   const currentStep = location.pathname.split("/").pop();
   const isLastStep = currentStep === "paso7"; 
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   
-  // --- Loading State (Kept your fix) ---
+ 
   const [initialLoading, setInitialLoading] = useState(true);
   const [dataLoaded, setDataLoaded] = useState(false);
 
   const stepValidationRef = useRef({});
 
-  // --- DATA LOADING LOGIC (Kept your logic) ---
+ 
   useEffect(() => {
     const loadSavedData = async () => {
         if (dataLoaded) {
@@ -31,6 +31,15 @@ const Form2BLayout = () => {
         }
 
         if (!concursoId) return;
+
+      
+        const currentContextData = getFormData("form2B");
+        const storedConcursoId = currentContextData.paso1?.formData?.concurso_id;
+
+        if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
+            console.warn("⚠️ Data from a different contest detected! Wiping memory...");
+            resetForm("form2B");
+        }
 
         try {
             console.log("🔍 Checking for saved drafts/corrections (Form 2B)...");
@@ -44,21 +53,20 @@ const Form2BLayout = () => {
             }
 
             if (data) {
-                console.log("📂 Found Form 2B Data:", data);
-
-                if (data.estado === 'borrador' || data.estado === 'subsanacion') {
-                    console.log("✅ Loading data into Context...");
-                    
-                    // Populate Context for all 7 steps
+                 if (data.estado === 'borrador' || data.estado === 'subsanacion') {
                     ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"].forEach(step => {
                         if (data[`${step}_data`]) {
                             updateFormData("form2B", step, { formData: data[`${step}_data`] });
                         }
                     });
-
                     setDataLoaded(true); 
                 }
+            } else {
+                if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
+                    console.log("New contest, no draft found. Starting fresh.");
+                }
             }
+
         } catch (error) {
             console.error("Error loading saved form data:", error);
         } finally {
@@ -67,16 +75,16 @@ const Form2BLayout = () => {
     };
 
     loadSavedData();
-  }, [concursoId, updateFormData, dataLoaded]);
+  }, [concursoId]);
 
-  // Helper logging
+ 
   useEffect(() => {
     if (!concursoId) console.error("No concursoId found in URL!");
   }, [concursoId]);
 
   const currentYear = new Date().getFullYear().toString().slice(-2);
 
-  // Validation Listener
+  
   useEffect(() => {
     const handleStepValidation = (event) => {
       const { isValid, step } = event.detail;
@@ -89,7 +97,6 @@ const Form2BLayout = () => {
     };
   }, []);
 
-  // Text Color Fix
   useEffect(() => {
     const fixInputTextColor = () => {
       const allInputs = document.querySelectorAll(
@@ -104,7 +111,7 @@ const Form2BLayout = () => {
     }
   }, [currentStep, initialLoading]);
 
-  // Navigation Logic
+
   const handleSiguiente = (e) => {
     const validationEvent = new CustomEvent("validateStep", { detail: { step: currentStep } });
     window.dispatchEvent(validationEvent);
@@ -131,7 +138,7 @@ const Form2BLayout = () => {
 
   const navigateToStep = (stepNum) => navigate(`/form2b/${concursoId}/paso${stepNum}`);
 
-  // Alerts
+
   const showConfirmationDialog = () => Swal.fire({
       title: "¿Está seguro de enviar el formulario?",
       text: "Una vez enviado, no podrá realizar modificaciones.",
@@ -157,24 +164,19 @@ const Form2BLayout = () => {
       confirmButtonColor: "#d33"
   });
   
-  // =========================================================
-  // --- HELPER: PREPARE DATA (THE FILE UPLOAD FIX) ---
-  // =========================================================
+ 
   const prepareSubmissionPayload = (targetEstado) => {
       const form2BData = getFormData("form2B");
       const formData = new FormData();
       
-      // Basic Info
+    
       formData.append("concurso", concursoId);
       formData.append("estado", targetEstado);
 
-      // Append Text Data (Steps 1 to 7)
       ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"].forEach(step => {
           formData.append(`${step}_data`, JSON.stringify(form2BData[step]?.formData || {}));
       });
 
-      // --- APPEND FILES (Step 7) ---
-      // Loop through all files in Paso 7 Context
       const filesPaso7 = form2BData.paso7?.files || {};
       Object.keys(filesPaso7).forEach(key => {
           const file = filesPaso7[key];
@@ -185,15 +187,10 @@ const Form2BLayout = () => {
 
       return formData;
   };
-
-  // =========================================================
-  // --- SUBMISSION HANDLERS (UPDATED) ---
-  // =========================================================
   const handleFinalSubmissionForm2B = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      // FIX: Use Helper to get FormData instead of JSON
       const submissionData = prepareSubmissionPayload("enviada");
       
       const response = await formsAPI.submitForm2B(submissionData);
@@ -223,7 +220,6 @@ const Form2BLayout = () => {
     if (!result.isConfirmed) return;
   
     try {
-      // FIX: Use Helper to get FormData instead of JSON
       const draftData = prepareSubmissionPayload("borrador");
   
       const response = await formsAPI.saveForm2BDraft(draftData);
@@ -249,8 +245,6 @@ const Form2BLayout = () => {
       }
     }, 50);
   };
-
-  // --- RENDER LOADING SPINNER (Kept your exact logic) ---
   if (initialLoading) {
       return (
           <div className="flex items-center justify-center min-h-screen bg-gray-50">
@@ -265,7 +259,6 @@ const Form2BLayout = () => {
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
-        {/* Header */}
         <div className="relative border-b border-gray-200 py-4 px-8">
           <div className="flex justify-start mb-2">
             <div>
@@ -321,12 +314,7 @@ const Form2BLayout = () => {
               {currentYear}
             </span>
           </div>
-          <div className="mt-1 text-sm text-gray-600">
-            Concurso ID: {concursoId || "No encontrado"}
-          </div>
         </div>
-
-        {/* Show global errors */}
         {hasErrors && (
           <div className="bg-red-50 border border-red-200 rounded-md p-4 mx-8 mt-4">
             <h3 className="text-red-800 font-semibold">
