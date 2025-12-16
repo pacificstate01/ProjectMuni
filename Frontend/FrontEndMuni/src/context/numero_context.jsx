@@ -3,6 +3,34 @@ import React, { createContext, useContext, useState } from 'react';
 const FormContext = createContext();
 
 export const FormProvider = ({ children }) => {
+  const resetForm = (formName) => {
+    // Define empty structure
+    const emptyForm2A = {
+      paso1: { formData: {}, files: {} },
+      paso2: { formData: {}, files: {} },
+      paso3: { formData: {}, files: {} },
+      paso4: { formData: {}, files: {} },
+      paso5: { formData: {}, files: {} },
+      paso6: { formData: {}, files: {} }
+    };
+    
+    const emptyForm2B = {
+      paso1: { formData: {}, files: {} },
+      paso2: { formData: {}, files: {} },
+      paso3: { formData: {}, files: {} },
+      paso4: { formData: {}, files: {} },
+      paso5: { formData: {}, files: {} },
+      paso6: { formData: {}, files: {} },
+      paso7: { formData: {}, files: {} }
+    };
+
+    setAllFormsData(prev => ({
+      ...prev,
+      // If formName is provided, reset only that one. Otherwise, reset both? 
+      // For safety, let's just reset the specific one requested.
+      [formName]: formName === 'form2A' ? emptyForm2A : emptyForm2B
+    }));
+  };
   const [allFormsData, setAllFormsData] = useState({
     form2A:{
       paso1: { formData: {}, files: {} },
@@ -23,7 +51,6 @@ export const FormProvider = ({ children }) => {
     }
   });
 
-  // 1. Existing function for single inputs (don't touch)
   const updateStepFormData = (formName, step, field, value) => {
     setAllFormsData(prev => ({
       ...prev,
@@ -40,7 +67,6 @@ export const FormProvider = ({ children }) => {
     }));
   };
   
-  // 2. Existing function for files (don't touch)
   const updateStepFile = (formName, step, fieldName, file) => {
     setAllFormsData(prev => ({
       ...prev,
@@ -57,16 +83,15 @@ export const FormProvider = ({ children }) => {
     }));
   };
   
-  // --- 3. NEW FUNCTION: Bulk Update (The Fix) ---
-  // This is what Form2ALayout calls to load the saved draft
+
   const updateFormData = (formName, step, data) => {
     setAllFormsData(prev => ({
       ...prev,
       [formName]: {
         ...prev[formName],
         [step]: {
-          ...prev[formName][step], // Keep existing files/structure
-          ...data // Merge new data (e.g. { formData: { ... } })
+          ...prev[formName][step], 
+          ...data 
         }
       }
     }));
@@ -84,9 +109,10 @@ export const FormProvider = ({ children }) => {
     <FormContext.Provider value={{
       updateStepFormData,
       updateStepFile,
-      updateFormData, // <--- IMPORTANT: Added to export list
+      updateFormData, 
       getFormData,
       getAllFormsData,
+      resetForm,
     }}>
       {children}
     </FormContext.Provider>
