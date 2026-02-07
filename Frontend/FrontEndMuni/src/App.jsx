@@ -63,7 +63,7 @@ function App() {
       <FormProvider>
         <BrowserRouter>
           <Routes>
-          <Route path="/" element={<Login />} />
+            <Route path="/" element={<Login />} />
             <Route path="/logout" element={<Logout />} /> 
             <Route path="/registro" element={<Registro />} />
             <Route path="/sinpermiso" element={<SinPermiso />}/>
