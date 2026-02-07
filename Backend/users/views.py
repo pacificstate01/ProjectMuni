@@ -21,7 +21,18 @@ def register_user(request):
             'refresh': str(refresh),
             'access': str(refresh.access_token),
         }, status=status.HTTP_201_CREATED)
-    return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    clean_errors = {}
+    for field, messages in serializer.errors.items():
+        if isinstance(messages,list) and messages:
+            clean_errors[field] = messages[0]
+        else:
+            clean_errors[field] = str(messages)
+
+    return Response({
+        'errors': clean_errors,
+        'message': 'Registro fallido'
+    }, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

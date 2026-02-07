@@ -51,12 +51,30 @@ export const AuthProvider = ({ children }) => {
       
       return { success: true, user: newUser };
     } catch (error) {
-      const errorMessage = error.response?.data || { 
-        detail: 'Error en el registro' 
+      const errorData = error.response?.data;
+      let errorMessage = 'Error en el registro';
+      
+      if (errorData) {
+        if (errorData.errors) {
+          const errorFields = errorData.errors;
+          const firstField = Object.keys(errorFields)[0];
+          errorMessage = errorFields[firstField] || errorMessage;
+        } 
+        else if (errorData.message) {
+          errorMessage = errorData.message;
+        }
+        else if (errorData.detail) {
+          errorMessage = errorData.detail;
+        }
+      }
+      
+      return { 
+        success: false, 
+        error: errorMessage  
       };
-      return { success: false, error: errorMessage };
     }
   };
+
 
   const logout = () => {
     setUser(null);

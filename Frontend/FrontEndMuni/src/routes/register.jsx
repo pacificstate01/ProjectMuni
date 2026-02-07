@@ -90,15 +90,29 @@ const Registro = () => {
     if (!formData.email.trim()) newErrors.email = "Email requerido";
     else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Email inválido";
 
-    if (!formData.contraseña.trim()) newErrors.contraseña = "Contraseña requerida";
-    else if (formData.contraseña.length < 6) newErrors.contraseña = "La contraseña debe tener al menos 6 caracteres";
-    
-    if (!formData.repetirContraseña.trim()) newErrors.repetirContraseña = "Confirmar contraseña requerida";
-    else if (formData.contraseña !== formData.repetirContraseña) newErrors.repetirContraseña = "Las contraseñas no coinciden";
-
     return newErrors;
   };
-
+  const validatePassword = (password) => {
+    const errors = [];
+    
+    if (password.length < 8) {
+      errors.push("Al menos 8 caracteres");
+    }
+    if (!/(?=.*[a-z])/.test(password)) {
+      errors.push("Al menos una letra minúscula");
+    }
+    if (!/(?=.*[A-Z])/.test(password)) {
+      errors.push("Al menos una letra mayúscula");
+    }
+    if (!/(?=.*\d)/.test(password)) {
+      errors.push("Al menos un número");
+    }
+    if (!/(?=.*[@$!%*?&])/.test(password)) {
+      errors.push("Al menos un carácter especial (@$!%*?&)");
+    }
+    
+    return errors;
+  };
   const handleSubmit = async (e) => {
     e.preventDefault();
     
@@ -107,7 +121,7 @@ const Registro = () => {
       setErrors(formErrors);
       return;
     }
-  
+    
     setLoading(true);
     setErrors({});
     setSuccessMessage("");
@@ -143,17 +157,24 @@ const Registro = () => {
         }, 2000);
       } else {
         console.log("Backend error:", result.error);
-        setErrors({ general: result.error.detail || JSON.stringify(result.error) });
+        setErrors({ general: result.error});
       }
-      
+
+      const passwordErrors = validatePassword(formData.contraseña);
+      if (passwordErrors.length > 0) {
+        setErrors(`La contraseña debe contener: ${passwordErrors.join(', ')}`);
+        setLoading(false);
+        return;
+      }
+
     } catch (error) {
       console.error("Registration error:", error);
-      setErrors({ general: error.message || "Error de conexión" });
+      setErrors({ general: error.message || "Error de conección" });
     } finally {
       setLoading(false);
     }
   };
-
+  
   const handleCancel = () => {
     navigate(-1);
   };
@@ -482,9 +503,6 @@ const Registro = () => {
                   </button>
                 </div>
                 {errors.contraseña && <p className="text-red-500 text-xs mt-1">{errors.contraseña}</p>}
-                <p className="text-gray-500 text-xs mt-1">
-                  Mínimo 6 caracteres
-                </p>
               </div>
               
               <div>
@@ -519,7 +537,16 @@ const Registro = () => {
                 {errors.repetirContraseña && <p className="text-red-500 text-xs mt-1">{errors.repetirContraseña}</p>}
               </div>
             </div>
-
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+              <h4 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h4>
+              <ul className="text-xs text-blue-700 space-y-1">
+                <li className={formData.contraseña.length >= 8 ? 'text-green-600' : ''}>✓ Al menos 8 caracteres</li>
+                <li className={/(?=.*[a-z])/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos una letra minúscula</li>
+                <li className={/(?=.*[A-Z])/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos una letra mayúscula</li>
+                <li className={/(?=.*\d)/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos un número</li>
+                <li className={/(?=.*[@$!%*?&])/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos un carácter especial (@$!%*?&)</li>
+              </ul>
+            </div>
             {/* Buttons */}
             <div className="flex justify-center space-x-4">
               <button

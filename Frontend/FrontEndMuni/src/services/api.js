@@ -47,32 +47,39 @@ adminApi.interceptors.response.use(
   async (error) => {
     const originalRequest = error.config;
 
+    if (originalRequest.url.includes("/auth/admin/login/")) {
+      return Promise.reject(error);
+    }
+
+    
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
-
       try {
         const refreshToken = localStorage.getItem("admin_refresh_token");
-        const response = await axios.post(
-          `${API_BASE_URL}/auth/token/refresh/`,
-          {
-            refresh: refreshToken,
-          }
-        );
+        const response = await axios.post(`${API_BASE_URL}/auth/token/refresh/`, {
+          refresh: refreshToken,
+        });
 
+        // 2. SAVE THE NEW TOKEN
         const newAccessToken = response.data.access;
         localStorage.setItem("admin_access_token", newAccessToken);
 
+        // 3. RETRY THE ORIGINAL REQUEST
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-        return adminApi(originalRequest);
-      } catch (refreshError) {
+        return adminApi(originalRequest); 
+
+      }catch (refreshError) {
         localStorage.removeItem("admin_access_token");
         localStorage.removeItem("admin_refresh_token");
         localStorage.removeItem("admin_user");
-        window.location.href = "/admin";
+        
+       
+        if (window.location.pathname !== "/admin") {
+          window.location.href = "/admin";
+        }
         return Promise.reject(refreshError);
       }
     }
-
     return Promise.reject(error);
   }
 );
