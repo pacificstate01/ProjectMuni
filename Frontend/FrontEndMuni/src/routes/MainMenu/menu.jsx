@@ -42,7 +42,7 @@ const MainMenu = () => {
                 className="h-8 w-auto mr-4"
               />
               <h1 className="text-2xl font-bold">
-                {isInspector ? 'Panel de Inspección' : 'Sistema Cuenta Cultura'}
+                {isInspector ? 'Panel de Inspección' : 'Sistema de Subvenciones Municipales'}
               </h1>
             </div>
             <div className="flex items-center gap-4">
@@ -218,47 +218,26 @@ const MainMenu = () => {
           
           <div className="text-sm text-center md:text-left flex-1">
             <p className="leading-relaxed">
-              <a 
-                href="http://www.cultura.gob.cl/" 
+              <p
+                
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="text-blue-600 hover:underline"
+                className="text-blue-600"
               >
-                Subsecretaría de las Culturas y las Artes
-              </a>
+                Secretaría Comunal de Planificación
+              </p>
               <br />
-              <a 
-                href="http://www.gob.cl/" 
+              <p
+                
                 target="_blank" 
                 rel="noopener noreferrer"
-                className="text-blue-600 hover:underline"
+                className="text-blue-600 "
               >
-                Gobierno de Chile
-              </a>
-              <br />
-              Dirección Valparaíso: Plaza Sotomayor 233. Teléfono: (32) 232 6400.
-              <br />
-              Dirección Santiago: Paseo Ahumada 11, Pisos 9, 10 y 11. Santiago. Teléfono: (2) 2618 9000 / 9001
-              <br />
-              Contáctanos:{" "}
-              <a 
-                href="http://formulariosiac.cultura.gob.cl/" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-blue-600 hover:underline"
-              >
-                Formulario de atención ciudadana
-              </a>
-              <br />
-              <a 
-                href="http://www.cultura.gob.cl/politica-de-privacidad/" 
-                target="_blank" 
-                rel="noopener noreferrer"
-                className="text-blue-600 hover:underline"
-              >
-                Política de Privacidad
-              </a>
-              <span className="block mt-1 text-gray-500">v2.3.1.4</span>
+                Municipalidad de Arica
+              </p>
+              <br/>
+              <p>Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004</p>
+              
             </p>
           </div>
         </div>

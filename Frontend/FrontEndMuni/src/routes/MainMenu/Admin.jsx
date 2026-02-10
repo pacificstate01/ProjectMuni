@@ -87,13 +87,13 @@ const Admin = () => {
               />
               <div className="text-left">
                 <h1 className="text-2xl font-bold text-gray-900">
-                  Subsecretaría de las Culturas y las Artes
+                  Secretaría Comunal de Planificación
                 </h1>
                 <p className="text-lg text-gray-600 mt-2">
-                  Ministerio de las Culturas, las Artes y el Patrimonio
+                  Municipalidad de Arica
                 </p>
                 <p className="text-md text-blue-600 font-semibold mt-1">
-                  Acceso Inspector
+                  Acceso Administrador
                 </p>
               </div>
             </div>
@@ -103,11 +103,8 @@ const Admin = () => {
         {/* Login Form */}
         <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-2xl border border-gray-200 p-8">
           <h2 className="text-3xl font-bold text-gray-800 mb-2 text-center">
-            Panel de Inspección
+            Iniciar Sesión como Administrador
           </h2>
-          <p className="text-gray-600 text-center mb-8">
-            Ingrese sus credenciales de inspector
-          </p>
 
           {error && (
             <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6 text-center">
@@ -231,9 +228,9 @@ const Admin = () => {
               />
             </div>
             <p className="font-semibold mb-2">
-              Ministerio de las Culturas, las Artes y el Patrimonio
+              Secretaría Comunal de Planificación
             </p>
-            <p className="mb-2">Gobierno de Chile</p>
+            <p className="mb-2">Municipalidad de Arica</p>
           </div>
         </div>
       </footer>
