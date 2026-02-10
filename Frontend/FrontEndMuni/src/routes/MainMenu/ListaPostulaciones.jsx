@@ -418,10 +418,10 @@ const ListaPostulaciones = () => {
               />
               <div className="text-left">
                 <h1 className="text-xl font-bold text-gray-900">
-                  Subsecretaría de las Culturas y las Artes
+                  Secretaría Comunal de Planificación
                 </h1>
                 <p className="text-sm text-gray-600">
-                  Ministerio de las Culturas, las Artes y el Patrimonio
+                  Municipalidad de Arica
                 </p>
                 <p className="text-sm text-gray-600">
                   Sistemas de Postulaciones
@@ -1021,26 +1021,12 @@ const ListaPostulaciones = () => {
               />
             </div>
             <p className="font-semibold mb-2">
-              Ministerio de las Culturas, las Artes y el Patrimonio
+              Secretaría Comunal de Planificación
             </p>
-            <p className="mb-2">Gobierno de Chile</p>
+            <p className="mb-2">Municipalidad de Arica</p>
             <p className="mb-2">
-              Dirección Valparaíso: Plaza Sotomayor 233. Teléfono: (32) 232
-              6400.
+              Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004
             </p>
-            <p className="mb-2">
-              Dirección Santiago: Ahumada 48, Piso 6. Santiago. Teléfono: (2)
-              2618 9000 / 9001
-            </p>
-            <div className="flex justify-center space-x-4 mt-4">
-              <button className="text-blue-600 hover:text-blue-800 text-sm">
-                Contactanos: Formulario de atención ciudadana
-              </button>
-              <button className="text-blue-600 hover:text-blue-800 text-sm">
-                Política de Privacidad
-              </button>
-            </div>
-            <p className="mt-4 text-xs text-gray-500">v2.0.1.4</p>
           </div>
         </div>
       </footer>

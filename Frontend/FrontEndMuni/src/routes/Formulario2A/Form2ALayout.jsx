@@ -1,6 +1,6 @@
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
-import { useState, useEffect, useRef } from "react"; 
+import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
 
@@ -8,57 +8,72 @@ const Form2ALayout = () => {
   const { concursoId } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  
-  const { getFormData, updateFormData,resetForm } = useForm(); 
+
+  const { getFormData, updateFormData, resetForm } = useForm();
 
   const currentStep = location.pathname.split("/").pop();
   const isLastStep = currentStep === "paso6";
   const [stepValidation, setStepValidation] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
 
   const [initialLoading, setInitialLoading] = useState(true);
   const [dataLoaded, setDataLoaded] = useState(false);
   const stepValidationRef = useRef({});
 
-  
   const currentYear = new Date().getFullYear().toString().slice(-2);
   useEffect(() => {
     const loadSavedData = async () => {
-        if (dataLoaded) { setInitialLoading(false); return; }
-        if (!concursoId) return;
+      if (dataLoaded) {
+        setInitialLoading(false);
+        return;
+      }
+      if (!concursoId) return;
 
-        const currentContextData = getFormData("form2A");
-  
-        const storedConcursoId = currentContextData.paso1?.formData?.concurso_id;
+      const currentContextData = getFormData("form2A");
 
-        if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
-            console.warn("⚠️ Data from a different contest detected! Wiping Form 2A memory...");
-            resetForm("form2A"); 
-        }
+      const storedConcursoId = currentContextData.paso1?.formData?.concurso_id;
 
-        try {
-            console.log("🔍 Checking for saved drafts/corrections (Form 2A)...");
-            const response = await formsAPI.getForm2ADrafts(concursoId);
-            let data = Array.isArray(response.data) ? response.data[0] : response.data;
+      if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
+        console.warn(
+          "Data from a different contest detected! Wiping Form 2A memory...",
+        );
+        resetForm("form2A");
+      }
 
-            if (data && (data.estado === 'borrador' || data.estado === 'subsanacion')) {
-                ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(step => {
-                    if (data[`${step}_data`]) {
-                        updateFormData("form2A", step, { formData: data[`${step}_data`] });
-                    }
+      try {
+        console.log("Checking for saved drafts/corrections (Form 2A)...");
+        const response = await formsAPI.getForm2ADrafts(concursoId);
+        let data = Array.isArray(response.data)
+          ? response.data[0]
+          : response.data;
+
+        if (
+          data &&
+          (data.estado === "borrador" || data.estado === "subsanacion")
+        ) {
+          ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(
+            (step) => {
+              if (data[`${step}_data`]) {
+                updateFormData("form2A", step, {
+                  formData: data[`${step}_data`],
                 });
-                setDataLoaded(true); 
-            } else {
-                if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
-                    console.log("New contest, no draft found. Starting fresh.");
-                }
-            }
-        } catch (error) {
-            console.error("Error loading saved form data:", error);
-        } finally {
-            setInitialLoading(false);
+              }
+            },
+          );
+          setDataLoaded(true);
+        } else {
+          if (
+            storedConcursoId &&
+            String(storedConcursoId) !== String(concursoId)
+          ) {
+            console.log("New contest, no draft found. Starting fresh.");
+          }
         }
+      } catch (error) {
+        console.error("Error loading saved form data:", error);
+      } finally {
+        setInitialLoading(false);
+      }
     };
 
     loadSavedData();
@@ -71,20 +86,26 @@ const Form2ALayout = () => {
       stepValidationRef.current[step] = isValid;
     };
     window.addEventListener("stepValidation", handleStepValidation);
-    return () => window.removeEventListener("stepValidation", handleStepValidation);
+    return () =>
+      window.removeEventListener("stepValidation", handleStepValidation);
   }, []);
 
   useEffect(() => {
     const fixInputTextColor = () => {
-      const allInputs = document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), textarea, select');
-      allInputs.forEach((input) => { input.style.color = "#000"; });
+      const allInputs = document.querySelectorAll(
+        'input:not([type="checkbox"]):not([type="radio"]), textarea, select',
+      );
+      allInputs.forEach((input) => {
+        input.style.color = "#000";
+      });
     };
     fixInputTextColor();
   }, [currentStep, initialLoading]);
 
-
   const handleSiguiente = () => {
-    const validationEvent = new CustomEvent("validateStep", { detail: { step: currentStep } });
+    const validationEvent = new CustomEvent("validateStep", {
+      detail: { step: currentStep },
+    });
     window.dispatchEvent(validationEvent);
     setTimeout(() => {
       const currentStepNumber = parseInt(currentStep.replace("paso", ""));
@@ -94,7 +115,7 @@ const Form2ALayout = () => {
       } else {
         window.scrollTo(0, 0);
       }
-    }, 50); 
+    }, 50);
   };
 
   const handleAtras = () => {
@@ -103,43 +124,39 @@ const Form2ALayout = () => {
     if (prevStep >= 1) navigate(`/form2a/${concursoId}/paso${prevStep}`);
   };
 
-  const navigateToStep = (stepNum) => navigate(`/form2a/${concursoId}/paso${stepNum}`);
-
+  const navigateToStep = (stepNum) =>
+    navigate(`/form2a/${concursoId}/paso${stepNum}`);
 
   const prepareSubmissionPayload = (targetEstado) => {
-      const form2AData = getFormData("form2A");
-      const formData = new FormData();
-      
-     
-      formData.append("concurso", concursoId);
-      formData.append("estado", targetEstado);
+    const form2AData = getFormData("form2A");
+    const formData = new FormData();
 
-     
-      ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(step => {
-          formData.append(`${step}_data`, JSON.stringify(form2AData[step]?.formData || {}));
-      });
+    formData.append("concurso", concursoId);
+    formData.append("estado", targetEstado);
 
-    
-      
-    
-      const filePaso2 = form2AData.paso2?.files?.documento_representacion;
-      if (filePaso2 instanceof File) {
-          formData.append("documento_representacion", filePaso2);
+    ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach((step) => {
+      formData.append(
+        `${step}_data`,
+        JSON.stringify(form2AData[step]?.formData || {}),
+      );
+    });
+
+    const filePaso2 = form2AData.paso2?.files?.documento_representacion;
+    if (filePaso2 instanceof File) {
+      formData.append("documento_representacion", filePaso2);
+    }
+
+    const filesPaso6 = form2AData.paso6?.files || {};
+    Object.keys(filesPaso6).forEach((key) => {
+      const file = filesPaso6[key];
+      if (file instanceof File) {
+        formData.append(key, file);
       }
+    });
 
-    
-      const filesPaso6 = form2AData.paso6?.files || {};
-      Object.keys(filesPaso6).forEach(key => {
-          const file = filesPaso6[key];
-          if (file instanceof File) {
-              formData.append(key, file);
-          }
-      });
-
-      return formData;
+    return formData;
   };
 
-  
   const handleGuardarBorrador = async () => {
     const result = await Swal.fire({
       title: "¿Guardar borrador?",
@@ -149,21 +166,29 @@ const Form2ALayout = () => {
       confirmButtonColor: "#3085d6",
       cancelButtonColor: "#d33",
       confirmButtonText: "Sí, guardar",
-      cancelButtonText: "Cancelar"
+      cancelButtonText: "Cancelar",
     });
-  
+
     if (!result.isConfirmed) return;
     try {
       const draftData = prepareSubmissionPayload("borrador");
       const response = await formsAPI.saveForm2ADraft(draftData);
-      
+
       if (response.status === 201 || response.status === 200) {
-        await Swal.fire({ title: "¡Borrador guardado!", icon: "success", confirmButtonColor: "#3085d6" });
-        navigate('/postulaciones/');
+        await Swal.fire({
+          title: "¡Borrador guardado!",
+          icon: "success",
+          confirmButtonColor: "#3085d6",
+        });
+        navigate("/postulaciones/");
       }
     } catch (error) {
       console.error(error);
-      await Swal.fire({ title: "Error", text: "Error al guardar el borrador", icon: "error" });
+      await Swal.fire({
+        title: "Error",
+        text: "Error al guardar el borrador",
+        icon: "error",
+      });
     }
   };
 
@@ -173,53 +198,72 @@ const Form2ALayout = () => {
     try {
       const submissionData = prepareSubmissionPayload("enviada");
       const response = await formsAPI.submitForm2A(submissionData);
-      
+
       if (response.status === 201 || response.status === 200) {
-        await Swal.fire({ title: "¡Formulario enviado!", text: "El formulario ha sido enviado correctamente.", icon: "success", confirmButtonColor: "#3085d6" });
+        await Swal.fire({
+          title: "¡Formulario enviado!",
+          text: "El formulario ha sido enviado correctamente.",
+          icon: "success",
+          confirmButtonColor: "#3085d6",
+        });
         navigate("/postulaciones/");
       }
     } catch (error) {
-      await Swal.fire({ title: "Error", text: error.response?.data?.detail || "Ha ocurrido un error.", icon: "error", confirmButtonColor: "#d33" });
+      await Swal.fire({
+        title: "Error",
+        text: error.response?.data?.detail || "Ha ocurrido un error.",
+        icon: "error",
+        confirmButtonColor: "#d33",
+      });
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleSubmitForm = async () => {
-    const validationEvent = new CustomEvent("validateStep", { detail: { step: currentStep } });
+    const validationEvent = new CustomEvent("validateStep", {
+      detail: { step: currentStep },
+    });
     window.dispatchEvent(validationEvent);
     setTimeout(async () => {
       if (stepValidationRef.current[currentStep]) {
         const result = await Swal.fire({
-             title: "¿Está seguro de enviar el formulario?",
-             text: "Una vez enviado, no podrá realizar modificaciones.",
-             icon: "question",
-             showCancelButton: true,
-             confirmButtonColor: "#3085d6",
-             cancelButtonColor: "#d33",
-             confirmButtonText: "Sí, enviar formulario",
-             cancelButtonText: "Cancelar"
+          title: "¿Está seguro de enviar el formulario?",
+          text: "Una vez enviado, no podrá realizar modificaciones.",
+          icon: "question",
+          showCancelButton: true,
+          confirmButtonColor: "#3085d6",
+          cancelButtonColor: "#d33",
+          confirmButtonText: "Sí, enviar formulario",
+          cancelButtonText: "Cancelar",
         });
         if (result.isConfirmed) await handleFinalSubmissionForm2A();
       } else {
-        await Swal.fire({ title: "Formulario incompleto", text: "Complete todos los campos.", icon: "warning" });
+        await Swal.fire({
+          title: "Formulario incompleto",
+          text: "Complete todos los campos.",
+          icon: "warning",
+        });
         window.scrollTo(0, 0);
       }
     }, 50);
   };
 
-
-  const hasErrors = Object.keys(stepValidation).some(step => stepValidation[step] === false);
+  const hasErrors = Object.keys(stepValidation).some(
+    (step) => stepValidation[step] === false,
+  );
 
   if (initialLoading) {
-      return (
-          <div className="flex items-center justify-center min-h-screen bg-gray-50">
-              <div className="text-center">
-                  <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mx-auto mb-4"></div>
-                  <h2 className="text-xl font-semibold text-gray-700">Cargando datos del formulario...</h2>
-              </div>
-          </div>
-      );
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-gray-50">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mx-auto mb-4"></div>
+          <h2 className="text-xl font-semibold text-gray-700">
+            Cargando datos del formulario...
+          </h2>
+        </div>
+      </div>
+    );
   }
   return (
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
@@ -252,7 +296,7 @@ const Form2ALayout = () => {
                 </button>
               ))}
             </div>
-            <div className="space-x-2 flex-col">   
+            <div className="space-x-2 flex-col">
               <button
                 onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
                 className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
@@ -299,44 +343,37 @@ const Form2ALayout = () => {
           <Outlet context={{ concursoId }} />
 
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
+            {/* BACK BUTTON - Using Slate/Gray with a border */}
             {currentStep !== "paso1" && (
               <button
                 onClick={handleAtras}
-                className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-red-200 via-red-300 to-yellow-200 group-hover:from-red-200 group-hover:via-red-300 group-hover:to-yellow-200 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-red-100 dark:focus:ring-red-400"
                 type="button"
+                className="text-gray-900 bg-white border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-gray-200 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors duration-200"
               >
-                <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Atras
-                </span>
+                Atras
               </button>
             )}
+
+            {/* NEXT BUTTON - You said this one works (Blue) */}
             {!isLastStep && (
               <button
                 onClick={handleSiguiente}
-                className="relative inline-flex items-center justify-center  py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-cyan-500 to-blue-500 group-hover:from-cyan-500 group-hover:to-blue-500 hover:text-white dark:text-white focus:ring-4 focus:outline-none focus:ring-cyan-200 dark:focus:ring-cyan-800"
                 type="button"
+                className="text-white bg-blue-700 hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors duration-200"
               >
-                <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Siguiente
-                </span>
+                Siguiente
               </button>
             )}
+
+            {/* SUBMIT BUTTON - Using standard Green instead of Emerald */}
             {currentStep === "paso6" && (
               <button
                 onClick={handleSubmitForm}
                 disabled={isSubmitting}
-                className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-teal-300 to-lime-300 group-hover:from-teal-300 group-hover:to-lime-300 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-lime-200 dark:focus:ring-lime-800"
                 type="button"
+                className="text-white bg-green-600 hover:bg-green-700 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                <div className="absolute inset-0 bg-gradient-to-r from-green-500 to-green-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  {isSubmitting ? "Enviando..." : "Enviar Formulario"}
-                </span>
+                {isSubmitting ? "Enviando..." : "Enviar Formulario"}
               </button>
             )}
           </div>

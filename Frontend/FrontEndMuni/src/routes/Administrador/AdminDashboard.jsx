@@ -200,10 +200,10 @@ const AdminDashboard = () => {
               />
               <div className="text-left">
                 <h1 className="text-xl font-bold text-gray-900">
-                  Subsecretaría de las Culturas y las Artes
+                  Secretaría Comunal de Planificación
                 </h1>
                 <p className="text-sm text-gray-600">
-                  Ministerio de las Culturas, las Artes y el Patrimonio
+                  Municipalidad de Arica
                 </p>
                 <p className="text-sm text-blue-600 font-semibold">
                   Panel de Administración
@@ -605,9 +605,9 @@ const AdminDashboard = () => {
               />
             </div>
             <p className="font-semibold mb-2">
-              Ministerio de las Culturas, las Artes y el Patrimonio
+              Secretaría Comunal de Planificación
             </p>
-            <p className="mb-2">Gobierno de Chile</p>
+            <p className="mb-2">Municipalidad de Arica</p>
           </div>
         </div>
       </footer>

@@ -192,7 +192,7 @@ const Registro = () => {
                 className="h-8 w-auto mr-4"
               />
               <div>
-                <h1 className="text-2xl font-bold">Consejo Nacional de la Cultura y las Artes</h1>
+                <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
                 <p className="text-blue-100 text-sm mt-1">SISTEMA AUTENTIFICACIÓN</p>
               </div>
             </div>

@@ -330,47 +330,40 @@ const Form2BLayout = () => {
           <Outlet context={{ concursoId }} />
           
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
-            {currentStep !== "paso1" && (
-              <button
-                onClick={handleAtras}
-                className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-red-200 via-red-300 to-yellow-200 group-hover:from-red-200 group-hover:via-red-300 group-hover:to-yellow-200 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-red-100 dark:focus:ring-red-400"
-                type="button"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-yellow-500 to-yellow-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Atras
-                </span>
-              </button>
-            )}
-            {!isLastStep && (
-              <button
-                onClick={handleSiguiente}
-                className="relative inline-flex items-center justify-center  py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-cyan-500 to-blue-500 group-hover:from-cyan-500 group-hover:to-blue-500 hover:text-white dark:text-white focus:ring-4 focus:outline-none focus:ring-cyan-200 dark:focus:ring-cyan-800"
-                type="button"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  Siguiente
-                </span>
-              </button>
-            )}
-            {currentStep === "paso7" && ( 
-              <button
-                onClick={handleSubmitForm}
-                disabled={isSubmitting}
-                className="relative inline-flex items-center justify-center py-2.5 px-5 overflow-hidden text-sm font-medium text-gray-900 rounded-lg group bg-gradient-to-br from-teal-300 to-lime-300 group-hover:from-teal-300 group-hover:to-lime-300 dark:text-white dark:hover:text-gray-900 focus:ring-4 focus:outline-none focus:ring-lime-200 dark:focus:ring-lime-800"
-                type="button"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-green-500 to-green-600 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-                <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-                <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                  {isSubmitting ? "Enviando..." : "Enviar Formulario"}
-                </span>
-              </button>
-            )}
-          </div>
+  {/* BACK BUTTON - Using Slate/Gray with a border */}
+  {currentStep !== "paso1" && (
+    <button
+      onClick={handleAtras}
+      type="button"
+      className="text-gray-900 bg-white border border-gray-300 hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-gray-200 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors duration-200"
+    >
+      Atras
+    </button>
+  )}
+
+  {/* NEXT BUTTON - You said this one works (Blue) */}
+  {!isLastStep && (
+    <button
+      onClick={handleSiguiente}
+      type="button"
+      className="text-white bg-blue-700 hover:bg-blue-800 focus:ring-4 focus:outline-none focus:ring-blue-300 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors duration-200"
+    >
+      Siguiente
+    </button>
+  )}
+
+  {/* SUBMIT BUTTON - Using standard Green instead of Emerald */}
+  {currentStep === "paso7" && (
+    <button
+      onClick={handleSubmitForm}
+      disabled={isSubmitting}
+      type="button"
+      className="text-white bg-green-600 hover:bg-green-700 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      {isSubmitting ? "Enviando..." : "Enviar Formulario"}
+    </button>
+  )}
+</div>
         </form>
       </div>
     </div>

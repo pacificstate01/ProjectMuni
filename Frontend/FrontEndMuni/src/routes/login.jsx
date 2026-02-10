@@ -65,9 +65,9 @@ const Login = () => {
               className="h-6 w-auto"
             />
           </div>
-          <h1 className="text-3xl font-bold">Sistema Cuenta Cultura</h1>
+          <h1 className="text-3xl font-bold">Sistema de Subvenciones Municipales</h1>
           <p className="mt-2">
-            Ministerio de las Culturas, las Artes y el Patrimonio
+            Secretaría Comunal de Planificación
           </p>
         </div>
 
@@ -75,7 +75,7 @@ const Login = () => {
           {/* Left Panel - Login Form */}
           <div className="md:w-1/2 p-8">
             <h2 className="text-2xl font-bold text-gray-800 mb-2">
-              Bienvenido(a) al Sistema Cuenta de Cultura
+              Bienvenido(a) al Sistema de Subvenciones Municipales
             </h2>
             <p className="text-gray-600 mb-6">
               Ingresa con tus datos, si aún no tienes cuenta{" "}
@@ -203,7 +203,7 @@ const Login = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-gray-50 p-4 rounded-lg text-center transition-colors hover:bg-gray-100">
                 <p className="text-gray-700 mb-2">
-                  Si aún no has creado tu cuenta cultura
+                  Si aún no has creado tu cuenta 
                 </p>
                 <a
                   onClick={handleNavigation('/registro')}
@@ -244,60 +244,18 @@ const Login = () => {
                     d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                Postulaciones Fondos Cultura 2025
+                Postulaciones 2026
               </h3>
               <ul className="list-disc pl-5 space-y-2 text-gray-700 mb-6">
                 <li>Paso 1: Marca RUT según corresponda.</li>
                 <li>Paso 2: Ingresa Rut y contraseña.</li>
                 <li>Paso 3: Completa o actualiza tu perfil.</li>
                 <li>
-                  Paso 4: Ingresa a Concursos Disponibles y elige el concurso
-                  al que deseas postular.
+                  Paso 4: Ingresa a Concursos Disponibles y elige el concurso al que deseas postular.
                 </li>
               </ul>
 
-              <div className="space-y-3">
-                <a
-                  href="#"
-                  className="flex items-center text-blue-600 font-semibold hover:text-blue-800 transition-colors"
-                >
-                  <svg
-                    className="w-5 h-5 mr-2"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                    />
-                  </svg>
-                  Descarga Manual de Perfil
-                </a>
-                <a
-                  href="#"
-                  className="flex items-center text-blue-600 font-semibold hover:text-blue-800 transition-colors"
-                >
-                  <svg
-                    className="w-5 h-5 mr-2"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                    xmlns="http://www.w3.org/2000/svg"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"
-                    />
-                  </svg>
-                  Descarga Manual de Plataforma
-                </a>
-              </div>
+              
             </div>
 
             <div className="mt-8 bg-white p-6 rounded-lg shadow-md transition-transform hover:-translate-y-1">
@@ -321,32 +279,15 @@ const Login = () => {
               <div className="text-gray-700 space-y-2">
                 <p>
                   <strong>
-                    Ministerio de las Culturas, las Artes y el Patrimonio
+                    Secretaría Comunal de Planificación
                   </strong>
                 </p>
                 <p>
-                  <strong>Gobierno de Chile</strong>
+                  <strong>Municipalidad de Arica</strong>
                 </p>
                 <p>
-                  Dirección Valparaíso: Plaza Sotomayor 233. Teléfono: (32)
-                  232 6400.
+                  Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004
                 </p>
-                <p>
-                  Dirección Santiago: Paseo Ahumada 48, Pisos 4, 5, 6, 7, 8 y
-                  11, Santiago. Teléfono: (2) 2618 9000 / 9001
-                </p>
-                <p>
-                  Contáctanos:{" "}
-                  <a href="#" className="text-blue-600 hover:underline">
-                    Formulario de atención ciudadana
-                  </a>
-                </p>
-                <p>
-                  <a href="#" className="text-blue-600 hover:underline">
-                    Política de Privacidad
-                  </a>
-                </p>
-                <p className="text-sm mt-4">v2.3.1.4</p>
               </div>
             </div>
             <div className="bg-blue-700 p-4 mt-4 rounded-lg text-center">

@@ -26,8 +26,6 @@ export const FormProvider = ({ children }) => {
 
     setAllFormsData(prev => ({
       ...prev,
-      // If formName is provided, reset only that one. Otherwise, reset both? 
-      // For safety, let's just reset the specific one requested.
       [formName]: formName === 'form2A' ? emptyForm2A : emptyForm2B
     }));
   };

@@ -171,8 +171,8 @@ const PostularMainPage = () => {
             <div className="flex items-center space-x-4">
               <img src="../images/cnca-footer.jpg" alt="Logo" className="h-auto w-auto" />
               <div className="text-left">
-                <h1 className="text-xl font-bold text-gray-900">Subsecretaría de las Culturas y las Artes</h1>
-                <p className="text-sm text-gray-600">Ministerio de las Culturas, las Artes y el Patrimonio</p>
+                <h1 className="text-xl font-bold text-gray-900">Secretaría Comunal de Planificación</h1>
+                <p className="text-sm text-gray-600">Municipalidad de Arica</p>
                 <p className="text-sm text-gray-600">Sistemas de Postulaciones</p>
               </div>
             </div>
@@ -335,13 +335,9 @@ const PostularMainPage = () => {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="text-center text-sm text-gray-600">
             <div className="flex justify-center mb-4"><img src="../images/cnca-top.png" alt="Logo" className="h-6 w-auto" /></div>
-            <p className="font-semibold mb-2">Ministerio de las Culturas, las Artes y el Patrimonio</p>
-            <p className="mb-2">Gobierno de Chile</p>
-            <div className="flex justify-center space-x-4 mt-4">
-              <button className="text-blue-600 hover:text-blue-800 text-sm">Contactanos: Formulario de atención ciudadana</button>
-              <button className="text-blue-600 hover:text-blue-800 text-sm">Política de Privacidad</button>
-            </div>
-            <p className="mt-4 text-xs text-gray-500">v2.0.1.4</p>
+            <p className="font-semibold mb-2">Secretaría Comunal de Planificación</p>
+            <p className="mb-2">Municipalidad de Arica</p>
+
           </div>
         </div>
       </footer>
