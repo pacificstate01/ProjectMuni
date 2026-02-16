@@ -68,7 +68,7 @@ function App() {
             <Route path="/registro" element={<Registro />} />
             <Route path="/sinpermiso" element={<SinPermiso />}/>
             <Route path="/admin" element={<Admin />} />
-
+    
 
             <Route element={<ProtectedRoute />}>
               <Route path="/menu" element={<MainMenu />} />

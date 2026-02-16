@@ -6,7 +6,9 @@ const SmartFileInput = ({
   currentFileUrl, // URL string from Database (e.g. from 'dbData')
   newFile,        // File Object from User (e.g. from 'contextFiles')
   onChange,       // Function to update parent state
-  accept = ".pdf,.jpg,.jpeg,.png"
+  accept = ".pdf,.jpg,.jpeg,.png",
+  maxSize,
+  onError
 }) => {
   const fileInputRef = useRef(null);
 
@@ -20,9 +22,32 @@ const SmartFileInput = ({
     }
   };
 
+  const formatFileSize = (bytes) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      if (file.size > maxSize){
+        const error = {
+          type: 'fileSize',
+          message: `El archivo excede el tamaño máximo de ${formatFileSize(maxSize)}. Tamaño actual: ${formatFileSize(file.size)}`,
+          field: name
+        };
+        e.target.value = '';
+
+        if (onError){
+          onError(error);
+        }else{
+          alert(error.message);
+        }
+        return;
+      }
       // Pass the name and the file object back to parent
       onChange(name, file);
     }
@@ -53,7 +78,7 @@ const SmartFileInput = ({
             </div>
             <div>
               <p className="text-sm font-medium text-gray-900">Nuevo archivo seleccionado</p>
-              <p className="text-xs text-gray-500">{newFile.name}</p>
+              <p className="text-xs text-gray-500">{newFile.name} ({formatFileSize(newFile.size)})</p>
             </div>
           </div>
           <button 
@@ -102,8 +127,8 @@ const SmartFileInput = ({
           className="border-2 border-dashed border-gray-300 rounded-md p-6 flex flex-col items-center justify-center cursor-pointer hover:border-blue-400 hover:bg-gray-50 transition-colors"
         >
           <svg className="w-8 h-8 text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" /></svg>
-          <span className="text-sm text-gray-500">Haz clic para subir documento</span>
-          <span className="text-xs text-gray-400 mt-1">Formatos: PDF, JPG, PNG</span>
+          <span className="text-lg text-gray-500">Haz clic para subir documento</span>
+          <span className="text-lg text-gray-400 mt-1">Formatos: PDF, JPG, PNG (Max: {formatFileSize(maxSize)})</span>
         </div>
       )}
 
