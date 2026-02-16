@@ -7,7 +7,7 @@ import SmartFileInput from '../SmartFileInput';
 const Formulario2A6 = () => {
   const { concursoId } = useOutletContext();
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
-  
+  const MAX_FILE_SIZE = 10 * 1024 * 1024;
   // 1. Get Data cleanly from Context
   const stepData = getFormData('form2A').paso6 || {};
   const dbData = stepData.formData || {};    // URLs from Database
@@ -128,7 +128,12 @@ const Formulario2A6 = () => {
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
-
+  const handleFileError = (errors) => {
+    setErrors(prev =>({
+      ...prev,
+      [errors.field]: errors.message
+    }));
+  };
   const getError = (field) => errors[field];
 
   // 4. Refactored Component to use SmartFileInput
@@ -143,13 +148,15 @@ const Formulario2A6 = () => {
       <tr className="hover:bg-gray-50">
         <td className="border border-gray-300 p-4 w-1/3">
            <SmartFileInput 
-             label="" // Label is in the other column
-             name={fieldName}
-             currentFileUrl={currentUrl}
-             newFile={contextFiles[fieldName]}
-             onChange={(name, file) => handleFileChange(docNumber, file)}
+              label="" // Label is in the other column
+              name={fieldName}
+              currentFileUrl={currentUrl}
+              newFile={contextFiles[fieldName]}
+              onChange={(name, file) => handleFileChange(docNumber, file)}
+              maxSize = {MAX_FILE_SIZE}
+              onError = {handleFileError}
            />
-           {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+           {error && <p className="text-lg text-red-500 mt-1">{error}</p>}
            {isOptional && <p className="text-xs text-gray-500 italic mt-1">Opcional</p>}
         </td>
         <td className="border border-gray-300 px-4 py-3 align-middle text-sm text-gray-700">

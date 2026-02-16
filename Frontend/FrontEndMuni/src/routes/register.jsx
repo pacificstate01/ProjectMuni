@@ -340,7 +340,7 @@ const Registro = () => {
                     onChange={handleInputChange}
                     className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
                   />
-                  <span className="ml-2 text-gray-700">Persona Natural</span>
+                  <span className="ml-2 text-gray-700">Persona Natural (Representante legal)</span>
                 </label>
                 <label className="flex items-center">
                   <input

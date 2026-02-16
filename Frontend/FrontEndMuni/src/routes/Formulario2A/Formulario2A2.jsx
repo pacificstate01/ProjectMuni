@@ -2,16 +2,15 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
-// --- IMPORT THE NEW COMPONENT ---
 import SmartFileInput from "../SmartFileInput";
 
 const Formulario2A2 = () => {
   const navigate = useNavigate();
   const { concursoId } = useOutletContext();
-  
+  const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const [errors, setErrors] = useState({});
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
-  
+   
   // 1. Get Data cleanly from Context
   const stepData = getFormData('form2A').paso2 || {};
   const dbData = stepData.formData || {};   // URLs strings from Database
@@ -103,8 +102,13 @@ const Formulario2A2 = () => {
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
+  }; 
+  const handleFileError = (errors) => {
+    setErrors(prev =>({
+      ...prev,
+      [errors.field]: errors.message
+    }));
   };
-
   const getError = (field) => errors[field];
 
   return (
@@ -151,9 +155,11 @@ const Formulario2A2 = () => {
                 currentFileUrl={dbData.documento_representacion} // Logic: URL from DB
                 newFile={contextFiles.documento_representacion}  // Logic: File Object from User
                 onChange={handleFileUpdate}
+                maxSize = {MAX_FILE_SIZE}
+                onError = {handleFileError}
             />
             {getError("documento_representacion") && (
-                <p className="text-red-500 text-xs mt-1">{getError("documento_representacion")}</p>
+                <p className="text-red-500 text-lg mt-1">{getError("documento_representacion")}</p>
             )}
         </div>
 
