@@ -218,25 +218,25 @@ const MainMenu = () => {
           
           <div className="text-sm text-center md:text-left flex-1">
             <p className="leading-relaxed">
-              <p
+              <span
                 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="text-blue-600"
               >
                 Secretaría Comunal de Planificación
-              </p>
+              </span>
               <br />
-              <p
+              <span
                 
                 target="_blank" 
                 rel="noopener noreferrer"
                 className="text-blue-600 "
               >
                 Municipalidad de Arica
-              </p>
+              </span>
               <br/>
-              <p>Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004</p>
+              <span>Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004</span>
               
             </p>
           </div>

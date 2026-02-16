@@ -760,8 +760,6 @@ const Formulario2B7 = () => {
             </div>
           </div>
         </div>
-
-        {/* Justificación de gastos section */}
         {/* Justificación de gastos section */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
