@@ -12,12 +12,6 @@ const Login = () => {
   const { login, isAuthenticated } = useAuth();
 
 
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate('/menu');
-    }
-  }, [isAuthenticated, navigate]);
-
   const handleNavigation = (path) => (e) => {
     e.preventDefault();
     navigate(path);
@@ -121,7 +115,7 @@ const Login = () => {
                     className="block text-gray-700 text-sm font-bold mb-2"
                     htmlFor="username"
                   >
-                    RUT o Pasaporte <span className="text-red-500">*</span>
+                    RUT<span className="text-red-500">*</span>
                   </label>
                   <input
                     onChange = {(e) => setUserrut(e.target.value)}

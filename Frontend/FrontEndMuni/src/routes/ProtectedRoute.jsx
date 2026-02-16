@@ -1,4 +1,3 @@
-// ProtectedRoute.jsx - UPDATED VERSION
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
 
@@ -6,7 +5,7 @@ const ProtectedRoute = () => {
   const { isAuthenticated, loading } = useAuth();
   
   console.log('ProtectedRoute - loading:', loading, 'isAuthenticated:', isAuthenticated);
-  
+
   
   if (loading) {
     return (

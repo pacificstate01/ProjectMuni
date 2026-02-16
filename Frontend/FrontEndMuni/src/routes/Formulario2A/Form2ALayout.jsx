@@ -296,23 +296,26 @@ const Form2ALayout = () => {
                 </button>
               ))}
             </div>
-            <div className="space-x-2 flex-col">
-              <button
-                onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
-                className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
-              >
-                Volver
-              </button>
-              <button
-                onClick={handleGuardarBorrador}
-                className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
-              >
-                Guardar Borrador
-              </button>
-            </div>
+            
           </div>
-
-          <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
+          
+          <div className="flex justify-between items-center">
+              <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
+              <div className="space-x-1">
+                <button
+                  onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
+                  className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
+                >
+                  Volver
+                </button>
+                <button
+                  onClick={handleGuardarBorrador}
+                  className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
+                >
+                  Guardar Borrador
+                </button>
+              </div>
+          </div>
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.A
           </p>
