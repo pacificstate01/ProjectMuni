@@ -150,7 +150,7 @@ const Formulario2A2 = () => {
         {/* --- 4. NEW SMART FILE INPUT --- */}
         <div className="space-y-2 mt-4">
             <SmartFileInput 
-                label="3. Indicar documento que acredita representación: *"
+                label="3. Adjuntar documento que acredita representación: *"
                 name="documento_representacion"
                 currentFileUrl={dbData.documento_representacion} // Logic: URL from DB
                 newFile={contextFiles.documento_representacion}  // Logic: File Object from User

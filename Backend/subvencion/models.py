@@ -26,12 +26,12 @@ class Form2ASubmission(models.Model):
         blank=True
     )
 
-    paso1_data = models.JSONField()  # Identificación de la Institución
-    paso2_data = models.JSONField()  # Información del Proyecto
-    paso3_data = models.JSONField()  # Presupuesto
-    paso4_data = models.JSONField()  # Beneficiarios
-    paso5_data = models.JSONField()  # Documentos
-    paso6_data = models.JSONField()  # Revisión y Envío
+    paso1_data = models.JSONField()  
+    paso2_data = models.JSONField()  
+    paso3_data = models.JSONField()  
+    paso4_data = models.JSONField()  
+    paso5_data = models.JSONField()  
+    paso6_data = models.JSONField()  
     
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
