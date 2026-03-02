@@ -1,4 +1,4 @@
-import { useNavigate,useOutletContext  } from "react-router-dom";
+import { useNavigate, useOutletContext } from "react-router-dom";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
@@ -6,13 +6,13 @@ import { useForm } from "../../context/numero_context";
 const Formulario2A3 = () => {
   const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
-  const { updateStepFormData,getFormData } = useForm();
-  const existingData = getFormData('form2A').paso3;
+  const { updateStepFormData, getFormData } = useForm();
+  const existingData = getFormData("form2A").paso3;
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
-    area_destino: "",
+    areas_destino: [],
     colaboracion_municipal: "",
-    ...existingData.formData
+    ...existingData.formData,
   });
   const tableData = [
     [
@@ -39,68 +39,85 @@ const Formulario2A3 = () => {
   useEffect(() => {
     if (concursoId) {
       console.log("Concurso ID:", concursoId);
-      setLocalFormData(prev => ({
+      setLocalFormData((prev) => ({
         ...prev,
-        concurso_id: concursoId
+        concurso_id: concursoId,
       }));
-    
-      updateStepFormData('form2A', 'paso3', 'concurso_id', concursoId);
+
+      updateStepFormData("form2A", "paso3", "concurso_id", concursoId);
     }
   }, [concursoId]);
   useEffect(() => {
     const handleValidateStep = (event) => {
-      if (event.detail.step === 'paso3') {
+      if (event.detail.step === "paso3") {
         const isValid = validateForm();
-        
-        const validationEvent = new CustomEvent('stepValidation', {
+
+        const validationEvent = new CustomEvent("stepValidation", {
           detail: {
-            step: 'paso3',
+            step: "paso3",
             isValid: isValid,
-            errors: errors
-          }
+            errors: errors,
+          },
         });
         window.dispatchEvent(validationEvent);
       }
     };
 
-    window.addEventListener('validateStep', handleValidateStep);
+    window.addEventListener("validateStep", handleValidateStep);
     return () => {
-      window.removeEventListener('validateStep', handleValidateStep);
+      window.removeEventListener("validateStep", handleValidateStep);
     };
   }, [localFormData, errors]);
 
   const handleSelectItem = (item) => {
-    const newSelectedItem = item === localFormData.area_destino ? "" : item;
+    if (!item) return;
+    const isSelected = localFormData.areas_destino.includes(item);
+    let newAreas;
+    if (isSelected) {
+      if (localFormData.areas_destino.length <= 1) {
+        setErrors((prev) => ({
+          ...prev,
+          areas_destino: "Debe seleccionar al menos 1 área",
+        }));
+        return;
+      } else {
+        newAreas = localFormData.areas_destino.filter((a) => a !== item);
+        setErrors((prev) => ({ ...prev, areas_destino: "" }));
+      }
+    } else {
+      if (localFormData.areas_destino.length >= 3) {
+        setErrors((prev) => ({
+          ...prev,
+          areas_destino: "Solo puede seleccionar un máximo de 3 áreas",
+        }));
+        return;
+      } else {
+        newAreas = [...localFormData.areas_destino, item];
+        setErrors((prev) => ({ ...prev, areas_destino: "" }));
+      }
+    }
     const newFormData = {
       ...localFormData,
-      area_destino: newSelectedItem
+      areas_destino: newAreas,
     };
-    
     setLocalFormData(newFormData);
-    updateStepFormData('form2A','paso3', 'area_destino', newSelectedItem);
-    
-    if (errors.area_destino) {
-      setErrors(prev => ({
-        ...prev,
-        area_destino: ""
-      }));
-    }
+    updateStepFormData("form2A", "paso3", "areas_destino", newAreas);
   };
 
   const handleCollaborationChange = (e) => {
     const text = e.target.value;
     const newFormData = {
       ...localFormData,
-      colaboracion_municipal: text
+      colaboracion_municipal: text,
     };
-    
+
     setLocalFormData(newFormData);
-    updateStepFormData('form2A','paso3', 'colaboracion_municipal', text);
-    
+    updateStepFormData("form2A", "paso3", "colaboracion_municipal", text);
+
     if (errors.colaboracion_municipal) {
-      setErrors(prev => ({
+      setErrors((prev) => ({
         ...prev,
-        colaboracion_municipal: ""
+        colaboracion_municipal: "",
       }));
     }
   };
@@ -110,19 +127,26 @@ const Formulario2A3 = () => {
     if (!concursoId) {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
-    if (!localFormData.area_destino.trim()) {
-      newErrors.area_destino = "Debe seleccionar un área de destino";
+    if (
+      !localFormData.areas_destino ||
+      localFormData.areas_destino.length === 0
+    ) {
+      newErrors.areas_destino = "Debe seleccionar al menos 1 área de destino";
+    } else if (localFormData.areas_destino.length > 3) {
+      newErrors.areas_destino =
+        "No puede seleccionar más de 3 áreas de destino";
     }
 
     if (!localFormData.colaboracion_municipal.trim()) {
-      newErrors.colaboracion_municipal = "Debe describir la forma de colaboración";
+      newErrors.colaboracion_municipal =
+        "Debe describir la forma de colaboración";
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  const isSelected = (item) => item === localFormData.area_destino;
+  const isSelected = (item) => localFormData.areas_destino.includes(item);
   const getError = (field) => errors[field];
 
   return (
@@ -132,13 +156,43 @@ const Formulario2A3 = () => {
         funciones de las municipalidades)
       </h2>
 
-      
       <div className="mb-4">
         <h3 className="text-lg font-medium text-gray-900 mb-2">
-          Seleccione el área de destino: *
+          Seleccione las áreas de destino: *
         </h3>
-        
-       
+
+        <div className="mb-3 flex flex-wrap items-center justify-between">
+          <div className="flex items-center space-x-2">
+            <span className="text-sm font-medium text-gray-700">
+              Seleccionadas: {localFormData.areas_destino.length}/3
+            </span>
+            {localFormData.areas_destino.length === 0 && (
+              <span className="text-xs text-red-500 bg-red-50 px-2 py-1 rounded">
+                Mínimo 1
+              </span>
+            )}
+            {localFormData.areas_destino.length === 3 && (
+              <span className="text-xs text-yellow-600 bg-yellow-50 px-2 py-1 rounded">
+                Máximo alcanzado
+              </span>
+            )}
+          </div>
+
+          
+          {localFormData.areas_destino.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-2 sm:mt-0">
+              {localFormData.areas_destino.map((area, idx) => (
+                <span
+                  key={idx}
+                  className="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full"
+                >
+                  {area.length > 30 ? area.substring(0, 30) + "..." : area}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
         <div className="overflow-hidden border border-gray-300 rounded-lg">
           <table className="w-full">
             <tbody>
@@ -155,12 +209,19 @@ const Formulario2A3 = () => {
                           ? "bg-blue-100 border-blue-300"
                           : "bg-white"
                       } ${
-                        getError("area_destino") ? "border-red-300" : ""
-                      }`}
-                      onClick={() => handleSelectItem(cell)}
+                        getError("areas_destino") ? "border-red-300" : ""
+                      } ${!isSelected(cell) && localFormData.areas_destino.length >= 3 ? "opacity-50 cursor-not-allowed" : ""}`}
+                      onClick={() => {
+                        if (
+                          !isSelected(cell) &&
+                          localFormData.areas_destino.length >= 3
+                        ) {
+                          return; 
+                        }
+                        handleSelectItem(cell);
+                      }}
                     >
                       <div className="flex items-start space-x-3">
-                        {/* Radio Button */}
                         <div
                           className={`flex-shrink-0 w-5 h-5 mt-1 rounded-full border-2 flex items-center justify-center ${
                             isSelected(cell)
@@ -173,7 +234,6 @@ const Formulario2A3 = () => {
                           )}
                         </div>
 
-                      
                         <span
                           className={`text-sm leading-relaxed ${
                             isSelected(cell)
@@ -191,29 +251,37 @@ const Formulario2A3 = () => {
             </tbody>
           </table>
         </div>
-        
-        {getError("area_destino") && (
-          <p className="text-red-500 text-xs mt-2">{getError("area_destino")}</p>
+
+        {getError("areas_destino") && (
+          <p className="text-red-500 text-xs mt-2">
+            {getError("areas_destino")}
+          </p>
         )}
       </div>
 
-     
-      {localFormData.area_destino && (
+      {localFormData.areas_destino.length > 0 && (
         <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg">
-          <h3 className="text-lg font-semibold text-green-800 mb-2">
-            Área seleccionada:
+          <h3 className="text-lg font-semibold text-green-800 mb-3">
+            Áreas seleccionadas ({localFormData.areas_destino.length}/3):
           </h3>
-          <p className="text-green-700 font-medium">{localFormData.area_destino}</p>
+          <div className="space-y-2">
+            {localFormData.areas_destino.map((area, index) => (
+              <div key={index} className="flex items-start space-x-2">
+                <span className="text-green-700 font-medium">•</span>
+                <p className="text-green-700">{area}</p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
-      
       <div className="mt-6">
         <label
           htmlFor="colaboracion"
           className="block mb-2 text-sm font-medium text-gray-900"
         >
-          INDICAR LA FORMA EN QUE LA INSTITUCIÓN COLABORA DIRECTAMENTE EN EL CUMPLIMIENTO DE LAS FUNCIONES MUNICIPALES: *
+          INDICAR LA FORMA EN QUE LA INSTITUCIÓN COLABORA DIRECTAMENTE EN EL
+          CUMPLIMIENTO DE LAS FUNCIONES MUNICIPALES: *
         </label>
         <textarea
           id="colaboracion"
@@ -221,22 +289,27 @@ const Formulario2A3 = () => {
           value={localFormData.colaboracion_municipal}
           onChange={handleCollaborationChange}
           className={`block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border focus:ring-blue-500 focus:border-blue-500 ${
-            getError("colaboracion_municipal") ? "border-red-500" : "border-gray-300"
+            getError("colaboracion_municipal")
+              ? "border-red-500"
+              : "border-gray-300"
           }`}
           placeholder="Describa cómo su institución colabora con las funciones municipales..."
           style={{ color: "#000" }}
         ></textarea>
         {getError("colaboracion_municipal") && (
-          <p className="text-red-500 text-xs mt-1">{getError("colaboracion_municipal")}</p>
+          <p className="text-red-500 text-xs mt-1">
+            {getError("colaboracion_municipal")}
+          </p>
         )}
       </div>
 
-      
       <div className="mt-6 text-center text-gray-600 text-sm">
-        <p>
-          Haga clic en una celda para seleccionarla (solo se puede
-          seleccionar una)
-        </p>
+        <p>Haga clic en las celdas para seleccionarlas (mínimo 1, máximo 3)</p>
+        {localFormData.areas_destino.length === 3 && (
+          <p className="text-yellow-600 mt-1">
+            ✓ Ha alcanzado el máximo de selecciones
+          </p>
+        )}
       </div>
     </div>
   );
