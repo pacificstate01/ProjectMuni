@@ -28,10 +28,10 @@ class Form2AViewSet(viewsets.ModelViewSet):
     # --- HELPER FUNCTION TO SAVE FILES (Reusable) ---
     def _handle_files(self, request, instance):
         if not request.FILES:
-            print("❌ [Form2A] No physical files found in request.")
+            print("[Form2A] No physical files found in request.")
             return
 
-        print(f"📂 [Form2A] Files Received: {list(request.FILES.keys())}")
+        print(f" [Form2A] Files Received: {list(request.FILES.keys())}")
 
         # Prepare JSON copies
         updated_paso2 = instance.paso2_data.copy() if instance.paso2_data else {}
@@ -56,7 +56,7 @@ class Form2AViewSet(viewsets.ModelViewSet):
             saved_path = default_storage.save(file_path, ContentFile(file_obj.read()))
             file_url = default_storage.url(saved_path)
             
-            print(f"💾 File Saved: {file_url}")
+            print(f"File Saved: {file_url}")
 
             # 3. Map to JSON
             if field_name == 'documento_representacion' or 'representacion' in field_name:
@@ -71,7 +71,7 @@ class Form2AViewSet(viewsets.ModelViewSet):
             instance.paso2_data = updated_paso2
             instance.paso6_data = updated_paso6
             instance.save()
-            print("🎉 [Form2A] Files linked to database JSON.")
+            print(" [Form2A] Files linked to database JSON.")
 
     # --- CREATE (Used when saving new draft) ---
     def perform_create(self, serializer):
@@ -110,7 +110,7 @@ class Form2BViewSet(viewsets.ModelViewSet):
         if not request.FILES:
             return
 
-        print(f"📂 [Form2B] Files Received: {list(request.FILES.keys())}")
+        print(f"[Form2B] Files Received: {list(request.FILES.keys())}")
 
         # Prepare JSON copy for Step 7
         updated_paso7 = instance.paso7_data.copy() if instance.paso7_data else {}
@@ -128,7 +128,7 @@ class Form2BViewSet(viewsets.ModelViewSet):
             saved_path = default_storage.save(file_path, ContentFile(file_obj.read()))
             file_url = default_storage.url(saved_path)
             
-            print(f"💾 File Saved: {file_url}")
+            print(f"File Saved: {file_url}")
 
             # 3. Map to JSON (All Form 2B files go to paso7_data)
             updated_paso7[field_name] = file_url
@@ -138,7 +138,7 @@ class Form2BViewSet(viewsets.ModelViewSet):
         if should_save:
             instance.paso7_data = updated_paso7
             instance.save()
-            print("🎉 [Form2B] Files linked to database JSON.")
+            print("[Form2B] Files linked to database JSON.")
 
     def perform_create(self, serializer):
         instance = serializer.save(user=self.request.user)

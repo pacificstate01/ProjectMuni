@@ -80,30 +80,6 @@ const Formulario2A4 = () => {
     }
   };
 
-  const handleNumeroCuotasChange = (e) => {
-    const { value } = e.target;
-
-    if ((value === "" || /^\d*$/.test(value)) && value.length <= 1) {
-      const newFormData = {
-        ...localFormData,
-        numero_cuotas: value,
-      };
-      setLocalFormData(newFormData);
-      updateStepFormData('form2A','paso4', 'numero_cuotas', value);
-
-      
-      if (value === "") {
-        setErrors(prev => ({ ...prev, numero_cuotas: "" }));
-      } else {
-        const numValue = parseInt(value, 10);
-        if (numValue < 1 || numValue > 6) {
-          setErrors(prev => ({ ...prev, numero_cuotas: "Por favor ingrese un número entre 1 y 6." }));
-        } else {
-          setErrors(prev => ({ ...prev, numero_cuotas: "" }));
-        }
-      }
-    }
-  };
 
   const handleProgramaCajaChange = (e) => {
     const { name, value } = e.target;
@@ -112,12 +88,21 @@ const Formulario2A4 = () => {
         ...localFormData.programa_caja,
         [name]: value,
       };
-      const newFormData = {
-        ...localFormData,
-        programa_caja: newProgramaCaja,
-      };
-      setLocalFormData(newFormData);
-      updateStepFormData('form2A','paso4', 'programa_caja', newProgramaCaja);
+      const activeCount = countActiveMonths(newProgramaCaja)
+      if(activeCount <= 6){
+        const activeCountString = activeCount.toString();
+        const newFormData = {
+          ...localFormData,
+          numero_cuotas: activeCountString,
+          programa_caja: newProgramaCaja,
+        };
+        setLocalFormData(newFormData);
+        updateStepFormData('form2A','paso4', 'programa_caja', newProgramaCaja);
+        updateStepFormData('form2A', 'paso4', 'numero_cuotas', activeCountString);
+      }
+      else{
+        setErrors(prev => ({ ...prev, numero_cuotas: "No puede exceder 6 meses" }));
+      }
     }
   };
 
@@ -144,33 +129,35 @@ const Formulario2A4 = () => {
       newErrors.monto_total = "Monto total requerido";
     }
 
-    if (!localFormData.numero_cuotas.trim()) {
-      newErrors.numero_cuotas = "Número de cuotas requerido";
-    } else {
-      const numValue = parseInt(localFormData.numero_cuotas, 10);
-      if (numValue < 1 || numValue > 6) {
-        newErrors.numero_cuotas = "Por favor ingrese un número entre 1 y 6.";
-      }
-    }
-
     if (!localFormData.plazo_maximo.trim()) {
       newErrors.plazo_maximo = "Debe seleccionar un plazo máximo";
     }
-
-    // Validate that programa_caja total matches monto_total if cuotas > 1
-    if (localFormData.numero_cuotas && parseInt(localFormData.numero_cuotas) > 1) {
-      const totalProgramaCaja = calculateTotal();
-      const montoTotal = parseFloat(localFormData.monto_total) || 0;
-      
-      if (totalProgramaCaja !== montoTotal) {
-        newErrors.programa_caja = "El total del programa de caja debe coincidir con el monto total solicitado";
-      }
+    if(countActiveMonths(localFormData.programa_caja) > 6){
+      newErrors.numero_cuotas = "No puede exceder 6 meses";
     }
+
+    const totalProgramaCaja = calculateTotal();
+    const montoTotal = parseFloat(localFormData.monto_total) || 0;
+    
+    if (totalProgramaCaja !== montoTotal) {
+      newErrors.programa_caja = "El total del programa de caja debe coincidir con el monto total solicitado";
+    }
+    
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
-
+  const countActiveMonths = (programaCajaObject = localFormData.programa_caja) =>{
+    const values = Object.values(programaCajaObject)
+    let count = 0
+    values.forEach(element=> {
+      let index = parseFloat(element)
+      if(!isNaN(index) && index > 0){
+        count = count+1
+      }
+    });
+    return count;
+  }
   const calculateTotal = () => {
     const values = Object.values(localFormData.programa_caja);
     return values.reduce((total, value) => total + (parseFloat(value) || 0), 0);
@@ -211,29 +198,7 @@ const Formulario2A4 = () => {
             )}
           </div>
 
-          {/* Número de cuotas */}
-          <div className={`border rounded-lg p-4 bg-gray-50 ${
-            getError("numero_cuotas") ? "border-red-500" : "border-gray-300"
-          }`}>
-            <div className="flex justify-between items-center mb-2">
-              <span className="font-medium text-gray-700">
-                2. Número de cuotas (Máx. 6): *
-              </span>
-            </div>
-            <input
-              type="text"
-              inputMode="numeric"
-              name="numero_cuotas"
-              value={localFormData.numero_cuotas}
-              onChange={handleNumeroCuotasChange}
-              className="w-full h-8 px-2 border border-gray-300 rounded bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="1-6"
-              style={{ color: "#000" }}
-            />
-            {getError("numero_cuotas") && (
-              <p className="text-red-500 text-xs mt-1">{getError("numero_cuotas")}</p>
-            )}
-          </div>
+          
 
           {/* Plazo máximo */}
           <div className={`border rounded-lg p-4 bg-gray-50 ${
@@ -241,7 +206,7 @@ const Formulario2A4 = () => {
           }`}>
             <div className="mb-2">
               <span className="font-medium text-gray-700">
-                4. Plazo máximo de rendición: (marque 1 opción) *
+                3. Plazo máximo de rendición: (marque 1 opción) *
               </span>
             </div>
             <div className="space-y-2 mt-3">
@@ -273,7 +238,7 @@ const Formulario2A4 = () => {
           getError("programa_caja") ? "border-red-500" : "border-gray-300"
         }`}>
           <h3 className="font-bold mb-4 text-center text-gray-700">
-            3. Programa de Caja: *
+            2. Programa de Caja: *
           </h3>
           <div className="space-y-3">
             {Object.entries(localFormData.programa_caja).map(([month, value]) => (
@@ -302,9 +267,18 @@ const Formulario2A4 = () => {
                 ${calculateTotal().toLocaleString()}
               </div>
             </div>
+            <div className="flex justify-between items-center border-t border-gray-400 pt-2 font-bold mt-2">
+              <span className="text-gray-700">Número de Cuotas</span>
+              <div className="w-32 h-6 px-2 border border-gray-300 rounded bg-gray-200 flex items-center justify-end text-sm font-normal">
+                {countActiveMonths()}
+              </div>
+            </div>
           </div>
           {getError("programa_caja") && (
             <p className="text-red-500 text-xs mt-2">{getError("programa_caja")}</p>
+          )}
+          {getError("numero_cuotas") && (
+            <p className="text-red-500 text-xs mt-2">{getError("numero_cuotas")}</p>
           )}
         </div>
       </div>
