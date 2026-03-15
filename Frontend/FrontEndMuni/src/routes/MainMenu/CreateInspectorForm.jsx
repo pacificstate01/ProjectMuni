@@ -214,16 +214,17 @@ const CreateInspectorForm = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
-                src="../images/cnca-footer.jpg"
+                src="../images/1-logo-muniarica-vertical-azul.png"
                 alt="Logo"
-                className="h-16 w-auto"
+                className="h-50 w-50"
               />
+              <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
               <div className="text-left">
                 <h1 className="text-xl font-bold text-gray-900">
-                  Subsecretaría de las Culturas y las Artes
+                  Secretaría Comunal de Planificación
                 </h1>
                 <p className="text-sm text-gray-600">
-                  Ministerio de las Culturas, las Artes y el Patrimonio
+                  Municipalidad de Arica
                 </p>
                 <p className="text-sm text-blue-600 font-semibold">
                   Crear Nuevo Inspector
@@ -511,15 +512,15 @@ const CreateInspectorForm = () => {
             <div className="text-center text-sm text-gray-600">
               <div className="flex justify-center mb-4">
                 <img
-                  src="../images/cnca-top.png"
+                  src="../images/1-logo-muniarica-horizontal-azul.png"
                   alt="Logo"
-                  className="h-6 w-auto"
+                  className="h-20"
                 />
               </div>
               <p className="font-semibold mb-2">
-                Ministerio de las Culturas, las Artes y el Patrimonio
+                Secretaría Comunal de Planificación
               </p>
-              <p className="mb-2">Gobierno de Chile</p>
+              <p className="mb-2">Municipalidad de Arica</p>
             </div>
           </div>
         </footer>

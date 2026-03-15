@@ -37,7 +37,7 @@ const Form2BLayout = () => {
         const storedConcursoId = currentContextData.paso1?.formData?.concurso_id;
 
         if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
-            console.warn("⚠️ Data from a different contest detected! Wiping memory...");
+            console.warn("Data from a different contest detected! Wiping memory...");
             resetForm("form2B");
         }
 
