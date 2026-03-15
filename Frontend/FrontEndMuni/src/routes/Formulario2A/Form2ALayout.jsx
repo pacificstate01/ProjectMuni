@@ -343,7 +343,10 @@ const Form2ALayout = () => {
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           {/* Pass concursoId to child components via Outlet context */}
-          <Outlet context={{ concursoId }} />
+          <Outlet context={{ concursoId,
+            stepValidation,
+            setStepValidation
+           }} />
 
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
             {/* BACK BUTTON - Using Slate/Gray with a border */}

@@ -1,16 +1,15 @@
-import styles from '../css/login.module.css';
+import styles from "../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from '../context/authContext';
+import { useAuth } from "../context/authContext";
 
 const Login = () => {
-  const [userrut, setUserrut] = useState('')
-  const [password, setPassword] = useState('')
-  const [errors, setErrors] = useState({})
-  const [loading, setLoading] = useState(false)
-  const navigate = useNavigate();  
+  const [userrut, setUserrut] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState({});
+  const [loading, setLoading] = useState(false);
+  const navigate = useNavigate();
   const { login, isAuthenticated } = useAuth();
-
 
   const handleNavigation = (path) => (e) => {
     e.preventDefault();
@@ -19,24 +18,23 @@ const Login = () => {
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    
-    
-    if(!userrut.trim()){
-      setErrors({userrut: "RUT requerido"})
+
+    if (!userrut.trim()) {
+      setErrors({ userrut: "RUT requerido" });
       return;
     }
-    if(!password.trim()){
+    if (!password.trim()) {
       setErrors({ password: "Contraseña requerida" });
       return;
     }
     setErrors({});
-    
+
     setLoading(true);
     try {
       const result = await login(userrut, password);
-      
+
       if (result.success) {
-        navigate('/menu');
+        navigate("/menu");
       } else {
         setErrors({ general: result.error });
       }
@@ -51,18 +49,25 @@ const Login = () => {
     <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
       <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="bg-blue-700 text-white py-6 px-8 text-center">
-          <div className="flex justify-start mb-6">
+        <div className="bg-blue-700 text-white flex items-center px-8 py-5 shadow-lg">
+          <div className="flex items-center flex-shrink-0">
             <img
-              src="./images/cnca-top.png"
+              src="./images/1-logo-muniarica-vertical-blanco.png"
               alt="Logo"
-              className="h-6 w-auto"
+              className="h-35 w-35 object-contain"
             />
           </div>
-          <h1 className="text-3xl font-bold">Sistema de Subvenciones Municipales</h1>
-          <p className="mt-2">
-            Secretaría Comunal de Planificación
-          </p>
+
+          <div className="border-l-2 border-blue-400 h-14 mx-6"></div>
+
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-bold tracking-wide leading-tight">
+              Sistema de Subvenciones Municipales
+            </h1>
+            <p className="text-sm text-blue-200 tracking-wider uppercase font-medium">
+              Secretaría Comunal de Planificación
+            </p>
+          </div>
         </div>
 
         <div className="md:flex">
@@ -74,7 +79,7 @@ const Login = () => {
             <p className="text-gray-600 mb-6">
               Ingresa con tus datos, si aún no tienes cuenta{" "}
               <a
-                onClick={handleNavigation('/registro')}
+                onClick={handleNavigation("/registro")}
                 className="text-blue-600 font-semibold hover:underline cursor-pointer"
               >
                 regístrate aquí
@@ -83,7 +88,7 @@ const Login = () => {
             <p className="text-gray-600 mb-6">
               En caso de ser Administrador{" "}
               <a
-                onClick={handleNavigation('/admin')}
+                onClick={handleNavigation("/admin")}
                 className="text-blue-600 font-semibold hover:underline cursor-pointer"
               >
                 Ingresa aqui
@@ -96,10 +101,7 @@ const Login = () => {
               </h3>
 
               <div className="flex justify-center mb-6">
-                <div
-                  className="inline-flex rounded-md shadow-sm"
-                  role="group"
-                >
+                <div className="inline-flex rounded-md shadow-sm" role="group">
                   <button
                     type="button"
                     className="px-4 py-2 text-sm font-medium text-gray-900 bg-white border border-gray-200 rounded-l-lg hover:bg-gray-100 hover:text-blue-700 focus:z-10 focus:ring-2 focus:ring-blue-700 focus:text-blue-700 transition-colors"
@@ -118,15 +120,19 @@ const Login = () => {
                     RUT<span className="text-red-500">*</span>
                   </label>
                   <input
-                    onChange = {(e) => setUserrut(e.target.value)}
-                    value= {userrut}
+                    onChange={(e) => setUserrut(e.target.value)}
+                    value={userrut}
                     className="shadow appearance-none border rounded w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
                     id="username"
                     type="text"
                     placeholder="Ingresa tu RUT o pasaporte"
                     disabled={loading}
                   />
-                  {errors.userrut && <p className="text-red-500 text-sm mt-1">{errors.userrut}</p>}
+                  {errors.userrut && (
+                    <p className="text-red-500 text-sm mt-1">
+                      {errors.userrut}
+                    </p>
+                  )}
                 </div>
                 <div className="mb-6">
                   <label
@@ -136,22 +142,30 @@ const Login = () => {
                     Contraseña <span className="text-red-500">*</span>
                   </label>
                   <input
-                    onChange = {(e) => setPassword(e.target.value)}
-                    value = {password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    value={password}
                     className="shadow appearance-none border rounded w-full py-3 px-4 text-gray-700 mb-3 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
                     id="password"
                     type="password"
                     placeholder="Ingresa tu contraseña"
                     disabled={loading}
                   />
-                  {errors.password && <p className="text-red-500 text-sm mt-1">{errors.password}</p>}
+                  {errors.password && (
+                    <p className="text-red-500 text-sm mt-1">
+                      {errors.password}
+                    </p>
+                  )}
                 </div>
-                {errors.general && <p className="text-red-500 text-sm mb-4 text-center">{errors.general}</p>}
+                {errors.general && (
+                  <p className="text-red-500 text-sm mb-4 text-center">
+                    {errors.general}
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick = {handleLogin}
+                  onClick={handleLogin}
                   disabled={loading}
-                  className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder} ${loading ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder} ${loading ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   {/* Gradient fill (hidden initially) */}
                   <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
@@ -161,7 +175,7 @@ const Login = () => {
 
                   {/* Text */}
                   <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
-                    {loading ? 'INICIANDO SESIÓN...' : 'INGRESAR'}
+                    {loading ? "INICIANDO SESIÓN..." : "INGRESAR"}
                   </span>
                 </button>
               </form>
@@ -197,10 +211,10 @@ const Login = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-gray-50 p-4 rounded-lg text-center transition-colors hover:bg-gray-100">
                 <p className="text-gray-700 mb-2">
-                  Si aún no has creado tu cuenta 
+                  Si aún no has creado tu cuenta
                 </p>
                 <a
-                  onClick={handleNavigation('/registro')}
+                  onClick={handleNavigation("/registro")}
                   className="text-blue-600 font-semibold hover:underline cursor-pointer"
                 >
                   Ingresa aquí »
@@ -245,11 +259,10 @@ const Login = () => {
                 <li>Paso 2: Ingresa Rut y contraseña.</li>
                 <li>Paso 3: Completa o actualiza tu perfil.</li>
                 <li>
-                  Paso 4: Ingresa a Concursos Disponibles y elige el concurso al que deseas postular.
+                  Paso 4: Ingresa a Concursos Disponibles y elige el concurso al
+                  que deseas postular.
                 </li>
               </ul>
-
-              
             </div>
 
             <div className="mt-8 bg-white p-6 rounded-lg shadow-md transition-transform hover:-translate-y-1">
@@ -272,15 +285,14 @@ const Login = () => {
               </h3>
               <div className="text-gray-700 space-y-2">
                 <p>
-                  <strong>
-                    Secretaría Comunal de Planificación
-                  </strong>
+                  <strong>Secretaría Comunal de Planificación</strong>
                 </p>
                 <p>
                   <strong>Municipalidad de Arica</strong>
                 </p>
                 <p>
-                  Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004
+                  Dirección: Avenida Rafael Sotomayor #415. Teléfono:
+                  (+56)432380004
                 </p>
               </div>
             </div>
