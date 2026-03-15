@@ -1,59 +1,20 @@
 import React, { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
+import Swal from "sweetalert2";
 const Formulario2A5 = () => {
   const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
   const { updateStepFormData, getFormData } = useForm();
   const existingData = getFormData("form2A").paso5;
+  const {setStepValidation} = useOutletContext()
+  const [selectedOption, setSelectedOption] = useState(
+    existingData?.formData?.haParticipado ?? null
+  ); 
   const [localFormData, setLocalFormData] = useState({
-    concurso_id: concursoId, 
+    concurso_id: concursoId,
+    haParticipado: existingData?.formData?.haParticipado ?? false,
     historial_proyectos: [
-      {
-        year: "",
-        project: "",
-        financing: "",
-        amount: "",
-        delivery_date: "",
-        submission_date: "",
-        website: "",
-      },
-      {
-        year: "",
-        project: "",
-        financing: "",
-        amount: "",
-        delivery_date: "",
-        submission_date: "",
-        website: "",
-      },
-      {
-        year: "",
-        project: "",
-        financing: "",
-        amount: "",
-        delivery_date: "",
-        submission_date: "",
-        website: "",
-      },
-      {
-        year: "",
-        project: "",
-        financing: "",
-        amount: "",
-        delivery_date: "",
-        submission_date: "",
-        website: "",
-      },
-      {
-        year: "",
-        project: "",
-        financing: "",
-        amount: "",
-        delivery_date: "",
-        submission_date: "",
-        website: "",
-      },
       {
         year: "",
         project: "",
@@ -69,14 +30,14 @@ const Formulario2A5 = () => {
   useEffect(() => {
     if (concursoId) {
       console.log("Concurso ID:", concursoId);
-      setLocalFormData(prev => ({
+      setLocalFormData((prev) => ({
         ...prev,
-        concurso_id: concursoId
+        concurso_id: concursoId,
       }));
-      updateStepFormData('form2A', 'paso5', 'concurso_id', concursoId);
+      updateStepFormData("form2A", "paso5", "concurso_id", concursoId);
     }
   }, [concursoId]);
-  
+
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === "paso5") {
@@ -98,6 +59,47 @@ const Formulario2A5 = () => {
       window.removeEventListener("validateStep", handleValidateStep);
     };
   }, [localFormData, errors]);
+
+  const handleAddRow = () => {
+    const newRow = {
+      year: "",
+      project: "",
+      financing: "",
+      amount: "",
+      delivery_date: "",
+      submission_date: "",
+      website: "",
+    };
+    const updatedHistorial = [...localFormData.historial_proyectos, newRow];
+    setLocalFormData((prev) => ({
+      ...prev,
+      historial_proyectos: updatedHistorial,
+    }));
+    updateStepFormData("form2A", "paso5", "proyectos", updatedHistorial);
+  };
+
+  const handleRemoveRow = (indexToRemove) => {
+    if (localFormData.historial_proyectos.length <= 1) {
+      alert("Debe tener al menos una actividad");
+      return;
+    }
+
+    const filteredHistorial = localFormData.historial_proyectos.filter(
+      (_, index) => index !== indexToRemove,
+    );
+
+    setLocalFormData((prev) => ({
+      ...prev,
+      historial_proyectos: filteredHistorial,
+    }));
+
+    updateStepFormData(
+      "form2A",
+      "paso5",
+      "historial_proyectos",
+      filteredHistorial,
+    );
+  };
 
   /**
    * Handles changes for the year input field.
@@ -125,10 +127,9 @@ const Formulario2A5 = () => {
       "form2A",
       "paso5",
       "historial_proyectos",
-      updatedHistorial
+      updatedHistorial,
     );
 
-    
     if (errors[`year_${index}`]) {
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -140,8 +141,73 @@ const Formulario2A5 = () => {
     }
   };
 
+  const handleHaparticipadoChange = async (value) => {
+    const hasRealData = localFormData.historial_proyectos.some(project =>
+      project.year ||
+      project.project ||
+      project.financing ||
+      project.amount ||
+      project.delivery_date ||
+      project.submission_date ||
+      project.website
+    );
+    if (value === false && hasRealData){
+      const result = await Swal.fire({
+        title: '¿Estas seguro?',
+        text: 'Si cambias a "No", se borraran todos los proyectos ingresados',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#d33',
+        cancelButtonColor: '#3085d6',
+        confirmButtonText: 'Sí, borrar',
+        cancelButtonText: 'Cancelar'
+      });
+      if(!result.isConfirmed){
+        return
+      }
+    }
+    setLocalFormData(prev =>({
+      haParticipado: value,
+          historial_proyectos: value === false ? [] : [{
+      year: "",
+      project: "",
+      financing: "",
+      amount: "",
+      delivery_date: "",
+      submission_date: "",
+      website: ""
+      }]
+    }));
+    updateStepFormData("form2A", "paso5", "haParticipado", value);
+    updateStepFormData("form2A", "paso5", "historial_proyectos", 
+    value === false ? [] : [{
+      year: "",
+      project: "",
+      financing: "",
+      amount: "",
+      delivery_date: "",
+      submission_date: "",
+      website: ""
+      }]
+    );
+    if (selectedOption !== value) {
+      setSelectedOption(value);
+   
+    }
+    if(value === false){
+      setStepValidation(prev => ({
+        ...prev,
+        paso5: true
+      }));
+    }else{
+      setStepValidation(prev =>({
+        ...prev,
+        paso5:false
+      }))
+    }
+  };
   /**
-   * Validates the year when the user moves focus away from the input.
+   * Validates the year when the user moves focus away frolocalFormData.historial_proyectosm the input.
    * @param {number} index - The index of the row to validate.
    */
   const handleYearBlur = (index) => {
@@ -149,7 +215,6 @@ const Formulario2A5 = () => {
     let error = null;
 
     if (row.year) {
-      
       const yearValue = parseInt(row.year, 10);
       const currentSystemYear = new Date().getFullYear();
 
@@ -185,7 +250,6 @@ const Formulario2A5 = () => {
     let error = null;
 
     if (dateValue) {
-     
       if (!yearValue || errors[`year_${index}`]) {
         error = "Ingrese un año válido primero.";
       } else {
@@ -238,10 +302,9 @@ const Formulario2A5 = () => {
       "form2A",
       "paso5",
       "historial_proyectos",
-      updatedHistorial
+      updatedHistorial,
     );
 
-    
     if (errors[`${field}_${index}`]) {
       setErrors((prev) => {
         const newErrors = { ...prev };
@@ -256,62 +319,65 @@ const Formulario2A5 = () => {
     if (!concursoId) {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
-    
-    const hasCompleteData = localFormData.historial_proyectos.some(
-      (row) =>
-        row.year &&
-        row.project &&
-        row.financing &&
-        row.amount &&
-        row.delivery_date &&
-        row.submission_date &&
-        row.website
-    );
-
-    if (!hasCompleteData) {
-      newErrors.general =
-        "Debe completar al menos un proyecto completo en el historial (todos los campos son obligatorios)";
+    const haParticipado = localFormData?.haParticipado
+    if(haParticipado === false){
+      setErrors(newErrors);
+      return Object.keys(newErrors.general).length === 0;
     }
+    if (haParticipado !== false) {
+      const hasCompleteData = localFormData.historial_proyectos.some(
+        (row) =>
+          row.year &&
+          row.project &&
+          row.financing &&
+          row.amount &&
+          row.delivery_date &&
+          row.submission_date &&
+          row.website,
+      );
 
-    
-    localFormData.historial_proyectos.forEach((row, index) => {
-      const hasSomeData =
-        row.year ||
-        row.project ||
-        row.financing ||
-        row.amount ||
-        row.delivery_date ||
-        row.submission_date ||
-        row.website;
-
-      if (hasSomeData) {
-        
-        if (!row.year) {
-          newErrors[`year_${index}`] = "Año requerido";
-        }
-        if (!row.project) {
-          newErrors[`project_${index}`] = "Nombre del proyecto requerido";
-        }
-        if (!row.financing) {
-          newErrors[`financing_${index}`] =
-            "Origen del financiamiento requerido";
-        }
-        if (!row.amount) {
-          newErrors[`amount_${index}`] = "Monto requerido";
-        }
-        if (!row.delivery_date) {
-          newErrors[`delivery_date_${index}`] = "Fecha de entrega requerida";
-        }
-        if (!row.submission_date) {
-          newErrors[`submission_date_${index}`] =
-            "Fecha de presentación requerida";
-        }
-        if (!row.website) {
-          newErrors[`website_${index}`] = "Sitio web requerido";
-        }
+      if (!hasCompleteData) {
+        newErrors.general =
+          "Debe completar al menos un proyecto completo en el historial (todos los campos son obligatorios)";
       }
-     
-    });
+
+      localFormData.historial_proyectos.forEach((row, index) => {
+        const hasSomeData =
+          row.year ||
+          row.project ||
+          row.financing ||
+          row.amount ||
+          row.delivery_date ||
+          row.submission_date ||
+          row.website;
+
+        if (hasSomeData) {
+          if (!row.year) {
+            newErrors[`year_${index}`] = "Año requerido";
+          }
+          if (!row.project) {
+            newErrors[`project_${index}`] = "Nombre del proyecto requerido";
+          }
+          if (!row.financing) {
+            newErrors[`financing_${index}`] =
+              "Origen del financiamiento requerido";
+          }
+          if (!row.amount) {
+            newErrors[`amount_${index}`] = "Monto requerido";
+          }
+          if (!row.delivery_date) {
+            newErrors[`delivery_date_${index}`] = "Fecha de entrega requerida";
+          }
+          if (!row.submission_date) {
+            newErrors[`submission_date_${index}`] =
+              "Fecha de presentación requerida";
+          }
+          if (!row.website) {
+            newErrors[`website_${index}`] = "Sitio web requerido";
+          }
+        }
+      });
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -321,263 +387,352 @@ const Formulario2A5 = () => {
 
   return (
     <div className="w-full mx-auto p-6 bg-white">
-      {/* Header */}
-      <h2 className="text-blue-800 text-lg font-bold mb-2">
-        V.- RESEÑA HISTÓRICA DE DESEMPEÑO EN OTROS PROGRAMAS O PROYECTOS
-      </h2>
-      <p className="text-blue-800 text-sm  mb-6">
-        El presente ítem debe reflejar el comportamiento de la organización
-        postulante en los últimos tres años, respecto de otros proyectos.
-      </p>
+      <div className="border border-gray-300 rounded-lg overflow-hidden">
+      {/* Section Header */}
+      <div className="bg-blue-800 text-white px-4 py-2">
+        <h3 className="text-lg font-bold mb-5">
+          ¿Ha participado en programas anteriores?
+        </h3>
+        <div className="space-x-4">
+          {/* SI Button */}
+          <button
+            onClick={() => handleHaparticipadoChange(true)}
+            className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
+              selectedOption === true 
+                ? 'bg-gray-400 text-gray-700 cursor-not-allowed opacity-50' // Selected: grey + disabled look
+                : 'bg-green-500 text-white hover:bg-yellow-600' // Not selected: normal
+            }`}
+            disabled={selectedOption === true} // Disable if this is the selected one
+          >
+            Si
+          </button>
+          
+          {/* NO Button */}
+          <button
+            onClick={() => handleHaparticipadoChange(false)}
+            className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
+              selectedOption === false 
+                ? 'bg-gray-400 text-gray-700 cursor-not-allowed opacity-50' // Selected: grey + disabled look
+                : 'bg-red-500 text-white hover:bg-blue-600' // Not selected: normal
+            }`}
+            disabled={selectedOption === false} // Disable if this is the selected one
+          >
+            No
+          </button>
+        </div>
+      </div>
+    </div>
+      {localFormData.haParticipado && (
+        <div className = "mt-8">
+          {/* Header */}
+          <h2 className="text-blue-800 text-lg font-bold mb-2">
+            V.- RESEÑA HISTÓRICA DE DESEMPEÑO EN OTROS PROGRAMAS O PROYECTOS
+          </h2>
+          <p className="text-blue-800 text-sm  mb-6">
+            El presente ítem debe reflejar el comportamiento de la organización
+            postulante en los últimos tres años, respecto de otros proyectos.
+          </p>
 
-      {/* General Error */}
-      {errors.general && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-          <p className="text-red-600 text-sm">{errors.general}</p>
+          {/* General Error */}
+          {errors.general && (
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+              <p className="text-red-600 text-sm">{errors.general}</p>
+            </div>
+          )}
+
+          {/* Table */}
+          <div className="text-black overflow-x-auto border border-gray-300 rounded-lg">
+            <table className="min-w-full text-sm">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th
+                    className="border border-gray-300 px-4 py-2 font-semibold text-center"
+                    rowSpan={2}
+                  >
+                    AÑO *
+                  </th>
+                  <th
+                    className="border border-gray-300 px-4 py-2 font-semibold text-center"
+                    rowSpan={2}
+                  >
+                    NOMBRE PROYECTO O PROGRAMA *
+                  </th>
+                  <th
+                    className="border border-gray-300 px-4 py-2 font-semibold text-center"
+                    rowSpan={2}
+                  >
+                    ORIGEN DEL FINANCIAMIENTO *<br />
+                    <span className="text-xs font-normal">
+                      (Subvención I.M.A. o aporte de una institución pública)
+                    </span>
+                  </th>
+                  <th
+                    className="border border-gray-300 px-4 py-2 font-semibold text-center"
+                    rowSpan={2}
+                  >
+                    MONTO DEL APORTE *
+                  </th>
+                  <th
+                    className="border border-gray-300 px-4 py-2 font-semibold text-center"
+                    rowSpan={2}
+                  >
+                    FECHA DE ENTREGA DEL APORTE *
+                  </th>
+                  <th
+                    className="border border-gray-300 px-4 py-2 font-semibold text-center"
+                    colSpan={2}
+                  >
+                    RENDICIONES
+                  </th>
+                </tr>
+                <tr>
+                  <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
+                    Fecha de presentación de rendición *
+                  </th>
+                  <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
+                    Sitio web publicación rendición *
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {localFormData.historial_proyectos.map((row, index) => (
+                  <tr key={index} className="hover:bg-gray-50">
+                    {/* Year */}
+                    <td className="border border-gray-300 p-1 align-top">
+                      <div
+                        className={`flex items-center justify-center bg-white border border-transparent rounded focus-within:ring-2 ${
+                          getError("year", index)
+                            ? "ring-red-500"
+                            : "focus-within:ring-blue-500"
+                        }`}
+                      >
+                        <span className="text-gray-500 font-mono pl-2">20</span>
+                        <input
+                          value={row.year ? row.year.substring(2) : ""}
+                          onChange={(e) =>
+                            handleYearChange(index, e.target.value)
+                          }
+                          onBlur={() => handleYearBlur(index)}
+                          className="w-12 p-2 border-0 focus:outline-none text-left font-mono bg-transparent"
+                          maxLength={2}
+                          placeholder="YY"
+                          style={{ color: "#000" }}
+                        />
+                      </div>
+                      {getError("year", index) && (
+                        <p className="text-xs text-red-500 mt-1 text-center">
+                          {getError("year", index)}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Project Name */}
+                    <td className="border border-gray-300 p-1">
+                      <input
+                        type="text"
+                        value={row.project}
+                        onChange={(e) =>
+                          handleInputChange(index, "project", e.target.value)
+                        }
+                        className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
+                        placeholder="Nombre del proyecto..."
+                        style={{ color: "#000" }}
+                      />
+                      {getError("project", index) && (
+                        <p className="text-xs text-red-500 mt-1">
+                          {getError("project", index)}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Financing Source */}
+                    <td className="border border-gray-300 p-1">
+                      <input
+                        type="text"
+                        value={row.financing}
+                        onChange={(e) =>
+                          handleInputChange(index, "financing", e.target.value)
+                        }
+                        className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
+                        placeholder="Fuente de financiamiento..."
+                        style={{ color: "#000" }}
+                      />
+                      {getError("financing", index) && (
+                        <p className="text-xs text-red-500 mt-1">
+                          {getError("financing", index)}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Amount */}
+                    <td className="border border-gray-300 p-1">
+                      <input
+                        type="text"
+                        value={row.amount}
+                        onChange={(e) =>
+                          handleInputChange(index, "amount", e.target.value)
+                        }
+                        className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
+                        placeholder="Ej: 500000"
+                        style={{ color: "#000" }}
+                      />
+                      {getError("amount", index) && (
+                        <p className="text-xs text-red-500 mt-1">
+                          {getError("amount", index)}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Delivery Date */}
+                    <td className="border border-gray-300 p-1 align-top">
+                      <div
+                        className={`bg-white border border-transparent rounded focus-within:ring-2 ${
+                          getError("delivery_date", index)
+                            ? "ring-red-500"
+                            : "focus-within:ring-blue-500"
+                        }`}
+                      >
+                        <input
+                          type="date"
+                          value={row.delivery_date}
+                          onChange={(e) =>
+                            handleInputChange(
+                              index,
+                              "delivery_date",
+                              e.target.value,
+                            )
+                          }
+                          onBlur={() => handleDateBlur(index, "delivery_date")}
+                          className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
+                          min={row.year ? `${row.year}-01-01` : undefined}
+                          max={row.year ? `${row.year}-12-31` : undefined}
+                          style={{ color: "#000" }}
+                        />
+                      </div>
+                      {getError("delivery_date", index) && (
+                        <p className="text-xs text-red-500 mt-1">
+                          {getError("delivery_date", index)}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Submission Date */}
+                    <td className="border border-gray-300 p-1 align-top">
+                      <div
+                        className={`bg-white border border-transparent rounded focus-within:ring-2 ${
+                          getError("submission_date", index)
+                            ? "ring-red-500"
+                            : "focus-within:ring-blue-500"
+                        }`}
+                      >
+                        <input
+                          type="date"
+                          value={row.submission_date}
+                          onChange={(e) =>
+                            handleInputChange(
+                              index,
+                              "submission_date",
+                              e.target.value,
+                            )
+                          }
+                          onBlur={() =>
+                            handleDateBlur(index, "submission_date")
+                          }
+                          className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
+                          min={row.year ? `${row.year}-01-01` : undefined}
+                          max={row.year ? `${row.year}-12-31` : undefined}
+                          style={{ color: "#000" }}
+                        />
+                      </div>
+                      {getError("submission_date", index) && (
+                        <p className="text-xs text-red-500 mt-1">
+                          {getError("submission_date", index)}
+                        </p>
+                      )}
+                    </td>
+
+                    {/* Website */}
+                    <td className="border border-gray-300 p-1">
+                      <input
+                        type="text"
+                        value={row.website}
+                        onChange={(e) =>
+                          handleInputChange(index, "website", e.target.value)
+                        }
+                        className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
+                        placeholder="https://..."
+                        style={{ color: "#000" }}
+                      />
+                      {getError("website", index) && (
+                        <p className="text-xs text-red-500 mt-1">
+                          {getError("website", index)}
+                        </p>
+                      )}
+                    </td>
+                    {localFormData.historial_proyectos.length > 1 && (
+                      <td className="border border-gray-300 px-2 py-2 text-center">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveRow(index)}
+                          className="text-red-500 hover:text-red-700"
+                          title="Eliminar actividad"
+                        >
+                          <svg
+                            className="w-5 h-5"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M6 18L18 6M6 6l12 12"
+                            />
+                          </svg>
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={handleAddRow}
+              className="bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors text-sm font-medium flex items-center gap-1 px-4 py-2"
+            >
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 4v16m8-8H4"
+                />
+              </svg>
+              Agregar Actividad
+            </button>
+          </div>
+
+          {/* Instructions */}
+          <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <p className="text-sm text-yellow-800">
+              <strong>Instrucciones:</strong> Complete al menos un proyecto
+              completo (todos los campos son obligatorios). Los demás pueden
+              dejarse vacíos. En la columna "AÑO", escriba los últimos dos
+              dígitos de uno de los últimos tres años (ej: 25 para 2025). Las
+              fechas deben corresponder al año ingresado.
+            </p>
+          </div>
         </div>
       )}
-
-      {/* Table */}
-      <div className="text-black overflow-x-auto border border-gray-300 rounded-lg">
-        <table className="min-w-full text-sm">
-          <thead className="bg-gray-50">
-            <tr>
-              <th
-                className="border border-gray-300 px-4 py-2 font-semibold text-center"
-                rowSpan={2}
-              >
-                AÑO *
-              </th>
-              <th
-                className="border border-gray-300 px-4 py-2 font-semibold text-center"
-                rowSpan={2}
-              >
-                NOMBRE PROYECTO O PROGRAMA *
-              </th>
-              <th
-                className="border border-gray-300 px-4 py-2 font-semibold text-center"
-                rowSpan={2}
-              >
-                ORIGEN DEL FINANCIAMIENTO *<br />
-                <span className="text-xs font-normal">
-                  (Subvención I.M.A. o aporte de una institución pública)
-                </span>
-              </th>
-              <th
-                className="border border-gray-300 px-4 py-2 font-semibold text-center"
-                rowSpan={2}
-              >
-                MONTO DEL APORTE *
-              </th>
-              <th
-                className="border border-gray-300 px-4 py-2 font-semibold text-center"
-                rowSpan={2}
-              >
-                FECHA DE ENTREGA DEL APORTE *
-              </th>
-              <th
-                className="border border-gray-300 px-4 py-2 font-semibold text-center"
-                colSpan={2}
-              >
-                RENDICIONES
-              </th>
-            </tr>
-            <tr>
-              <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                Fecha de presentación de rendición *
-              </th>
-              <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                Sitio web publicación rendición *
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {localFormData.historial_proyectos.map((row, index) => (
-              <tr key={index} className="hover:bg-gray-50">
-                {/* Year */}
-                <td className="border border-gray-300 p-1 align-top">
-                  <div
-                    className={`flex items-center justify-center bg-white border border-transparent rounded focus-within:ring-2 ${
-                      getError("year", index)
-                        ? "ring-red-500"
-                        : "focus-within:ring-blue-500"
-                    }`}
-                  >
-                    <span className="text-gray-500 font-mono pl-2">20</span>
-                    <input
-                      value={row.year ? row.year.substring(2) : ""} 
-                      onChange={(e) => handleYearChange(index, e.target.value)}
-                      onBlur={() => handleYearBlur(index)}
-                      className="w-12 p-2 border-0 focus:outline-none text-left font-mono bg-transparent"
-                      maxLength={2}
-                      placeholder="YY"
-                      style={{ color: "#000" }}
-                    />
-                  </div>
-                  {getError("year", index) && (
-                    <p className="text-xs text-red-500 mt-1 text-center">
-                      {getError("year", index)}
-                    </p>
-                  )}
-                </td>
-
-                {/* Project Name */}
-                <td className="border border-gray-300 p-1">
-                  <input
-                    type="text"
-                    value={row.project}
-                    onChange={(e) =>
-                      handleInputChange(index, "project", e.target.value)
-                    }
-                    className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
-                    placeholder="Nombre del proyecto..."
-                    style={{ color: "#000" }}
-                  />
-                  {getError("project", index) && (
-                    <p className="text-xs text-red-500 mt-1">
-                      {getError("project", index)}
-                    </p>
-                  )}
-                </td>
-
-                {/* Financing Source */}
-                <td className="border border-gray-300 p-1">
-                  <input
-                    type="text"
-                    value={row.financing}
-                    onChange={(e) =>
-                      handleInputChange(index, "financing", e.target.value)
-                    }
-                    className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
-                    placeholder="Fuente de financiamiento..."
-                    style={{ color: "#000" }}
-                  />
-                  {getError("financing", index) && (
-                    <p className="text-xs text-red-500 mt-1">
-                      {getError("financing", index)}
-                    </p>
-                  )}
-                </td>
-
-                {/* Amount */}
-                <td className="border border-gray-300 p-1">
-                  <input
-                    type="text"
-                    value={row.amount}
-                    onChange={(e) =>
-                      handleInputChange(index, "amount", e.target.value)
-                    }
-                    className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
-                    placeholder="Ej: 500000"
-                    style={{ color: "#000" }}
-                  />
-                  {getError("amount", index) && (
-                    <p className="text-xs text-red-500 mt-1">
-                      {getError("amount", index)}
-                    </p>
-                  )}
-                </td>
-
-                {/* Delivery Date */}
-                <td className="border border-gray-300 p-1 align-top">
-                  <div
-                    className={`bg-white border border-transparent rounded focus-within:ring-2 ${
-                      getError("delivery_date", index)
-                        ? "ring-red-500"
-                        : "focus-within:ring-blue-500"
-                    }`}
-                  >
-                    <input
-                      type="date"
-                      value={row.delivery_date}
-                      onChange={(e) =>
-                        handleInputChange(
-                          index,
-                          "delivery_date",
-                          e.target.value
-                        )
-                      }
-                      onBlur={() => handleDateBlur(index, "delivery_date")}
-                      className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
-                      min={row.year ? `${row.year}-01-01` : undefined}
-                      max={row.year ? `${row.year}-12-31` : undefined}
-                      style={{ color: "#000" }}
-                    />
-                  </div>
-                  {getError("delivery_date", index) && (
-                    <p className="text-xs text-red-500 mt-1">
-                      {getError("delivery_date", index)}
-                    </p>
-                  )}
-                </td>
-
-                {/* Submission Date */}
-                <td className="border border-gray-300 p-1 align-top">
-                  <div
-                    className={`bg-white border border-transparent rounded focus-within:ring-2 ${
-                      getError("submission_date", index)
-                        ? "ring-red-500"
-                        : "focus-within:ring-blue-500"
-                    }`}
-                  >
-                    <input
-                      type="date"
-                      value={row.submission_date}
-                      onChange={(e) =>
-                        handleInputChange(
-                          index,
-                          "submission_date",
-                          e.target.value
-                        )
-                      }
-                      onBlur={() => handleDateBlur(index, "submission_date")}
-                      className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
-                      min={row.year ? `${row.year}-01-01` : undefined}
-                      max={row.year ? `${row.year}-12-31` : undefined}
-                      style={{ color: "#000" }}
-                    />
-                  </div>
-                  {getError("submission_date", index) && (
-                    <p className="text-xs text-red-500 mt-1">
-                      {getError("submission_date", index)}
-                    </p>
-                  )}
-                </td>
-
-                {/* Website */}
-                <td className="border border-gray-300 p-1">
-                  <input
-                    type="text"
-                    value={row.website}
-                    onChange={(e) =>
-                      handleInputChange(index, "website", e.target.value)
-                    }
-                    className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
-                    placeholder="https://..."
-                    style={{ color: "#000" }}
-                  />
-                  {getError("website", index) && (
-                    <p className="text-xs text-red-500 mt-1">
-                      {getError("website", index)}
-                    </p>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Instructions */}
-      <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-        <p className="text-sm text-yellow-800">
-          <strong>Instrucciones:</strong> Complete al menos un proyecto completo
-          (todos los campos son obligatorios). Los demás pueden dejarse vacíos.
-          En la columna "AÑO", escriba los últimos dos dígitos de uno de los
-          últimos tres años (ej: 25 para 2025). Las fechas deben corresponder al
-          año ingresado.
-        </p>
-      </div>
     </div>
   );
 };

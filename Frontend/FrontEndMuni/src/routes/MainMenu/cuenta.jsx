@@ -206,10 +206,11 @@ const Cuenta = () => {
           <div className="flex justify-between items-center">
             <div className="flex items-center">
               <img
-                src="./images/cnca-footer.jpg"
+                src="./images/1-logo-muniarica-horizontal-blanco.png"
                 alt="Logo CNCA"
-                className="h-32 mr-4"
+                className="h-20"
               />
+              <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
               <div>
                 <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
                 <p className="text-blue-100 text-sm mt-1">

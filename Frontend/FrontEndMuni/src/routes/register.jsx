@@ -187,10 +187,11 @@ const Registro = () => {
           <div className="flex justify-between items-center">
             <div className="flex items-center">
               <img
-                src="./images/cnca-top.png"
+                src="./images/1-logo-muniarica-horizontal-blanco.png"
                 alt="Logo CNCA"
-                className="h-8 w-auto mr-4"
+                className="h-20"
               />
+              <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
               <div>
                 <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
                 <p className="text-blue-100 text-sm mt-1">SISTEMA AUTENTIFICACIÓN</p>
@@ -548,7 +549,7 @@ const Registro = () => {
               </ul>
             </div>
             {/* Buttons */}
-            <div className="flex justify-center space-x-4">
+            <div className="flex justify-center space-x-4 mt-6">
               <button
                 type="submit"
                 disabled={loading || successMessage}

@@ -37,10 +37,11 @@ const MainMenu = () => {
           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="flex items-center">
               <img
-                src="./images/cnca-top.png"
+                src="./images/1-logo-muniarica-horizontal-blanco.png"
                 alt="Logo CNCA"
-                className="h-8 w-auto mr-4"
+                className="h-20"
               />
+              <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
               <h1 className="text-2xl font-bold">
                 {isInspector ? 'Panel de Inspección' : 'Sistema de Subvenciones Municipales'}
               </h1>
@@ -211,7 +212,7 @@ const MainMenu = () => {
       <div className="max-w-6xl mx-auto bg-white text-black p-6 rounded-xl border border-gray-200">
         <div className="flex flex-col md:flex-row items-center">
           <img
-            src="./images/cnca-footer.jpg"
+            src="../images/1-logo-muniarica-vertical-azul.png"
             alt="CNCA Footer"
             className="w-40 h-36 object-contain mr-6 mb-4 md:mb-0"
           />
