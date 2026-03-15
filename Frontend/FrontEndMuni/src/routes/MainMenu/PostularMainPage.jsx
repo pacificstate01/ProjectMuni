@@ -169,7 +169,7 @@ const PostularMainPage = () => {
         <div className="mb-8">
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
-              <img src="../images/cnca-footer.jpg" alt="Logo" className="h-auto w-auto" />
+              <img src="../images/1-logo-muniarica-vertical-azul.png" alt="Logo" className="h-50 w-50" />
               <div className="text-left">
                 <h1 className="text-xl font-bold text-gray-900">Secretaría Comunal de Planificación</h1>
                 <p className="text-sm text-gray-600">Municipalidad de Arica</p>
@@ -334,9 +334,9 @@ const PostularMainPage = () => {
       <footer className="bg-white border-t border-gray-200 mt-12">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="text-center text-sm text-gray-600">
-            <div className="flex justify-center mb-4"><img src="../images/cnca-top.png" alt="Logo" className="h-6 w-auto" /></div>
+            <div className="flex justify-center mb-4"><img src="../images/1-logo-muniarica-horizontal-azul.png" alt="Logo" className="h-20" /></div>
             <p className="font-semibold mb-2">Secretaría Comunal de Planificación</p>
-            <p className="mb-2">Municipalidad de Arica</p>
+            <p className="font-bold mb-2">Municipalidad de Arica</p>
 
           </div>
         </div>

@@ -81,9 +81,9 @@ const Admin = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
-                src="./images/cnca-footer.jpg"
+                src="./images/1-logo-muniarica-vertical-azul.png"
                 alt="Logo"
-                className="h-32 w-auto"
+                className="h-50 w-50"
               />
               <div className="text-left">
                 <h1 className="text-2xl font-bold text-gray-900">
@@ -222,9 +222,9 @@ const Admin = () => {
           <div className="text-center text-sm text-gray-600">
             <div className="flex justify-center mb-4">
               <img
-                src="./images/cnca-top.png"
+                src="./images/1-logo-muniarica-horizontal-azul.png"
                 alt="Logo"
-                className="h-6 w-auto"
+                className="h-20"
               />
             </div>
             <p className="font-semibold mb-2">
