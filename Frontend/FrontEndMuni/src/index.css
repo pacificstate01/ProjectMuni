@@ -54,7 +54,17 @@ button:focus,
 button:focus-visible {
   outline: 4px auto -webkit-focus-ring-color;
 }
+.category-content {
+  transition: all 0.3s ease-in-out;
+  max-height: 0;
+  overflow: hidden;
+  opacity: 0;
+}
 
+.category-content.open {
+  max-height: 2000px; /* Large enough for your content */
+  opacity: 1;
+}
 @media (prefers-color-scheme: light) {
   :root {
     color: #213547;

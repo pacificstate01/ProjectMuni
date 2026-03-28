@@ -1,28 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom"; 
-// --- IMPORT THE NEW COMPONENT ---
 import SmartFileInput from '../SmartFileInput';
 
 const Formulario2A6 = () => {
   const { concursoId } = useOutletContext();
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
-  // 1. Get Data cleanly from Context
   const stepData = getFormData('form2A').paso6 || {};
   const dbData = stepData.formData || {};    // URLs from Database
   const contextFiles = stepData.files || {}; // New File Objects
 
-  // We initialize local state with DB Data strings
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId, 
-    no_residente_info: '',
-    // Note: 'documentos' in local state will hold NEW files for immediate UI feedback if needed, 
-    // but SmartInput relies mostly on 'contextFiles' and 'dbData' props.
+    no_residente: dbData?.no_residente ?? false,
     documentos: {}, 
     fecha_presentacion: { dia: '', mes: '', año: '' },
     representante_legal: '',
-    ...dbData // Load text fields (no_residente_info, etc)
+    ...dbData 
   });
 
   const [errors, setErrors] = useState({});
@@ -47,6 +42,18 @@ const Formulario2A6 = () => {
     window.addEventListener('validateStep', handleValidateStep);
     return () => window.removeEventListener('validateStep', handleValidateStep);
   }, [localFormData, contextFiles, dbData]); // Depend on everything
+
+
+
+    const handleRadioChange = (value) => {
+    setLocalFormData(prev => ({
+      ...prev,
+      no_residente: value
+    }));
+    updateStepFormData("form2A", "paso6", "no_residente", value);
+  };
+
+
 
   // 2. Simplified File Handler
   const handleFileChange = (docNumber, file) => {
@@ -82,31 +89,12 @@ const Formulario2A6 = () => {
     const newErrors = {};
     if (!concursoId) newErrors.concurso_id = "ID del concurso no encontrado";
     
-    // Logic for Non-Resident Info (Optional if empty? Logic says required if not resident)
-    // We'll keep your existing validation logic:
-    if (localFormData.no_residente_info === undefined || localFormData.no_residente_info === null) {
-        // Safe check
-    } else if (!localFormData.no_residente_info.trim()) {
-       newErrors.no_residente_info = "Debe describir cómo los beneficios del proyecto favorecerán a los habitantes de Arica";
-    }
-
-    // 3. Smart Validation for Files
-    // Valid if: (We have a NEW file in contextFiles) OR (We have an OLD URL in dbData)
-    // dbData might store them as "doc1": "url", or inside a "documentos" object depending on your serializer.
-    // Based on your previous code, it seems flattened in 'files' logic, but in DB it's likely flattened in paso6_data.
-    // Let's assume keys are 'doc1', 'doc2' etc. in paso6_data.
+  
 
     const requiredDocs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
     
     requiredDocs.forEach(docNumber => {
       const fieldName = `doc${docNumber}`;
-      
-      // Check Context (New) or DB (Old)
-      // Note: dbData.documentos might be where it is stored if you nested it. 
-      // If your ViewSet flattened it, it's dbData.doc1. 
-      // CHECK: Your ViewSet flattened it: updated_paso6[field_name] = url.
-      // So it is likely at root of dbData (or dbData.documentos if you structured it that way).
-      // Let's try both to be safe.
       const hasNew = contextFiles[fieldName];
       const hasOld = dbData[fieldName] || (dbData.documentos && dbData.documentos[fieldName]);
 
@@ -148,7 +136,7 @@ const Formulario2A6 = () => {
       <tr className="hover:bg-gray-50">
         <td className="border border-gray-300 p-4 w-1/3">
            <SmartFileInput 
-              label="" // Label is in the other column
+              label="" 
               name={fieldName}
               currentFileUrl={currentUrl}
               newFile={contextFiles[fieldName]}
@@ -172,17 +160,33 @@ const Formulario2A6 = () => {
       {/* Non-Resident Info */}
       <div className={`border rounded-lg p-6 ${getError('no_residente_info') ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}>
         <h2 className="text-lg font-bold mb-4">VI.- INSTITUCIONES QUE NO TENGAN DOMICILIO EN LA COMUNA *</h2>
-        <p className="text-sm text-gray-700 mb-4">
-          Las organizaciones que no cuenten con sede en la comuna de Arica...
-        </p>
-        <textarea
-          value={localFormData.no_residente_info || ''}
-          onChange={(e) => handleTextChange('no_residente_info', e.target.value)}
-          className="w-full h-32 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-          placeholder="Describa cómo los beneficios..."
-          style={{ color: "#000" }}
-        />
-        {getError('no_residente_info') && <p className="text-red-500 text-xs mt-2">{getError('no_residente_info')}</p>}
+          <div className="mb-6 bg-white p-4 rounded-lg space-y-3">
+          <p className="text-sm text-gray-600 mb-2">
+            ¿La institución tiene domicilio en la comuna?
+          </p>
+          
+          {/* Opción 1: Sí tiene */}
+          <label className="flex items-center space-x-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={localFormData.no_residente === false}
+              onChange={() => handleRadioChange(false)}
+              className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+            />
+            <span className="text-gray-700">Sí tiene domicilio en la comuna</span>
+          </label>
+          
+          {/* Opción 2: No tiene */}
+          <label className="flex items-center space-x-3 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={localFormData.no_residente === true}
+              onChange={() => handleRadioChange(true)}
+              className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+            />
+            <span className="text-gray-700">No tiene domicilio en la comuna</span>
+          </label>
+        </div>
       </div>
 
       {/* Documents Table */}

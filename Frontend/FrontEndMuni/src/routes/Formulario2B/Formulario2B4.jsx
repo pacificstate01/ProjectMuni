@@ -79,8 +79,8 @@ const Formulario2B4 = () => {
         newErrors.definicionDiagnostico = 'La definición del diagnóstico es obligatoria para el criterio de originalidad';
       } else if (localFormData.definicionDiagnostico.trim().length < 30) {
         newErrors.definicionDiagnostico = 'La definición debe tener al menos 30 caracteres';
-      } else if (localFormData.definicionDiagnostico.trim().length > 1000) {
-        newErrors.definicionDiagnostico = 'La definición no puede exceder los 1000 caracteres';
+      } else if (localFormData.definicionDiagnostico.trim().length > 2000) {
+        newErrors.definicionDiagnostico = 'La definición no puede exceder los 2000 caracteres';
       }
     }
 
@@ -89,16 +89,16 @@ const Formulario2B4 = () => {
         newErrors.accionInclusion1 = 'La primera acción de inclusión es obligatoria';
       } else if (localFormData.accionesInclusion.accion1.trim().length < 20) {
         newErrors.accionInclusion1 = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesInclusion.accion1.trim().length > 500) {
-        newErrors.accionInclusion1 = 'La acción no puede exceder los 500 caracteres';
+      } else if (localFormData.accionesInclusion.accion1.trim().length > 2000) {
+        newErrors.accionInclusion1 = 'La acción no puede exceder los 2000 caracteres';
       }
 
       if (!localFormData.accionesInclusion.accion2.trim()) {
         newErrors.accionInclusion2 = 'La segunda acción de inclusión es obligatoria';
       } else if (localFormData.accionesInclusion.accion2.trim().length < 20) {
         newErrors.accionInclusion2 = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesInclusion.accion2.trim().length > 500) {
-        newErrors.accionInclusion2 = 'La acción no puede exceder los 500 caracteres';
+      } else if (localFormData.accionesInclusion.accion2.trim().length > 2000) {
+        newErrors.accionInclusion2 = 'La acción no puede exceder los 2000 caracteres';
       }
     }
 
@@ -107,8 +107,8 @@ const Formulario2B4 = () => {
         newErrors.accionGenero = 'La acción con enfoque de género es obligatoria';
       } else if (localFormData.accionGenero.trim().length < 20) {
         newErrors.accionGenero = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionGenero.trim().length > 500) {
-        newErrors.accionGenero = 'La acción no puede exceder los 500 caracteres';
+      } else if (localFormData.accionGenero.trim().length > 2000) {
+        newErrors.accionGenero = 'La acción no puede exceder los 2000 caracteres';
       }
     }
 
@@ -117,16 +117,16 @@ const Formulario2B4 = () => {
         newErrors.medidaAmbiental = 'La medida de reducción de impacto ambiental es obligatoria';
       } else if (localFormData.accionesAmbiental.medida.trim().length < 20) {
         newErrors.medidaAmbiental = 'La medida debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesAmbiental.medida.trim().length > 500) {
-        newErrors.medidaAmbiental = 'La medida no puede exceder los 500 caracteres';
+      } else if (localFormData.accionesAmbiental.medida.trim().length > 2000) {
+        newErrors.medidaAmbiental = 'La medida no puede exceder los 2000 caracteres';
       }
 
       if (!localFormData.accionesAmbiental.accion.trim()) {
         newErrors.accionAmbiental = 'La acción de promoción ambiental es obligatoria';
       } else if (localFormData.accionesAmbiental.accion.trim().length < 20) {
         newErrors.accionAmbiental = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesAmbiental.accion.trim().length > 500) {
-        newErrors.accionAmbiental = 'La acción no puede exceder los 500 caracteres';
+      } else if (localFormData.accionesAmbiental.accion.trim().length > 2000) {
+        newErrors.accionAmbiental = 'La acción no puede exceder los 2000 caracteres';
       }
     }
 
@@ -240,7 +240,7 @@ const Formulario2B4 = () => {
             <div className="flex justify-between mt-1">
               <span className="text-red-500 text-sm">{getError('organizacionSinSede')}</span>
               <span className="text-gray-500 text-sm">
-                {characterCounts.organizacionSinSede}/1000 caracteres
+                {characterCounts.organizacionSinSede}/2000 caracteres
               </span>
             </div>
           </div>
@@ -303,7 +303,7 @@ const Formulario2B4 = () => {
                       <div className="flex justify-between mt-1">
                         <span className="text-red-500 text-sm">{getError('definicionDiagnostico')}</span>
                         <span className="text-gray-500 text-sm">
-                          {characterCounts.definicionDiagnostico}/1000 caracteres
+                          {characterCounts.definicionDiagnostico}/2000 caracteres
                         </span>
                       </div>
                     </div>
@@ -349,7 +349,7 @@ const Formulario2B4 = () => {
                         <div className="flex justify-between mt-1">
                           <span className="text-red-500 text-sm">{getError('accionInclusion1')}</span>
                           <span className="text-gray-500 text-sm">
-                            {characterCounts.inclusionAccion1}/500 caracteres
+                            {characterCounts.inclusionAccion1}/2000 caracteres
                           </span>
                         </div>
                       </div>
@@ -371,7 +371,7 @@ const Formulario2B4 = () => {
                         <div className="flex justify-between mt-1">
                           <span className="text-red-500 text-sm">{getError('accionInclusion2')}</span>
                           <span className="text-gray-500 text-sm">
-                            {characterCounts.inclusionAccion2}/500 caracteres
+                            {characterCounts.inclusionAccion2}/2000 caracteres
                           </span>
                         </div>
                       </div>
@@ -417,7 +417,7 @@ const Formulario2B4 = () => {
                       <div className="flex justify-between mt-1">
                         <span className="text-red-500 text-sm">{getError('accionGenero')}</span>
                         <span className="text-gray-500 text-sm">
-                          {characterCounts.accionGenero}/500 caracteres
+                          {characterCounts.accionGenero}/2000 caracteres
                         </span>
                       </div>
                     </div>
@@ -463,7 +463,7 @@ const Formulario2B4 = () => {
                         <div className="flex justify-between mt-1">
                           <span className="text-red-500 text-sm">{getError('medidaAmbiental')}</span>
                           <span className="text-gray-500 text-sm">
-                            {characterCounts.ambientalMedida}/500 caracteres
+                            {characterCounts.ambientalMedida}/2000 caracteres
                           </span>
                         </div>
                       </div>
@@ -485,7 +485,7 @@ const Formulario2B4 = () => {
                         <div className="flex justify-between mt-1">
                           <span className="text-red-500 text-sm">{getError('accionAmbiental')}</span>
                           <span className="text-gray-500 text-sm">
-                            {characterCounts.ambientalAccion}/500 caracteres
+                            {characterCounts.ambientalAccion}/2000 caracteres
                           </span>
                         </div>
                       </div>

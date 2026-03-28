@@ -10,6 +10,7 @@ const Formulario2B7 = () => {
   const existingData = getFormData("form2B").paso7 || {};
   const existingFormData = existingData.formData || {};
   const contextFiles = existingData.files || {};
+  const [openCategories, setOpenCategories] = useState({});
 
   // Helper to find NEW files in context (Green)
   const getNewFilesForSection = (sectionPrefix) => {
@@ -28,27 +29,40 @@ const Formulario2B7 = () => {
     presupuesto: [
       {
         categoria: "Materiales Aseo y Oficina.",
-        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
+        items: [
+          { detalle: "", cantidad: "", precioUnitario: "", valorTotal: "" },
+        ],
       },
       {
         categoria: "Insumos médicos y Afines.",
-        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
+        items: [
+          { detalle: "", cantidad: "", precioUnitario: "", valorTotal: "" },
+        ],
       },
       {
         categoria: "Alimentación para Actividad.",
-        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
+        items: [
+          { detalle: "", cantidad: "", precioUnitario: "", valorTotal: "" },
+        ],
       },
       {
         categoria: "Pasajes y Movilización.",
-        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
+        items: [
+          { detalle: "", cantidad: "", precioUnitario: "", valorTotal: "" },
+        ],
       },
       {
-        categoria: "Reparaciones y mejoras menores de la sede de funcionamiento.",
-        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
+        categoria:
+          "Reparaciones y mejoras menores de la sede de funcionamiento.",
+        items: [
+          { detalle: "", cantidad: "", precioUnitario: "", valorTotal: "" },
+        ],
       },
       {
         categoria: "Otros (especificar).",
-        items: [{ detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: "" }],
+        items: [
+          { detalle: "", cantidad: "", precioUnitario: "", valorTotal: "" },
+        ],
       },
     ],
     justificacionServicios: { descripcion: "", archivos: [] },
@@ -62,34 +76,37 @@ const Formulario2B7 = () => {
   // The backend saves files as "servicios_file_XYZ": "URL".
   // This effect gathers them into the 'archivos' array so they appear in Blue.
   useEffect(() => {
-      if (Object.keys(existingFormData).length > 0) {
-          const serviciosUrls = [];
-          const remuneracionesUrls = [];
+    if (Object.keys(existingFormData).length > 0) {
+      const serviciosUrls = [];
+      const remuneracionesUrls = [];
 
-          Object.keys(existingFormData).forEach(key => {
-              const value = existingFormData[key];
-              // Check if it's a file URL string
-              if (typeof value === 'string' && (value.startsWith('/media/') || value.startsWith('http'))) {
-                  if (key.startsWith('servicios_file')) {
-                      serviciosUrls.push(value);
-                  } else if (key.startsWith('remuneraciones_file')) {
-                      remuneracionesUrls.push(value);
-                  }
-              }
-          });
+      Object.keys(existingFormData).forEach((key) => {
+        const value = existingFormData[key];
+        // Check if it's a file URL string
+        if (
+          typeof value === "string" &&
+          (value.startsWith("/media/") || value.startsWith("http"))
+        ) {
+          if (key.startsWith("servicios_file")) {
+            serviciosUrls.push(value);
+          } else if (key.startsWith("remuneraciones_file")) {
+            remuneracionesUrls.push(value);
+          }
+        }
+      });
 
-          setLocalFormData(prev => ({
-              ...prev,
-              justificacionServicios: {
-                  ...prev.justificacionServicios,
-                  archivos: serviciosUrls
-              },
-              justificacionRemuneraciones: {
-                  ...prev.justificacionRemuneraciones,
-                  archivos: remuneracionesUrls
-              }
-          }));
-      }
+      setLocalFormData((prev) => ({
+        ...prev,
+        justificacionServicios: {
+          ...prev.justificacionServicios,
+          archivos: serviciosUrls,
+        },
+        justificacionRemuneraciones: {
+          ...prev.justificacionRemuneraciones,
+          archivos: remuneracionesUrls,
+        },
+      }));
+    }
   }, [existingFormData]);
 
   // --- 4. CONCURSO ID SYNC ---
@@ -101,12 +118,15 @@ const Formulario2B7 = () => {
   }, [concursoId]);
 
   // --- 5. HELPERS (VALIDATION & FORMATTING) ---
-  const validateText = (value) => value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
-  
+  const validateText = (value) =>
+    value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
+
   const validateNumber = (value) => {
     const cleaned = value.replace(/[^0-9.]/g, "");
     const parts = cleaned.split(".");
-    return parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : cleaned;
+    return parts.length > 2
+      ? parts[0] + "." + parts.slice(1).join("")
+      : cleaned;
   };
 
   const validateInteger = (value) => value.replace(/[^0-9]/g, "");
@@ -125,28 +145,40 @@ const Formulario2B7 = () => {
     // Validate Budget
     localFormData.presupuesto.forEach((categoria, categoriaIndex) => {
       categoria.items.forEach((item, itemIndex) => {
-        if (!item.detalle.trim()) newErrors[`detalle_${categoriaIndex}_${itemIndex}`] = "El detalle es obligatorio";
-        if (!item.cantidad.trim()) newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] = "La cantidad es obligatoria";
-        if (!item.precioUnitario.trim()) newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] = "El precio unitario es obligatorio";
-        if (!item.montoAsignado.trim()) newErrors[`montoAsignado_${categoriaIndex}_${itemIndex}`] = "El monto asignado es obligatorio";
-        if (!item.montoAprobado.trim()) newErrors[`montoAprobado_${categoriaIndex}_${itemIndex}`] = "El monto aprobado es obligatorio";
+        if (!item.detalle.trim())
+          newErrors[`detalle_${categoriaIndex}_${itemIndex}`] =
+            "El detalle es obligatorio";
+        if (!item.cantidad.trim())
+          newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] =
+            "La cantidad es obligatoria";
+        if (!item.precioUnitario.trim())
+          newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] =
+            "El precio unitario es obligatorio";
       });
     });
 
     // Validate Descriptions
     if (!localFormData.justificacionServicios.descripcion.trim()) {
-      newErrors.justificacionServicios = "La descripción de servicios es obligatoria";
+      newErrors.justificacionServicios =
+        "La descripción de servicios es obligatoria";
     }
     if (!localFormData.justificacionRemuneraciones.descripcion.trim()) {
-      newErrors.justificacionRemuneraciones = "La descripción de remuneraciones es obligatoria";
+      newErrors.justificacionRemuneraciones =
+        "La descripción de remuneraciones es obligatoria";
     }
 
     // Validate Files (Check SAVED + NEW)
-    const totalServicios = localFormData.justificacionServicios.archivos.length + getNewFilesForSection("servicios_file").length;
-    const totalRemuneraciones = localFormData.justificacionRemuneraciones.archivos.length + getNewFilesForSection("remuneraciones_file").length;
+    const totalServicios =
+      localFormData.justificacionServicios.archivos.length +
+      getNewFilesForSection("servicios_file").length;
+    const totalRemuneraciones =
+      localFormData.justificacionRemuneraciones.archivos.length +
+      getNewFilesForSection("remuneraciones_file").length;
 
-    if (totalServicios === 0) newErrors.archivosServicios = "Debe adjuntar al menos un archivo.";
-    if (totalRemuneraciones === 0) newErrors.archivosRemuneraciones = "Debe adjuntar al menos un archivo.";
+    if (totalServicios === 0)
+      newErrors.archivosServicios = "Debe adjuntar al menos un archivo.";
+    if (totalRemuneraciones === 0)
+      newErrors.archivosRemuneraciones = "Debe adjuntar al menos un archivo.";
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -157,9 +189,11 @@ const Formulario2B7 = () => {
     const handleValidateStep = (event) => {
       if (event.detail.step === "paso7") {
         const isValid = validateForm();
-        window.dispatchEvent(new CustomEvent("stepValidation", {
-          detail: { step: "paso7", isValid: isValid, errors: errors },
-        }));
+        window.dispatchEvent(
+          new CustomEvent("stepValidation", {
+            detail: { step: "paso7", isValid: isValid, errors: errors },
+          }),
+        );
       }
     };
     window.addEventListener("validateStep", handleValidateStep);
@@ -179,40 +213,63 @@ const Formulario2B7 = () => {
 
     // Auto-Calculate Total
     if (field === "cantidad" || field === "precioUnitario") {
-        const cant = nuevoPresupuesto[categoriaIndex].items[itemIndex].cantidad;
-        const precio = nuevoPresupuesto[categoriaIndex].items[itemIndex].precioUnitario;
-        nuevoPresupuesto[categoriaIndex].items[itemIndex].valorTotal = calculateValorTotal(cant, precio);
+      const cant = nuevoPresupuesto[categoriaIndex].items[itemIndex].cantidad;
+      const precio =
+        nuevoPresupuesto[categoriaIndex].items[itemIndex].precioUnitario;
+      nuevoPresupuesto[categoriaIndex].items[itemIndex].valorTotal =
+        calculateValorTotal(cant, precio);
     }
 
     const newFormData = { ...localFormData, presupuesto: nuevoPresupuesto };
     setLocalFormData(newFormData);
     updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
-    
+
     // Clear error
     const errorKey = `${field}_${categoriaIndex}_${itemIndex}`;
-    if (errors[errorKey]) setErrors(prev => ({ ...prev, [errorKey]: "" }));
+    if (errors[errorKey]) setErrors((prev) => ({ ...prev, [errorKey]: "" }));
   };
-
+  const toggleCategory = (categoriaIndex) => {
+    setOpenCategories((prev) => ({
+      ...prev,
+      [categoriaIndex]: !prev[categoriaIndex],
+    }));
+  };
   const handleJustificacionChange = (seccion, value) => {
-    const newJustificacion = { ...localFormData[seccion], descripcion: validateText(value) };
+    const newJustificacion = {
+      ...localFormData[seccion],
+      descripcion: validateText(value),
+    };
     const newFormData = { ...localFormData, [seccion]: newJustificacion };
-    
+
     setLocalFormData(newFormData);
     updateStepFormData("form2B", "paso7", seccion, newJustificacion);
-    if (errors[seccion]) setErrors(prev => ({ ...prev, [seccion]: "" }));
+    if (errors[seccion]) setErrors((prev) => ({ ...prev, [seccion]: "" }));
   };
   const formatCurrency = (value) => {
-    if (!value) return '';
+    if (!value) return "";
     const number = parseFloat(value);
-    return isNaN(number) ? '' : number.toLocaleString('es-CL');
+    return isNaN(number) ? "" : number.toLocaleString("es-CL");
   };
-  const calcularTotalCategoria = (idx, f) => localFormData.presupuesto[idx].items.reduce((acc, i) => acc + (parseFloat(i[f])||0), 0);
-  const parseCurrency = (v) => v.replace(/\./g, '');
-  const calcularTotalGeneral = (f) => localFormData.presupuesto.reduce((acc, c) => acc + c.items.reduce((iAcc, i) => iAcc + (parseFloat(i[f])||0), 0), 0);
+  const calcularTotalCategoria = (idx, f) =>
+    localFormData.presupuesto[idx].items.reduce(
+      (acc, i) => acc + (parseFloat(i[f]) || 0),
+      0,
+    );
+  const parseCurrency = (v) => v.replace(/\./g, "");
+  const calcularTotalGeneral = (f) =>
+    localFormData.presupuesto.reduce(
+      (acc, c) =>
+        acc + c.items.reduce((iAcc, i) => iAcc + (parseFloat(i[f]) || 0), 0),
+      0,
+    );
   const agregarItem = (categoriaIndex) => {
     const nuevoPresupuesto = [...localFormData.presupuesto];
     nuevoPresupuesto[categoriaIndex].items.push({
-      detalle: "", cantidad: "", precioUnitario: "", valorTotal: "", montoAsignado: "", montoAprobado: ""
+      detalle: "",
+      cantidad: "",
+      precioUnitario: "",
+      valorTotal: "",
+      isAdded: true,
     });
     setLocalFormData({ ...localFormData, presupuesto: nuevoPresupuesto });
     updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
@@ -229,8 +286,14 @@ const Formulario2B7 = () => {
 
   // --- 9. FILE HANDLERS (YOUR LOGIC) ---
   const handleFileUpload = (seccion, files) => {
-    const sectionPrefix = seccion === "justificacionServicios" ? "servicios_file" : "remuneraciones_file";
-    const maxFiles = seccion === "justificacionServicios" ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
+    const sectionPrefix =
+      seccion === "justificacionServicios"
+        ? "servicios_file"
+        : "remuneraciones_file";
+    const maxFiles =
+      seccion === "justificacionServicios"
+        ? MAX_FILES_SERVICIOS
+        : MAX_FILES_REMUNERACIONES;
 
     const savedCount = localFormData[seccion].archivos.length;
     const currentNewFiles = getNewFilesForSection(sectionPrefix);
@@ -251,8 +314,11 @@ const Formulario2B7 = () => {
       updateStepFile("form2B", "paso7", uniqueKey, file);
     });
 
-    const errorKey = seccion === "justificacionServicios" ? "archivosServicios" : "archivosRemuneraciones";
-    if (errors[errorKey]) setErrors(prev => ({ ...prev, [errorKey]: "" }));
+    const errorKey =
+      seccion === "justificacionServicios"
+        ? "archivosServicios"
+        : "archivosRemuneraciones";
+    if (errors[errorKey]) setErrors((prev) => ({ ...prev, [errorKey]: "" }));
   };
 
   const removeFile = (seccion, identifier) => {
@@ -267,65 +333,119 @@ const Formulario2B7 = () => {
   // --- 10. RENDER FILES SECTION ---
   const renderFilesSection = (seccion, errorKey, prefix) => {
     // A. Saved Files (Filter out corrupt objects from old bug)
-    const savedFiles = (localFormData[seccion].archivos || []).filter(url => typeof url === 'string');
+    const savedFiles = (localFormData[seccion].archivos || []).filter(
+      (url) => typeof url === "string",
+    );
     // B. New Files
     const newFiles = getNewFilesForSection(prefix);
-    
+
     const totalCount = savedFiles.length + newFiles.length;
-    const maxFiles = seccion === 'justificacionServicios' ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
+    const maxFiles =
+      seccion === "justificacionServicios"
+        ? MAX_FILES_SERVICIOS
+        : MAX_FILES_REMUNERACIONES;
     const isFull = totalCount >= maxFiles;
 
     return (
       <div className="mt-4">
-          <label className="block mb-2 text-sm font-medium text-gray-900">
-              Documentos adjuntos <span className="text-red-500 ml-1">*</span>
-              <span className={`ml-2 text-sm ${isFull ? 'text-red-500 font-bold' : 'text-gray-500'}`}>
-                  ({totalCount}/{maxFiles} archivos)
-              </span>
+        <label className="block mb-2 text-sm font-medium text-gray-900">
+          Documentos adjuntos <span className="text-red-500 ml-1">*</span>
+          <span
+            className={`ml-2 text-sm ${isFull ? "text-red-500 font-bold" : "text-gray-500"}`}
+          >
+            ({totalCount}/{maxFiles} archivos)
+          </span>
+        </label>
+
+        <div className="flex items-center justify-center w-full mb-3">
+          <label
+            className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-gray-100 ${
+              getError(errorKey)
+                ? "border-red-500 bg-red-50"
+                : "border-gray-300 bg-gray-50"
+            } ${isFull ? "opacity-50 cursor-not-allowed" : ""}`}
+          >
+            <div className="flex flex-col items-center justify-center pt-5 pb-6">
+              <svg
+                className="w-8 h-8 mb-4 text-gray-500"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth="2"
+                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
+                />
+              </svg>
+              <p className="mb-2 text-sm text-gray-500">
+                <span className="font-semibold">Click para subir</span> (Max{" "}
+                {maxFiles})
+              </p>
+            </div>
+            <input
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => handleFileUpload(seccion, e.target.files)}
+              disabled={isFull}
+              accept=".pdf,.doc,.docx"
+            />
           </label>
-          
-          <div className="flex items-center justify-center w-full mb-3">
-              <label className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-gray-100 ${
-                   getError(errorKey) ? 'border-red-500 bg-red-50' : 'border-gray-300 bg-gray-50'
-              } ${isFull ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                  <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                      <svg className="w-8 h-8 mb-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                      <p className="mb-2 text-sm text-gray-500"><span className="font-semibold">Click para subir</span> (Max {maxFiles})</p>
-                  </div>
-                  <input type="file" multiple className="hidden" 
-                      onChange={(e) => handleFileUpload(seccion, e.target.files)}
-                      disabled={isFull}
-                      accept=".pdf,.doc,.docx"
-                  />
-              </label>
-          </div>
-          {getError(errorKey) && <p className="text-red-500 text-xs mb-2">{getError(errorKey)}</p>}
+        </div>
+        {getError(errorKey) && (
+          <p className="text-red-500 text-xs mb-2">{getError(errorKey)}</p>
+        )}
 
-          <div className="space-y-2">
-              {/* SAVED FILES (Blue) */}
-              {savedFiles.map((url, index) => (
-                  <div key={`saved-${index}`} className="flex items-center justify-between bg-blue-50 px-3 py-2 rounded mb-1 border border-blue-100">
-                       <div className="flex items-center overflow-hidden">
-                          <span className="text-lg mr-2">📎</span>
-                          <a href={url.startsWith('http') ? url : `http://localhost:8000${url}`} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 hover:underline truncate">
-                              {url.split('/').pop().split('?')[0]}
-                          </a>
-                       </div>
-                       <span className="text-xs text-blue-600 font-bold whitespace-nowrap ml-2">Guardado</span>
-                  </div>
-              ))}
+        <div className="space-y-2">
+          {/* SAVED FILES (Blue) */}
+          {savedFiles.map((url, index) => (
+            <div
+              key={`saved-${index}`}
+              className="flex items-center justify-between bg-blue-50 px-3 py-2 rounded mb-1 border border-blue-100"
+            >
+              <div className="flex items-center overflow-hidden">
+                <span className="text-lg mr-2">📎</span>
+                <a
+                  href={
+                    url.startsWith("http") ? url : `http://localhost:8000${url}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sm text-blue-700 hover:underline truncate"
+                >
+                  {url.split("/").pop().split("?")[0]}
+                </a>
+              </div>
+              <span className="text-xs text-blue-600 font-bold whitespace-nowrap ml-2">
+                Guardado
+              </span>
+            </div>
+          ))}
 
-              {/* NEW FILES (Green) */}
-              {newFiles.map(({key, file}) => (
-                  <div key={key} className="flex items-center justify-between bg-green-50 px-3 py-2 rounded mb-1 border border-green-100">
-                      <div className="flex items-center overflow-hidden">
-                          <span className="text-lg mr-2 text-green-600">📄</span>
-                          <span className="text-sm text-green-800 truncate">{file.name}</span>
-                      </div>
-                      <button type="button" onClick={() => removeFile(seccion, key)} className="text-red-500 hover:text-red-700 font-bold ml-2 p-1">✕</button>
-                  </div>
-              ))}
-          </div>
+          {/* NEW FILES (Green) */}
+          {newFiles.map(({ key, file }) => (
+            <div
+              key={key}
+              className="flex items-center justify-between bg-green-50 px-3 py-2 rounded mb-1 border border-green-100"
+            >
+              <div className="flex items-center overflow-hidden">
+                <span className="text-lg mr-2 text-green-600">📄</span>
+                <span className="text-sm text-green-800 truncate">
+                  {file.name}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeFile(seccion, key)}
+                className="text-red-500 hover:text-red-700 font-bold ml-2 p-1"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
     );
   };
@@ -379,12 +499,40 @@ const Formulario2B7 = () => {
                   key={categoriaIndex}
                   className="border border-gray-200 rounded-lg overflow-hidden"
                 >
-                  <div className="bg-gray-100 px-6 py-3 border-b border-gray-200">
+                  <div
+                    className="bg-gray-100 px-6 py-3 border-b border-gray-200 flex justify-between items-center cursor-pointer"
+                    onClick={() => toggleCategory(categoriaIndex)}
+                  >
                     <h4 className="font-semibold text-gray-900 text-lg">
                       {categoria.categoria}
                     </h4>
-                  </div>
 
+                    {/* Dropdown Arrow */}
+                    <button
+                      type="button"
+                      className="text-gray-500 hover:text-gray-700 transition-transform focus:outline-none"
+                      style={{
+                        transform: openCategories[categoriaIndex]
+                          ? "rotate(180deg)"
+                          : "rotate(0deg)",
+                      }}
+                    >
+                      <svg
+                        className="w-5 h-5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth={2}
+                          d="M19 9l-7 7-7-7"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                <div className={`category-content ${openCategories[categoriaIndex] === true ? 'open' : ''}`}>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm text-left text-gray-500">
                       <thead className="text-xs text-gray-700 uppercase bg-gray-50">
@@ -409,18 +557,6 @@ const Formulario2B7 = () => {
                           </th>
                           <th
                             scope="col"
-                            className="px-6 py-3 font-semibold text-xs"
-                          >
-                            MONTO ASIGNADO COMISIÓN
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-6 py-3 font-semibold text-xs"
-                          >
-                            MONTO APROBADO
-                          </th>
-                          <th
-                            scope="col"
                             className="px-6 py-3 font-semibold w-20"
                           >
                             ACCIONES
@@ -442,7 +578,7 @@ const Formulario2B7 = () => {
                                     categoriaIndex,
                                     itemIndex,
                                     "detalle",
-                                    e.target.value
+                                    e.target.value,
                                   )
                                 }
                                 className={`w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 ${
@@ -457,13 +593,13 @@ const Formulario2B7 = () => {
                               {getError(
                                 "detalle",
                                 categoriaIndex,
-                                itemIndex
+                                itemIndex,
                               ) && (
                                 <p className="text-red-500 text-xs mt-1">
                                   {getError(
                                     "detalle",
                                     categoriaIndex,
-                                    itemIndex
+                                    itemIndex,
                                   )}
                                 </p>
                               )}
@@ -477,14 +613,14 @@ const Formulario2B7 = () => {
                                     categoriaIndex,
                                     itemIndex,
                                     "cantidad",
-                                    e.target.value
+                                    e.target.value,
                                   )
                                 }
                                 className={`w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 text-center ${
                                   getError(
                                     "cantidad",
                                     categoriaIndex,
-                                    itemIndex
+                                    itemIndex,
                                   )
                                     ? "border-red-500"
                                     : ""
@@ -495,13 +631,13 @@ const Formulario2B7 = () => {
                               {getError(
                                 "cantidad",
                                 categoriaIndex,
-                                itemIndex
+                                itemIndex,
                               ) && (
                                 <p className="text-red-500 text-xs mt-1">
                                   {getError(
                                     "cantidad",
                                     categoriaIndex,
-                                    itemIndex
+                                    itemIndex,
                                   )}
                                 </p>
                               )}
@@ -519,14 +655,14 @@ const Formulario2B7 = () => {
                                       categoriaIndex,
                                       itemIndex,
                                       "precioUnitario",
-                                      parseCurrency(e.target.value)
+                                      parseCurrency(e.target.value),
                                     )
                                   }
                                   className={`bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-8 p-2.5 ${
                                     getError(
                                       "precioUnitario",
                                       categoriaIndex,
-                                      itemIndex
+                                      itemIndex,
                                     )
                                       ? "border-red-500"
                                       : ""
@@ -538,13 +674,13 @@ const Formulario2B7 = () => {
                               {getError(
                                 "precioUnitario",
                                 categoriaIndex,
-                                itemIndex
+                                itemIndex,
                               ) && (
                                 <p className="text-red-500 text-xs mt-1">
                                   {getError(
                                     "precioUnitario",
                                     categoriaIndex,
-                                    itemIndex
+                                    itemIndex,
                                   )}
                                 </p>
                               )}
@@ -564,113 +700,29 @@ const Formulario2B7 = () => {
                                 />
                               </div>
                             </td>
-                            <td className="px-6 py-4">
-                              <div className="relative">
-                                <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                                  <span className="text-gray-500">$</span>
-                                </div>
-                                <input
-                                  type="text"
-                                  value={formatCurrency(item.montoAsignado)}
-                                  onChange={(e) =>
-                                    handleItemChange(
-                                      categoriaIndex,
-                                      itemIndex,
-                                      "montoAsignado",
-                                      parseCurrency(e.target.value)
-                                    )
-                                  }
-                                  className={`bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-8 p-2.5 ${
-                                    getError(
-                                      "montoAsignado",
-                                      categoriaIndex,
-                                      itemIndex
-                                    )
-                                      ? "border-red-500"
-                                      : ""
-                                  }`}
-                                  placeholder="0"
-                                  style={{ color: "#000" }}
-                                />
-                              </div>
-                              {getError(
-                                "montoAsignado",
-                                categoriaIndex,
-                                itemIndex
-                              ) && (
-                                <p className="text-red-500 text-xs mt-1">
-                                  {getError(
-                                    "montoAsignado",
-                                    categoriaIndex,
-                                    itemIndex
-                                  )}
-                                </p>
-                              )}
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="relative">
-                                <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                                  <span className="text-gray-500">$</span>
-                                </div>
-                                <input
-                                  type="text"
-                                  value={formatCurrency(item.montoAprobado)}
-                                  onChange={(e) =>
-                                    handleItemChange(
-                                      categoriaIndex,
-                                      itemIndex,
-                                      "montoAprobado",
-                                      parseCurrency(e.target.value)
-                                    )
-                                  }
-                                  className={`bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-8 p-2.5 ${
-                                    getError(
-                                      "montoAprobado",
-                                      categoriaIndex,
-                                      itemIndex
-                                    )
-                                      ? "border-red-500"
-                                      : ""
-                                  }`}
-                                  placeholder="0"
-                                  style={{ color: "#000" }}
-                                />
-                              </div>
-                              {getError(
-                                "montoAprobado",
-                                categoriaIndex,
-                                itemIndex
-                              ) && (
-                                <p className="text-red-500 text-xs mt-1">
-                                  {getError(
-                                    "montoAprobado",
-                                    categoriaIndex,
-                                    itemIndex
-                                  )}
-                                </p>
-                              )}
-                            </td>
                             <td className="px-6 py-4 text-center">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  eliminarItem(categoriaIndex, itemIndex)
-                                }
-                                className="text-red-500 hover:text-red-700 p-1 rounded disabled:text-gray-300 disabled:cursor-not-allowed"
-                                disabled={categoria.items.length === 1}
-                              >
-                                <svg
-                                  className="w-5 h-5"
-                                  fill="currentColor"
-                                  viewBox="0 0 20 20"
+                              {item.isAdded && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    eliminarItem(categoriaIndex, itemIndex)
+                                  }
+                                  className="text-red-500 hover:text-red-700 p-1 rounded disabled:text-gray-300 disabled:cursor-not-allowed"
+                                  disabled={categoria.items.length === 1}
                                 >
-                                  <path
-                                    fillRule="evenodd"
-                                    d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
-                                    clipRule="evenodd"
-                                  />
-                                </svg>
-                              </button>
+                                  <svg
+                                    className="w-5 h-5"
+                                    fill="currentColor"
+                                    viewBox="0 0 20 20"
+                                  >
+                                    <path
+                                      fillRule="evenodd"
+                                      d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                                      clipRule="evenodd"
+                                    />
+                                  </svg>
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -684,21 +736,7 @@ const Formulario2B7 = () => {
                             $
                             {calcularTotalCategoria(
                               categoriaIndex,
-                              "valorTotal"
-                            ).toLocaleString()}
-                          </td>
-                          <td className="px-6 py-4">
-                            $
-                            {calcularTotalCategoria(
-                              categoriaIndex,
-                              "montoAsignado"
-                            ).toLocaleString()}
-                          </td>
-                          <td className="px-6 py-4">
-                            $
-                            {calcularTotalCategoria(
-                              categoriaIndex,
-                              "montoAprobado"
+                              "valorTotal",
                             ).toLocaleString()}
                           </td>
                           <td className="px-6 py-4">
@@ -724,6 +762,7 @@ const Formulario2B7 = () => {
                       </tbody>
                     </table>
                   </div>
+                  </div>
                 </div>
               ))}
 
@@ -740,20 +779,6 @@ const Formulario2B7 = () => {
                         ${calcularTotalGeneral("valorTotal").toLocaleString()}
                       </span>
                     </div>
-                    <div className="text-sm text-gray-600">
-                      Monto Asignado:{" "}
-                      <span className="font-bold text-lg text-gray-900">
-                        $
-                        {calcularTotalGeneral("montoAsignado").toLocaleString()}
-                      </span>
-                    </div>
-                    <div className="text-sm text-gray-600">
-                      Monto Aprobado:{" "}
-                      <span className="font-bold text-lg text-gray-900">
-                        $
-                        {calcularTotalGeneral("montoAprobado").toLocaleString()}
-                      </span>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -764,7 +789,8 @@ const Formulario2B7 = () => {
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">
-              Justificación de gastos en prestación de servicios o contratación de personal remunerado
+              Justificación de gastos en prestación de servicios o contratación
+              de personal remunerado
             </h3>
           </div>
           <div className="p-6 space-y-6">
@@ -779,11 +805,22 @@ const Formulario2B7 = () => {
               </h4>
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
                 <div className="flex items-start">
-                  <svg className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                  <svg
+                    className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                      clipRule="evenodd"
+                    />
                   </svg>
                   <p className="text-yellow-800 text-sm">
-                    <strong>Recordar:</strong> Deberá adjuntar adicionalmente currículum vitae debidamente firmado y certificado de título, que deberá estar debidamente registrado y reconocido, si este ha sido obtenido en el extranjero.
+                    <strong>Recordar:</strong> Deberá adjuntar adicionalmente
+                    currículum vitae debidamente firmado y certificado de
+                    título, que deberá estar debidamente registrado y
+                    reconocido, si este ha sido obtenido en el extranjero.
                   </p>
                 </div>
               </div>
@@ -797,21 +834,34 @@ const Formulario2B7 = () => {
                   <textarea
                     rows={4}
                     value={localFormData.justificacionServicios.descripcion}
-                    onChange={(e) => handleJustificacionChange("justificacionServicios", e.target.value)}
+                    onChange={(e) =>
+                      handleJustificacionChange(
+                        "justificacionServicios",
+                        e.target.value,
+                      )
+                    }
                     className={`block p-2.5 w-full text-sm bg-gray-50 rounded-lg border focus:ring-primary-500 focus:border-primary-500 ${
-                      getError("justificacionServicios") ? "border-red-500" : "border-gray-300"
+                      getError("justificacionServicios")
+                        ? "border-red-500"
+                        : "border-gray-300"
                     }`}
                     placeholder="Describa los gastos en prestación de servicios..."
                     maxLength={1000}
                     style={{ color: "#000" }}
                   />
                   {getError("justificacionServicios") && (
-                    <p className="text-red-500 text-xs mt-1">{getError("justificacionServicios")}</p>
+                    <p className="text-red-500 text-xs mt-1">
+                      {getError("justificacionServicios")}
+                    </p>
                   )}
                 </div>
 
                 {/* THE FIX: Using the function instead of manual HTML */}
-                {renderFilesSection("justificacionServicios", "archivosServicios", "servicios_file")}
+                {renderFilesSection(
+                  "justificacionServicios",
+                  "archivosServicios",
+                  "servicios_file",
+                )}
               </div>
             </div>
 
@@ -822,11 +872,21 @@ const Formulario2B7 = () => {
               </h4>
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
                 <div className="flex items-start">
-                  <svg className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
+                  <svg
+                    className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    <path
+                      fillRule="evenodd"
+                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                      clipRule="evenodd"
+                    />
                   </svg>
                   <p className="text-yellow-800 text-sm">
-                    <strong>Recordar:</strong> Deberá adjuntar adicionalmente contrato de trabajo, liquidaciones de sueldo y documentos que respalden el pago de las leyes sociales.
+                    <strong>Recordar:</strong> Deberá adjuntar adicionalmente
+                    contrato de trabajo, liquidaciones de sueldo y documentos
+                    que respalden el pago de las leyes sociales.
                   </p>
                 </div>
               </div>
@@ -839,27 +899,41 @@ const Formulario2B7 = () => {
                   </label>
                   <textarea
                     rows={4}
-                    value={localFormData.justificacionRemuneraciones.descripcion}
-                    onChange={(e) => handleJustificacionChange("justificacionRemuneraciones", e.target.value)}
+                    value={
+                      localFormData.justificacionRemuneraciones.descripcion
+                    }
+                    onChange={(e) =>
+                      handleJustificacionChange(
+                        "justificacionRemuneraciones",
+                        e.target.value,
+                      )
+                    }
                     className={`block p-2.5 w-full text-sm bg-gray-50 rounded-lg border focus:ring-primary-500 focus:border-primary-500 ${
-                      getError("justificacionRemuneraciones") ? "border-red-500" : "border-gray-300"
+                      getError("justificacionRemuneraciones")
+                        ? "border-red-500"
+                        : "border-gray-300"
                     }`}
                     placeholder="Describa los gastos en pago de remuneraciones..."
                     maxLength={1000}
                     style={{ color: "#000" }}
                   />
                   {getError("justificacionRemuneraciones") && (
-                    <p className="text-red-500 text-xs mt-1">{getError("justificacionRemuneraciones")}</p>
+                    <p className="text-red-500 text-xs mt-1">
+                      {getError("justificacionRemuneraciones")}
+                    </p>
                   )}
                 </div>
 
                 {/* THE FIX: Using the function instead of manual HTML */}
-                {renderFilesSection("justificacionRemuneraciones", "archivosRemuneraciones", "remuneraciones_file")}
+                {renderFilesSection(
+                  "justificacionRemuneraciones",
+                  "archivosRemuneraciones",
+                  "remuneraciones_file",
+                )}
               </div>
             </div>
           </div>
         </div>
-
 
         <div className="text-center text-gray-600 text-sm">
           <p>
