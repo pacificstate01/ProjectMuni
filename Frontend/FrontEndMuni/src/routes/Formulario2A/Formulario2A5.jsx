@@ -7,10 +7,10 @@ const Formulario2A5 = () => {
   const [errors, setErrors] = useState({});
   const { updateStepFormData, getFormData } = useForm();
   const existingData = getFormData("form2A").paso5;
-  const {setStepValidation} = useOutletContext()
+  const { setStepValidation } = useOutletContext();
   const [selectedOption, setSelectedOption] = useState(
-    existingData?.formData?.haParticipado ?? null
-  ); 
+    existingData?.formData?.haParticipado ?? null,
+  );
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
     haParticipado: existingData?.formData?.haParticipado ?? false,
@@ -142,68 +142,80 @@ const Formulario2A5 = () => {
   };
 
   const handleHaparticipadoChange = async (value) => {
-    const hasRealData = localFormData.historial_proyectos.some(project =>
-      project.year ||
-      project.project ||
-      project.financing ||
-      project.amount ||
-      project.delivery_date ||
-      project.submission_date ||
-      project.website
+    const hasRealData = localFormData.historial_proyectos.some(
+      (project) =>
+        project.year ||
+        project.project ||
+        project.financing ||
+        project.amount ||
+        project.delivery_date ||
+        project.submission_date ||
+        project.website,
     );
-    if (value === false && hasRealData){
+    if (value === false && hasRealData) {
       const result = await Swal.fire({
-        title: '¿Estas seguro?',
+        title: "¿Estas seguro?",
         text: 'Si cambias a "No", se borraran todos los proyectos ingresados',
-        icon: 'warning',
+        icon: "warning",
         showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
-        confirmButtonText: 'Sí, borrar',
-        cancelButtonText: 'Cancelar'
+        confirmButtonColor: "#d33",
+        cancelButtonColor: "#3085d6",
+        confirmButtonText: "Sí, borrar",
+        cancelButtonText: "Cancelar",
       });
-      if(!result.isConfirmed){
-        return
+      if (!result.isConfirmed) {
+        return;
       }
     }
-    setLocalFormData(prev =>({
+    setLocalFormData((prev) => ({
       haParticipado: value,
-          historial_proyectos: value === false ? [] : [{
-      year: "",
-      project: "",
-      financing: "",
-      amount: "",
-      delivery_date: "",
-      submission_date: "",
-      website: ""
-      }]
+      historial_proyectos:
+        value === false
+          ? []
+          : [
+              {
+                year: "",
+                project: "",
+                financing: "",
+                amount: "",
+                delivery_date: "",
+                submission_date: "",
+                website: "",
+              },
+            ],
     }));
     updateStepFormData("form2A", "paso5", "haParticipado", value);
-    updateStepFormData("form2A", "paso5", "historial_proyectos", 
-    value === false ? [] : [{
-      year: "",
-      project: "",
-      financing: "",
-      amount: "",
-      delivery_date: "",
-      submission_date: "",
-      website: ""
-      }]
+    updateStepFormData(
+      "form2A",
+      "paso5",
+      "historial_proyectos",
+      value === false
+        ? []
+        : [
+            {
+              year: "",
+              project: "",
+              financing: "",
+              amount: "",
+              delivery_date: "",
+              submission_date: "",
+              website: "",
+            },
+          ],
     );
     if (selectedOption !== value) {
       setSelectedOption(value);
-   
     }
-    if(value === false){
-      setStepValidation(prev => ({
+    if (value === false) {
+      setStepValidation((prev) => ({
         ...prev,
-        paso5: true
+        paso5: true,
       }));
-    }else{
-      setStepValidation(prev =>({
+    } else {
+      setStepValidation((prev) => ({
         ...prev,
-        paso5:false
-      }))
+        paso5: false,
+      }));
     }
   };
   /**
@@ -319,8 +331,8 @@ const Formulario2A5 = () => {
     if (!concursoId) {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
-    const haParticipado = localFormData?.haParticipado
-    if(haParticipado === false){
+    const haParticipado = localFormData?.haParticipado;
+    if (haParticipado === false) {
       setErrors(newErrors);
       return Object.keys(newErrors.general).length === 0;
     }
@@ -388,42 +400,42 @@ const Formulario2A5 = () => {
   return (
     <div className="w-full mx-auto p-6 bg-white">
       <div className="border border-gray-300 rounded-lg overflow-hidden">
-      {/* Section Header */}
-      <div className="bg-blue-800 text-white px-4 py-2">
-        <h3 className="text-lg font-bold mb-5">
-          ¿Ha participado en programas anteriores?
-        </h3>
-        <div className="space-x-4">
-          {/* SI Button */}
-          <button
-            onClick={() => handleHaparticipadoChange(true)}
-            className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
-              selectedOption === true 
-                ? 'bg-gray-400 text-gray-700 cursor-not-allowed opacity-50' // Selected: grey + disabled look
-                : 'bg-green-500 text-white hover:bg-yellow-600' // Not selected: normal
-            }`}
-            disabled={selectedOption === true} // Disable if this is the selected one
-          >
-            Si
-          </button>
-          
-          {/* NO Button */}
-          <button
-            onClick={() => handleHaparticipadoChange(false)}
-            className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
-              selectedOption === false 
-                ? 'bg-gray-400 text-gray-700 cursor-not-allowed opacity-50' // Selected: grey + disabled look
-                : 'bg-red-500 text-white hover:bg-blue-600' // Not selected: normal
-            }`}
-            disabled={selectedOption === false} // Disable if this is the selected one
-          >
-            No
-          </button>
+        {/* Section Header */}
+        <div className="bg-blue-800 text-white px-4 py-2 text-center">
+          <h3 className="text-lg font-bold mb-5">
+            ¿Ha participado en programas anteriores?
+          </h3>
+          <div className="space-x-4">
+            {/* SI Button */}
+            <button
+              onClick={() => handleHaparticipadoChange(true)}
+              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
+                selectedOption === true
+                  ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
+                  : "bg-green-500 text-white hover:bg-yellow-600" // Not selected: normal
+              }`}
+              disabled={selectedOption === true} // Disable if this is the selected one
+            >
+              Si
+            </button>
+
+            {/* NO Button */}
+            <button
+              onClick={() => handleHaparticipadoChange(false)}
+              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
+                selectedOption === false
+                  ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
+                  : "bg-red-500 text-white hover:bg-blue-600" // Not selected: normal
+              }`}
+              disabled={selectedOption === false} // Disable if this is the selected one
+            >
+              No
+            </button>
+          </div>
         </div>
       </div>
-    </div>
       {localFormData.haParticipado && (
-        <div className = "mt-8">
+        <div className="mt-8">
           {/* Header */}
           <h2 className="text-blue-800 text-lg font-bold mb-2">
             V.- RESEÑA HISTÓRICA DE DESEMPEÑO EN OTROS PROGRAMAS O PROYECTOS

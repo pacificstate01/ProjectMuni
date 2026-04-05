@@ -1,23 +1,26 @@
 import React, { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
-
+import Swal from "sweetalert2";
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   const { concursoId } = useOutletContext();
 
   // --- 1. GET DATA FROM CONTEXT ---
   const existingData = getFormData("form2B").paso7 || {};
+
+  const form2AData = getFormData("form2A");
+  const existingBudget = form2AData?.paso4?.formData?.monto_total;
+  const isBudgetReady = Boolean(
+    existingBudget && parseFloat(existingBudget) > 0,
+  );
+  const montoSolicitado = Number(existingBudget) || 0;
   const existingFormData = existingData.formData || {};
   const contextFiles = existingData.files || {};
   const [openCategories, setOpenCategories] = useState({});
 
+
   // Helper to find NEW files in context (Green)
-  const getNewFilesForSection = (sectionPrefix) => {
-    return Object.keys(contextFiles)
-      .filter((key) => key.startsWith(sectionPrefix) && contextFiles[key])
-      .map((key) => ({ key, file: contextFiles[key] }));
-  };
 
   const MAX_FILES_SERVICIOS = 10;
   const MAX_FILES_REMUNERACIONES = 10;
@@ -26,6 +29,7 @@ const Formulario2B7 = () => {
   // --- 2. INITIALIZE STATE ---
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
+    justificacion: existingData?.formData?.justificacion ?? false,
     presupuesto: [
       {
         categoria: "Materiales Aseo y Oficina.",
@@ -69,8 +73,60 @@ const Formulario2B7 = () => {
     justificacionRemuneraciones: { descripcion: "", archivos: [] },
     ...existingFormData, // Load text fields (presupuesto, descripciones)
   });
-
   const [errors, setErrors] = useState({});
+
+
+  //Si/no conditional 
+  const [incluyeServicios, setIncluyeServicios] = useState(
+  localFormData?.incluyeServiciosHonorarios ?? null
+);
+const hasJustificacionData = () => {
+  const justificacion = localFormData.justificacionServicios;
+  const hasDescription = justificacion?.descripcion?.trim() !== "";
+  const hasFiles = justificacion?.archivos?.length > 0;
+  return hasDescription || hasFiles;
+};
+const handleServiciosChange = (value) => {
+  // If clicking "No" AND there is data
+  if (value === false && hasJustificacionData()) {
+    Swal.fire({
+      title: '¿Eliminar justificación?',
+      text: 'Se perderá toda la justificación y los documentos cargados.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar'
+    }).then((result) => {
+      if (result.isConfirmed) {
+        // User confirmed - clear everything
+        setIncluyeServicios(false);
+        
+        // Clear description and files
+        updateStepFormData("form2B", "paso7", "justificacionServicios", {
+          descripcion: "",
+          archivos: []
+        });
+        
+        // Clear local state
+        setLocalFormData(prev => ({
+          ...prev,
+          justificacionServicios: { descripcion: "", archivos: [] }
+        }));
+        
+        // REMOVED: getNewFilesForSection and updateStepFile lines
+        
+        updateStepFormData("form2B", "paso7", "incluyeServiciosHonorarios", false);
+      } else {
+        // User cancelled - keep "Sí" selected
+        setIncluyeServicios(true);
+      }
+    });
+  } else {
+    // No data to delete, just change the value
+    setIncluyeServicios(value);
+    updateStepFormData("form2B", "paso7", "incluyeServiciosHonorarios", value);
+  }
+};
 
   // --- 3. THE BRIDGE: LOAD SAVED FILES FROM DB TO ARRAYS ---
   // The backend saves files as "servicios_file_XYZ": "URL".
@@ -136,7 +192,6 @@ const Formulario2B7 = () => {
     const precio = parseFloat(precioUnitario) || 0;
     return (cant * precio).toString();
   };
-
   // --- 6. FORM VALIDATION ---
   const validateForm = () => {
     const newErrors = {};
@@ -168,17 +223,15 @@ const Formulario2B7 = () => {
     }
 
     // Validate Files (Check SAVED + NEW)
-    const totalServicios =
-      localFormData.justificacionServicios.archivos.length +
-      getNewFilesForSection("servicios_file").length;
-    const totalRemuneraciones =
-      localFormData.justificacionRemuneraciones.archivos.length +
-      getNewFilesForSection("remuneraciones_file").length;
+    const totalServicios = localFormData.justificacionServicios?.archivos?.length || 0;
+const totalRemuneraciones = localFormData.justificacionRemuneraciones?.archivos?.length || 0;
 
-    if (totalServicios === 0)
-      newErrors.archivosServicios = "Debe adjuntar al menos un archivo.";
-    if (totalRemuneraciones === 0)
-      newErrors.archivosRemuneraciones = "Debe adjuntar al menos un archivo.";
+if (totalServicios !== 10) {
+  newErrors.archivosServicios = `Debe adjuntar exactamente 10 archivos. Actualmente: ${totalServicios}`;
+}
+if (totalRemuneraciones !== 10) {
+  newErrors.archivosRemuneraciones = `Debe adjuntar exactamente 10 archivos. Actualmente: ${totalRemuneraciones}`;
+}
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -262,6 +315,11 @@ const Formulario2B7 = () => {
         acc + c.items.reduce((iAcc, i) => iAcc + (parseFloat(i[f]) || 0), 0),
       0,
     );
+  const totalGeneral = calcularTotalGeneral("valorTotal");
+  const budgetError =
+    isBudgetReady && totalGeneral !== montoSolicitado
+      ? "El total general debe coincidir con el monto solicitado"
+      : null;
   const agregarItem = (categoriaIndex) => {
     const nuevoPresupuesto = [...localFormData.presupuesto];
     nuevoPresupuesto[categoriaIndex].items.push({
@@ -286,429 +344,452 @@ const Formulario2B7 = () => {
 
   // --- 9. FILE HANDLERS (YOUR LOGIC) ---
   const handleFileUpload = (seccion, files) => {
-    const sectionPrefix =
-      seccion === "justificacionServicios"
-        ? "servicios_file"
-        : "remuneraciones_file";
-    const maxFiles =
-      seccion === "justificacionServicios"
-        ? MAX_FILES_SERVICIOS
-        : MAX_FILES_REMUNERACIONES;
-
-    const savedCount = localFormData[seccion].archivos.length;
-    const currentNewFiles = getNewFilesForSection(sectionPrefix);
-    const fileArray = Array.from(files);
-
-    if (savedCount + currentNewFiles.length + fileArray.length > maxFiles) {
-      alert(`Límite de archivos excedido. Máximo: ${maxFiles}`);
+  const currentArchivos = localFormData[seccion]?.archivos || [];
+  const newFiles = Array.from(files);
+  const totalFiles = currentArchivos.length + newFiles.length;
+  const maxFiles = seccion === "justificacionServicios" ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
+  
+  // Check max limit
+  if (totalFiles > maxFiles) {
+    alert(`Máximo ${maxFiles} archivos. Actualmente tiene: ${currentArchivos.length}`);
+    return;
+  }
+  
+  // Check file sizes
+  for (const file of newFiles) {
+    if (file.size > MAX_FILE_SIZE) {
+      alert(`El archivo ${file.name} excede 10MB`);
       return;
     }
-
-    fileArray.forEach((file) => {
-      if (file.size > MAX_FILE_SIZE) {
-        alert(`El archivo ${file.name} excede 10MB`);
-        return;
-      }
-      // Unique Key for Context
-      const uniqueKey = `${sectionPrefix}_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`;
-      updateStepFile("form2B", "paso7", uniqueKey, file);
-    });
-
-    const errorKey =
-      seccion === "justificacionServicios"
-        ? "archivosServicios"
-        : "archivosRemuneraciones";
-    if (errors[errorKey]) setErrors((prev) => ({ ...prev, [errorKey]: "" }));
+  }
+  
+  // Add files to the archivos array
+  const updatedSection = {
+    ...localFormData[seccion],
+    descripcion: localFormData[seccion]?.descripcion || "",
+    archivos: [...currentArchivos, ...newFiles]
   };
+  
+  // Update local state
+  setLocalFormData(prev => ({ ...prev, [seccion]: updatedSection }));
+  
+  // Save to context (this goes to formData, not files)
+  updateStepFormData("form2B", "paso7", seccion, updatedSection);
+  
+  // Clear error if exists
+  const errorKey = seccion === "justificacionServicios" ? "archivosServicios" : "archivosRemuneraciones";
+  if (errors[errorKey]) {
+    setErrors(prev => ({ ...prev, [errorKey]: "" }));
+  }
+};
 
-  const removeFile = (seccion, identifier) => {
-    if (typeof identifier === "string") {
-      // Remove New File from Context
-      updateStepFile("form2B", "paso7", identifier, null);
-    } else {
-      alert("No se pueden eliminar archivos ya guardados en esta etapa.");
-    }
+  const removeFile = (seccion, indexToRemove) => {
+  const currentArchivos = localFormData[seccion]?.archivos || [];
+  const updatedArchivos = currentArchivos.filter((_, index) => index !== indexToRemove);
+  
+  const updatedSection = {
+    ...localFormData[seccion],
+    archivos: updatedArchivos
   };
+  
+  setLocalFormData(prev => ({ ...prev, [seccion]: updatedSection }));
+  updateStepFormData("form2B", "paso7", seccion, updatedSection);
+};
 
   // --- 10. RENDER FILES SECTION ---
-  const renderFilesSection = (seccion, errorKey, prefix) => {
-    // A. Saved Files (Filter out corrupt objects from old bug)
-    const savedFiles = (localFormData[seccion].archivos || []).filter(
-      (url) => typeof url === "string",
-    );
-    // B. New Files
-    const newFiles = getNewFilesForSection(prefix);
-
-    const totalCount = savedFiles.length + newFiles.length;
-    const maxFiles =
-      seccion === "justificacionServicios"
-        ? MAX_FILES_SERVICIOS
-        : MAX_FILES_REMUNERACIONES;
-    const isFull = totalCount >= maxFiles;
-
-    return (
-      <div className="mt-4">
-        <label className="block mb-2 text-sm font-medium text-gray-900">
-          Documentos adjuntos <span className="text-red-500 ml-1">*</span>
-          <span
-            className={`ml-2 text-sm ${isFull ? "text-red-500 font-bold" : "text-gray-500"}`}
-          >
-            ({totalCount}/{maxFiles} archivos)
-          </span>
-        </label>
-
-        <div className="flex items-center justify-center w-full mb-3">
-          <label
-            className={`flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-gray-100 ${
-              getError(errorKey)
-                ? "border-red-500 bg-red-50"
-                : "border-gray-300 bg-gray-50"
-            } ${isFull ? "opacity-50 cursor-not-allowed" : ""}`}
-          >
-            <div className="flex flex-col items-center justify-center pt-5 pb-6">
-              <svg
-                className="w-8 h-8 mb-4 text-gray-500"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                />
-              </svg>
-              <p className="mb-2 text-sm text-gray-500">
-                <span className="font-semibold">Click para subir</span> (Max{" "}
-                {maxFiles})
-              </p>
-            </div>
-            <input
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => handleFileUpload(seccion, e.target.files)}
-              disabled={isFull}
-              accept=".pdf,.doc,.docx"
-            />
-          </label>
-        </div>
-        {getError(errorKey) && (
-          <p className="text-red-500 text-xs mb-2">{getError(errorKey)}</p>
-        )}
-
-        <div className="space-y-2">
-          {/* SAVED FILES (Blue) */}
-          {savedFiles.map((url, index) => (
-            <div
-              key={`saved-${index}`}
-              className="flex items-center justify-between bg-blue-50 px-3 py-2 rounded mb-1 border border-blue-100"
-            >
-              <div className="flex items-center overflow-hidden">
-                <span className="text-lg mr-2">📎</span>
-                <a
-                  href={
-                    url.startsWith("http") ? url : `http://localhost:8000${url}`
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-sm text-blue-700 hover:underline truncate"
-                >
-                  {url.split("/").pop().split("?")[0]}
-                </a>
-              </div>
-              <span className="text-xs text-blue-600 font-bold whitespace-nowrap ml-2">
-                Guardado
+  const renderFilesSection = (seccion, errorKey, title) => {
+  const archivos = localFormData[seccion]?.archivos || [];
+  const maxFiles = seccion === "justificacionServicios" ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
+  const isFull = archivos.length >= maxFiles;
+  
+  return (
+    <div className="mt-4">
+      <label className="block text-sm font-medium text-gray-700 mb-2">
+        {title} (Máximo {maxFiles} archivos)
+      </label>
+      
+      {/* File input */}
+      <input
+        type="file"
+        multiple
+        onChange={(e) => {
+          if (e.target.files.length > 0) {
+            handleFileUpload(seccion, e.target.files);
+            e.target.value = ''; // Reset input
+          }
+        }}
+        disabled={isFull}
+        className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+      />
+      
+      {/* File list */}
+      {archivos.length > 0 && (
+        <div className="mt-2 space-y-1">
+          {archivos.map((file, idx) => (
+            <div key={idx} className="flex justify-between items-center bg-gray-50 p-2 rounded">
+              <span className="text-sm text-gray-600 truncate">
+                {file.name || file}
               </span>
-            </div>
-          ))}
-
-          {/* NEW FILES (Green) */}
-          {newFiles.map(({ key, file }) => (
-            <div
-              key={key}
-              className="flex items-center justify-between bg-green-50 px-3 py-2 rounded mb-1 border border-green-100"
-            >
-              <div className="flex items-center overflow-hidden">
-                <span className="text-lg mr-2 text-green-600">📄</span>
-                <span className="text-sm text-green-800 truncate">
-                  {file.name}
-                </span>
-              </div>
               <button
                 type="button"
-                onClick={() => removeFile(seccion, key)}
-                className="text-red-500 hover:text-red-700 font-bold ml-2 p-1"
+                onClick={() => removeFile(seccion, idx)}
+                className="text-red-500 hover:text-red-700 text-sm"
               >
-                ✕
+                Eliminar
               </button>
             </div>
           ))}
         </div>
-      </div>
-    );
-  };
+      )}
+      
+      <p className="text-xs text-gray-500 mt-1">
+        {archivos.length} de {maxFiles} archivos
+      </p>
+      
+      {errors[errorKey] && (
+        <p className="text-red-500 text-xs mt-1">{errors[errorKey]}</p>
+      )}
+    </div>
+  );
+};
 
   const getError = (field) => errors[field];
+  console.log("DEBUG - Budget from 2A4:", getFormData("form2A")?.paso4);
+  console.log("DEBUG - Budget from 2B7:", getFormData("form2B")?.paso7);
   return (
     <div className="p-6">
-      <div className="space-y-6">
-        {/* 9. PRESUPUESTO Section */}
-        <div className="border border-gray-300 rounded-lg overflow-hidden">
-          <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">9. PRESUPUESTO</h3>
+      {!isBudgetReady ? (
+        <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
+          <p className="text-yellow-800">
+            ⚠️ Porfavor completar paso 4 del formulario 2A para avanzar
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
+            <p className="text-green-800">
+              Paso 4 del formulario 2A completado correctamente!
+            </p>
           </div>
-          <div className="p-6">
-            <div className="mb-6">
-              <p className="text-gray-700 mb-4 text-lg">
-                El presupuesto asociado al proyecto debe ser acorde con los
-                costos asociados a las actividades propuestas.
-              </p>
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                <div className="flex items-start">
-                  <svg
-                    className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  <div>
-                    <p className="text-yellow-800 font-semibold">
-                      Recordar: Debe presentar tres (3) cotizaciones.
-                    </p>
-                    <p className="text-yellow-700 mt-1">
-                      ¿Cuál es el monto total del proyecto? ¿En qué se va a
-                      gastar el financiamiento solicitado? ¿Cuáles son los
-                      gastos de operación del proyecto?
-                    </p>
+          {/* 9. PRESUPUESTO Section */}
+          <div className="border border-gray-300 rounded-lg overflow-hidden">
+            <div className="bg-blue-800 text-white px-4 py-2">
+              <h3 className="text-lg font-bold">9. PRESUPUESTO</h3>
+            </div>
+            <div className="p-6">
+              <div className="mb-6">
+                <p className="text-gray-700 mb-4 text-lg">
+                  El presupuesto asociado al proyecto debe ser acorde con los
+                  costos asociados a las actividades propuestas.
+                </p>
+                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                  <div className="flex items-start">
+                    <svg
+                      className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
+                      fill="currentColor"
+                      viewBox="0 0 20 20"
+                    >
+                      <path
+                        fillRule="evenodd"
+                        d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                        clipRule="evenodd"
+                      />
+                    </svg>
+                    <div>
+                      <p className="text-yellow-800 font-semibold">
+                        Recordar: Debe presentar tres (3) cotizaciones.
+                      </p>
+                      <p className="text-yellow-700 mt-1">
+                        ¿Cuál es el monto total del proyecto? ¿En qué se va a
+                        gastar el financiamiento solicitado? ¿Cuáles son los
+                        gastos de operación del proyecto?
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="bg-primary-50 border border-primary-200 rounded-lg p-4 mt-4">
+                  <div className="flex justify-between items-center">
+                    <span className="text-lg font-bold text-gray-900">
+                      MONTO TOTAL SOLICITADO:
+                    </span>
+                    <div className="text-right">
+                      <div className="text-sm text-gray-600">
+                        Monto Total:{" "}
+                        <span className="font-bold text-lg text-gray-900">
+                          ${existingBudget}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Budget Table */}
-            <div className="space-y-6">
-              {localFormData.presupuesto.map((categoria, categoriaIndex) => (
-                <div
-                  key={categoriaIndex}
-                  className="border border-gray-200 rounded-lg overflow-hidden"
-                >
+              {/* Budget Table */}
+              <div className="space-y-6">
+                {localFormData.presupuesto.map((categoria, categoriaIndex) => (
                   <div
-                    className="bg-gray-100 px-6 py-3 border-b border-gray-200 flex justify-between items-center cursor-pointer"
-                    onClick={() => toggleCategory(categoriaIndex)}
+                    key={categoriaIndex}
+                    className="border border-gray-200 rounded-lg overflow-hidden"
                   >
-                    <h4 className="font-semibold text-gray-900 text-lg">
-                      {categoria.categoria}
-                    </h4>
-
-                    {/* Dropdown Arrow */}
-                    <button
-                      type="button"
-                      className="text-gray-500 hover:text-gray-700 transition-transform focus:outline-none"
-                      style={{
-                        transform: openCategories[categoriaIndex]
-                          ? "rotate(180deg)"
-                          : "rotate(0deg)",
-                      }}
+                    <div
+                      className="bg-gray-100 px-6 py-3 border-b border-gray-200 flex justify-between items-center cursor-pointer"
+                      onClick={() => toggleCategory(categoriaIndex)}
                     >
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
+                      <h4 className="font-semibold text-gray-900 text-lg">
+                        {categoria.categoria}
+                      </h4>
+
+                      {/* Dropdown Arrow */}
+                      <button
+                        type="button"
+                        className="text-gray-500 hover:text-gray-700 transition-transform focus:outline-none"
+                        style={{
+                          transform: openCategories[categoriaIndex]
+                            ? "rotate(180deg)"
+                            : "rotate(0deg)",
+                        }}
                       >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M19 9l-7 7-7-7"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                <div className={`category-content ${openCategories[categoriaIndex] === true ? 'open' : ''}`}>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm text-left text-gray-500">
-                      <thead className="text-xs text-gray-700 uppercase bg-gray-50">
-                        <tr>
-                          <th
-                            scope="col"
-                            className="px-6 py-3 font-semibold w-1/5"
-                          >
-                            DETALLE
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-6 py-3 font-semibold w-20"
-                          >
-                            CANTIDAD
-                          </th>
-                          <th scope="col" className="px-6 py-3 font-semibold">
-                            PRECIO UNITARIO
-                          </th>
-                          <th scope="col" className="px-6 py-3 font-semibold">
-                            VALOR TOTAL
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-6 py-3 font-semibold w-20"
-                          >
-                            ACCIONES
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {categoria.items.map((item, itemIndex) => (
-                          <tr
-                            key={itemIndex}
-                            className="bg-white border-b hover:bg-gray-50"
-                          >
-                            <td className="px-6 py-4">
-                              <input
-                                type="text"
-                                value={item.detalle}
-                                onChange={(e) =>
-                                  handleItemChange(
-                                    categoriaIndex,
-                                    itemIndex,
-                                    "detalle",
-                                    e.target.value,
-                                  )
-                                }
-                                className={`w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 ${
-                                  getError("detalle", categoriaIndex, itemIndex)
-                                    ? "border-red-500"
-                                    : ""
-                                }`}
-                                placeholder="Descripción del producto/servicio"
-                                maxLength={200}
-                                style={{ color: "#000" }}
-                              />
-                              {getError(
-                                "detalle",
-                                categoriaIndex,
-                                itemIndex,
-                              ) && (
-                                <p className="text-red-500 text-xs mt-1">
+                        <svg
+                          className="w-5 h-5"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M19 9l-7 7-7-7"
+                          />
+                        </svg>
+                      </button>
+                    </div>
+                    <div
+                      className={`category-content ${openCategories[categoriaIndex] === true ? "open" : ""}`}
+                    >
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm text-left text-gray-500">
+                          <thead className="text-xs text-gray-700 uppercase bg-gray-50">
+                            <tr>
+                              <th
+                                scope="col"
+                                className="px-6 py-3 font-semibold w-1/5"
+                              >
+                                DETALLE
+                              </th>
+                              <th
+                                scope="col"
+                                className="px-6 py-3 font-semibold w-20"
+                              >
+                                CANTIDAD
+                              </th>
+                              <th
+                                scope="col"
+                                className="px-6 py-3 font-semibold"
+                              >
+                                PRECIO UNITARIO
+                              </th>
+                              <th
+                                scope="col"
+                                className="px-6 py-3 font-semibold"
+                              >
+                                VALOR TOTAL
+                              </th>
+                              <th
+                                scope="col"
+                                className="px-6 py-3 font-semibold w-20"
+                              >
+                                ACCIONES
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {categoria.items.map((item, itemIndex) => (
+                              <tr
+                                key={itemIndex}
+                                className="bg-white border-b hover:bg-gray-50"
+                              >
+                                <td className="px-6 py-4">
+                                  <input
+                                    type="text"
+                                    value={item.detalle}
+                                    onChange={(e) =>
+                                      handleItemChange(
+                                        categoriaIndex,
+                                        itemIndex,
+                                        "detalle",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className={`w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 ${
+                                      getError(
+                                        "detalle",
+                                        categoriaIndex,
+                                        itemIndex,
+                                      )
+                                        ? "border-red-500"
+                                        : ""
+                                    }`}
+                                    placeholder="Descripción del producto/servicio"
+                                    maxLength={200}
+                                    style={{ color: "#000" }}
+                                  />
                                   {getError(
                                     "detalle",
                                     categoriaIndex,
                                     itemIndex,
+                                  ) && (
+                                    <p className="text-red-500 text-xs mt-1">
+                                      {getError(
+                                        "detalle",
+                                        categoriaIndex,
+                                        itemIndex,
+                                      )}
+                                    </p>
                                   )}
-                                </p>
-                              )}
-                            </td>
-                            <td className="px-6 py-4">
-                              <input
-                                type="text"
-                                value={item.cantidad}
-                                onChange={(e) =>
-                                  handleItemChange(
-                                    categoriaIndex,
-                                    itemIndex,
-                                    "cantidad",
-                                    e.target.value,
-                                  )
-                                }
-                                className={`w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 text-center ${
-                                  getError(
-                                    "cantidad",
-                                    categoriaIndex,
-                                    itemIndex,
-                                  )
-                                    ? "border-red-500"
-                                    : ""
-                                }`}
-                                placeholder="0"
-                                style={{ color: "#000" }}
-                              />
-                              {getError(
-                                "cantidad",
-                                categoriaIndex,
-                                itemIndex,
-                              ) && (
-                                <p className="text-red-500 text-xs mt-1">
+                                </td>
+                                <td className="px-6 py-4">
+                                  <input
+                                    type="text"
+                                    value={item.cantidad}
+                                    onChange={(e) =>
+                                      handleItemChange(
+                                        categoriaIndex,
+                                        itemIndex,
+                                        "cantidad",
+                                        e.target.value,
+                                      )
+                                    }
+                                    className={`w-full bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block p-2.5 text-center ${
+                                      getError(
+                                        "cantidad",
+                                        categoriaIndex,
+                                        itemIndex,
+                                      )
+                                        ? "border-red-500"
+                                        : ""
+                                    }`}
+                                    placeholder="0"
+                                    style={{ color: "#000" }}
+                                  />
                                   {getError(
                                     "cantidad",
                                     categoriaIndex,
                                     itemIndex,
+                                  ) && (
+                                    <p className="text-red-500 text-xs mt-1">
+                                      {getError(
+                                        "cantidad",
+                                        categoriaIndex,
+                                        itemIndex,
+                                      )}
+                                    </p>
                                   )}
-                                </p>
-                              )}
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="relative">
-                                <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                                  <span className="text-gray-500">$</span>
-                                </div>
-                                <input
-                                  type="text"
-                                  value={formatCurrency(item.precioUnitario)}
-                                  onChange={(e) =>
-                                    handleItemChange(
-                                      categoriaIndex,
-                                      itemIndex,
-                                      "precioUnitario",
-                                      parseCurrency(e.target.value),
-                                    )
-                                  }
-                                  className={`bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-8 p-2.5 ${
-                                    getError(
-                                      "precioUnitario",
-                                      categoriaIndex,
-                                      itemIndex,
-                                    )
-                                      ? "border-red-500"
-                                      : ""
-                                  }`}
-                                  placeholder="0"
-                                  style={{ color: "#000" }}
-                                />
-                              </div>
-                              {getError(
-                                "precioUnitario",
-                                categoriaIndex,
-                                itemIndex,
-                              ) && (
-                                <p className="text-red-500 text-xs mt-1">
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+                                      <span className="text-gray-500">$</span>
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={formatCurrency(
+                                        item.precioUnitario,
+                                      )}
+                                      onChange={(e) =>
+                                        handleItemChange(
+                                          categoriaIndex,
+                                          itemIndex,
+                                          "precioUnitario",
+                                          parseCurrency(e.target.value),
+                                        )
+                                      }
+                                      className={`bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-primary-500 focus:border-primary-500 block w-full pl-8 p-2.5 ${
+                                        getError(
+                                          "precioUnitario",
+                                          categoriaIndex,
+                                          itemIndex,
+                                        )
+                                          ? "border-red-500"
+                                          : ""
+                                      }`}
+                                      placeholder="0"
+                                      style={{ color: "#000" }}
+                                    />
+                                  </div>
                                   {getError(
                                     "precioUnitario",
                                     categoriaIndex,
                                     itemIndex,
+                                  ) && (
+                                    <p className="text-red-500 text-xs mt-1">
+                                      {getError(
+                                        "precioUnitario",
+                                        categoriaIndex,
+                                        itemIndex,
+                                      )}
+                                    </p>
                                   )}
-                                </p>
-                              )}
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="relative">
-                                <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
-                                  <span className="text-gray-500">$</span>
-                                </div>
-                                <input
-                                  type="text"
-                                  value={formatCurrency(item.valorTotal)}
-                                  className="bg-gray-100 border border-gray-300 text-gray-900 text-sm rounded-lg block w-full pl-8 p-2.5"
-                                  placeholder="0"
-                                  readOnly
-                                  style={{ color: "#000" }}
-                                />
-                              </div>
-                            </td>
-                            <td className="px-6 py-4 text-center">
-                              {item.isAdded && (
+                                </td>
+                                <td className="px-6 py-4">
+                                  <div className="relative">
+                                    <div className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none">
+                                      <span className="text-gray-500">$</span>
+                                    </div>
+                                    <input
+                                      type="text"
+                                      value={formatCurrency(item.valorTotal)}
+                                      className="bg-gray-100 border border-gray-300 text-gray-900 text-sm rounded-lg block w-full pl-8 p-2.5"
+                                      placeholder="0"
+                                      readOnly
+                                      style={{ color: "#000" }}
+                                    />
+                                  </div>
+                                </td>
+                                <td className="px-6 py-4 text-center">
+                                  {item.isAdded && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        eliminarItem(categoriaIndex, itemIndex)
+                                      }
+                                      className="text-red-500 hover:text-red-700 p-1 rounded disabled:text-gray-300 disabled:cursor-not-allowed"
+                                      disabled={categoria.items.length === 1}
+                                    >
+                                      <svg
+                                        className="w-5 h-5"
+                                        fill="currentColor"
+                                        viewBox="0 0 20 20"
+                                      >
+                                        <path
+                                          fillRule="evenodd"
+                                          d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                                          clipRule="evenodd"
+                                        />
+                                      </svg>
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+
+                            {/* Category Subtotal */}
+                            <tr className="bg-gray-50 font-semibold text-gray-900">
+                              <td className="px-6 py-4 text-right" colSpan="3">
+                                SUBTOTAL {categoria.categoria}:
+                              </td>
+                              <td className="px-6 py-4">
+                                $
+                                {calcularTotalCategoria(
+                                  categoriaIndex,
+                                  "valorTotal",
+                                ).toLocaleString()}
+                              </td>
+                              <td className="px-6 py-4">
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    eliminarItem(categoriaIndex, itemIndex)
-                                  }
-                                  className="text-red-500 hover:text-red-700 p-1 rounded disabled:text-gray-300 disabled:cursor-not-allowed"
-                                  disabled={categoria.items.length === 1}
+                                  onClick={() => agregarItem(categoriaIndex)}
+                                  className="text-primary-600 hover:text-primary-700 p-1 rounded"
                                 >
                                   <svg
                                     className="w-5 h-5"
@@ -717,233 +798,230 @@ const Formulario2B7 = () => {
                                   >
                                     <path
                                       fillRule="evenodd"
-                                      d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z"
+                                      d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z"
                                       clipRule="evenodd"
                                     />
                                   </svg>
                                 </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-
-                        {/* Category Subtotal */}
-                        <tr className="bg-gray-50 font-semibold text-gray-900">
-                          <td className="px-6 py-4 text-right" colSpan="3">
-                            SUBTOTAL {categoria.categoria}:
-                          </td>
-                          <td className="px-6 py-4">
-                            $
-                            {calcularTotalCategoria(
-                              categoriaIndex,
-                              "valorTotal",
-                            ).toLocaleString()}
-                          </td>
-                          <td className="px-6 py-4">
-                            <button
-                              type="button"
-                              onClick={() => agregarItem(categoriaIndex)}
-                              className="text-primary-600 hover:text-primary-700 p-1 rounded"
-                            >
-                              <svg
-                                className="w-5 h-5"
-                                fill="currentColor"
-                                viewBox="0 0 20 20"
-                              >
-                                <path
-                                  fillRule="evenodd"
-                                  d="M10 5a1 1 0 011 1v3h3a1 1 0 110 2h-3v3a1 1 0 11-2 0v-3H6a1 1 0 110-2h3V6a1 1 0 011-1z"
-                                  clipRule="evenodd"
-                                />
-                              </svg>
-                            </button>
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
+                              </td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
                   </div>
-                  </div>
-                </div>
-              ))}
+                ))}
 
-              {/* General Total */}
-              <div className="bg-primary-50 border border-primary-200 rounded-lg p-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-bold text-gray-900">
-                    TOTAL GENERAL DEL PROYECTO:
-                  </span>
-                  <div className="text-right">
-                    <div className="text-sm text-gray-600">
-                      Valor Total:{" "}
-                      <span className="font-bold text-lg text-gray-900">
-                        ${calcularTotalGeneral("valorTotal").toLocaleString()}
-                      </span>
+                {/* General Total */}
+                <div className="bg-primary-50 border border-primary-200 rounded-lg p-4">
+                  <div className="flex justify-between items-center">
+                    <span className="text-lg font-bold text-gray-900">
+                      TOTAL GENERAL DEL PROYECTO:
+                    </span>
+                    <div className="text-right">
+                      <div className="text-sm text-gray-600">
+                        Valor Total:{" "}
+                        <span className="font-bold text-lg text-gray-900">
+                          ${totalGeneral.toLocaleString()}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
+                {budgetError && (
+                  <p className="text-red-500 text-xs mt-1">{budgetError}</p>
+                )}
               </div>
             </div>
           </div>
-        </div>
-        {/* Justificación de gastos section */}
-        <div className="border border-gray-300 rounded-lg overflow-hidden">
-          <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">
-              Justificación de gastos en prestación de servicios o contratación
-              de personal remunerado
-            </h3>
-          </div>
-          <div className="p-6 space-y-6">
-            <p className="text-gray-600 text-sm">
-              El monto y detalle deberá insertarse en el Ítem "Otros".
+          <div className="border border-gray-300 rounded-lg overflow-hidden mb-6">
+  <div className="bg-blue-800 text-white px-4 py-2 text-center">
+    <h3 className="text-lg font-bold mb-5">
+      ¿El proyecto contempla gasto en prestación de servicios (a honorarios)?
+    </h3>
+    <div className="space-x-4">
+      {/* SI Button */}
+      <button
+        onClick={() => handleServiciosChange(true)}
+        className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
+          incluyeServicios === true
+            ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50"
+            : "bg-green-500 text-white hover:bg-green-600"
+        }`}
+        disabled={incluyeServicios === true}
+      >
+        Sí
+      </button>
+
+      {/* NO Button */}
+      <button
+        onClick={() => handleServiciosChange(false)}
+        className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
+          incluyeServicios === false
+            ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50"
+            : "bg-red-500 text-white hover:bg-red-600"
+        }`}
+        disabled={incluyeServicios === false}
+      >
+        No
+      </button>
+    </div>
+  </div>
+</div>
+          {/* Justificación de gastos section */}
+          {incluyeServicios === true && (
+            <div className="border border-gray-300 rounded-lg overflow-hidden">
+              <div className="bg-blue-800 text-white px-4 py-2">
+                <h3 className="text-lg font-bold">
+                  Justificación de gastos en prestación de servicios o
+                  contratación de personal remunerado
+                </h3>
+              </div>
+              <div className="p-6 space-y-6">
+                <p className="text-gray-600 text-sm">
+                  El monto y detalle deberá insertarse en el Ítem "Otros".
+                </p>
+
+                {/* 1. Gasto en prestación de servicios */}
+                <div className="border border-gray-200 rounded-lg p-6 bg-gray-50">
+                  <h4 className="text-lg font-semibold text-gray-900 mb-4">
+                    1. Gasto en prestación de servicios (a honorarios)
+                  </h4>
+                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+                    <div className="flex items-start">
+                      <svg
+                        className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                      <p className="text-yellow-800 text-sm">
+                        <strong>Recordar:</strong> Deberá adjuntar
+                        adicionalmente currículum vitae debidamente firmado y
+                        certificado de título, que deberá estar debidamente
+                        registrado y reconocido, si este ha sido obtenido en el
+                        extranjero.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block mb-2 text-sm font-medium text-gray-900">
+                        Descripción de los gastos en prestación de servicios:
+                        <span className="text-red-500 ml-1">*</span>
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={localFormData.justificacionServicios.descripcion}
+                        onChange={(e) =>
+                          handleJustificacionChange(
+                            "justificacionServicios",
+                            e.target.value,
+                          )
+                        }
+                        className={`block p-2.5 w-full text-sm bg-gray-50 rounded-lg border focus:ring-primary-500 focus:border-primary-500 ${
+                          getError("justificacionServicios")
+                            ? "border-red-500"
+                            : "border-gray-300"
+                        }`}
+                        placeholder="Describa los gastos en prestación de servicios..."
+                        maxLength={1000}
+                        style={{ color: "#000" }}
+                      />
+                      {getError("justificacionServicios") && (
+                        <p className="text-red-500 text-xs mt-1">
+                          {getError("justificacionServicios")}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* THE FIX: Using the function instead of manual HTML */}
+                    {renderFilesSection("justificacionServicios", "archivosServicios", "Documentos de respaldo para gastos en prestación de servicios")}
+                  </div>
+                </div>
+
+                {/* 2. Gasto en pago de remuneraciones */}
+                <div className="border border-gray-200 rounded-lg p-6 bg-gray-50">
+                  <h4 className="text-lg font-semibold text-gray-900 mb-4">
+                    2. Gasto en pago de remuneraciones
+                  </h4>
+                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
+                    <div className="flex items-start">
+                      <svg
+                        className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path
+                          fillRule="evenodd"
+                          d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
+                          clipRule="evenodd"
+                        />
+                      </svg>
+                      <p className="text-yellow-800 text-sm">
+                        <strong>Recordar:</strong> Deberá adjuntar
+                        adicionalmente contrato de trabajo, liquidaciones de
+                        sueldo y documentos que respalden el pago de las leyes
+                        sociales.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block mb-2 text-sm font-medium text-gray-900">
+                        Descripción de los gastos en pago de remuneraciones:
+                        <span className="text-red-500 ml-1">*</span>
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={
+                          localFormData.justificacionRemuneraciones.descripcion
+                        }
+                        onChange={(e) =>
+                          handleJustificacionChange(
+                            "justificacionRemuneraciones",
+                            e.target.value,
+                          )
+                        }
+                        className={`block p-2.5 w-full text-sm bg-gray-50 rounded-lg border focus:ring-primary-500 focus:border-primary-500 ${
+                          getError("justificacionRemuneraciones")
+                            ? "border-red-500"
+                            : "border-gray-300"
+                        }`}
+                        placeholder="Describa los gastos en pago de remuneraciones..."
+                        maxLength={1000}
+                        style={{ color: "#000" }}
+                      />
+                      {getError("justificacionRemuneraciones") && (
+                        <p className="text-red-500 text-xs mt-1">
+                          {getError("justificacionRemuneraciones")}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* THE FIX: Using the function instead of manual HTML */}
+                    {renderFilesSection("justificacionRemuneraciones", "archivosRemuneraciones", "Documentos de respaldo para contratación de personal remunerado")}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+          <div className="text-center text-gray-600 text-sm">
+            <p>
+              Use los botones "Siguiente" y "Atrás" en la parte inferior del
+              formulario para navegar
             </p>
-
-            {/* 1. Gasto en prestación de servicios */}
-            <div className="border border-gray-200 rounded-lg p-6 bg-gray-50">
-              <h4 className="text-lg font-semibold text-gray-900 mb-4">
-                1. Gasto en prestación de servicios (a honorarios)
-              </h4>
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-                <div className="flex items-start">
-                  <svg
-                    className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  <p className="text-yellow-800 text-sm">
-                    <strong>Recordar:</strong> Deberá adjuntar adicionalmente
-                    currículum vitae debidamente firmado y certificado de
-                    título, que deberá estar debidamente registrado y
-                    reconocido, si este ha sido obtenido en el extranjero.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block mb-2 text-sm font-medium text-gray-900">
-                    Descripción de los gastos en prestación de servicios:
-                    <span className="text-red-500 ml-1">*</span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={localFormData.justificacionServicios.descripcion}
-                    onChange={(e) =>
-                      handleJustificacionChange(
-                        "justificacionServicios",
-                        e.target.value,
-                      )
-                    }
-                    className={`block p-2.5 w-full text-sm bg-gray-50 rounded-lg border focus:ring-primary-500 focus:border-primary-500 ${
-                      getError("justificacionServicios")
-                        ? "border-red-500"
-                        : "border-gray-300"
-                    }`}
-                    placeholder="Describa los gastos en prestación de servicios..."
-                    maxLength={1000}
-                    style={{ color: "#000" }}
-                  />
-                  {getError("justificacionServicios") && (
-                    <p className="text-red-500 text-xs mt-1">
-                      {getError("justificacionServicios")}
-                    </p>
-                  )}
-                </div>
-
-                {/* THE FIX: Using the function instead of manual HTML */}
-                {renderFilesSection(
-                  "justificacionServicios",
-                  "archivosServicios",
-                  "servicios_file",
-                )}
-              </div>
-            </div>
-
-            {/* 2. Gasto en pago de remuneraciones */}
-            <div className="border border-gray-200 rounded-lg p-6 bg-gray-50">
-              <h4 className="text-lg font-semibold text-gray-900 mb-4">
-                2. Gasto en pago de remuneraciones
-              </h4>
-              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-4">
-                <div className="flex items-start">
-                  <svg
-                    className="w-5 h-5 text-yellow-600 mr-2 mt-0.5 flex-shrink-0"
-                    fill="currentColor"
-                    viewBox="0 0 20 20"
-                  >
-                    <path
-                      fillRule="evenodd"
-                      d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-                      clipRule="evenodd"
-                    />
-                  </svg>
-                  <p className="text-yellow-800 text-sm">
-                    <strong>Recordar:</strong> Deberá adjuntar adicionalmente
-                    contrato de trabajo, liquidaciones de sueldo y documentos
-                    que respalden el pago de las leyes sociales.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div>
-                  <label className="block mb-2 text-sm font-medium text-gray-900">
-                    Descripción de los gastos en pago de remuneraciones:
-                    <span className="text-red-500 ml-1">*</span>
-                  </label>
-                  <textarea
-                    rows={4}
-                    value={
-                      localFormData.justificacionRemuneraciones.descripcion
-                    }
-                    onChange={(e) =>
-                      handleJustificacionChange(
-                        "justificacionRemuneraciones",
-                        e.target.value,
-                      )
-                    }
-                    className={`block p-2.5 w-full text-sm bg-gray-50 rounded-lg border focus:ring-primary-500 focus:border-primary-500 ${
-                      getError("justificacionRemuneraciones")
-                        ? "border-red-500"
-                        : "border-gray-300"
-                    }`}
-                    placeholder="Describa los gastos en pago de remuneraciones..."
-                    maxLength={1000}
-                    style={{ color: "#000" }}
-                  />
-                  {getError("justificacionRemuneraciones") && (
-                    <p className="text-red-500 text-xs mt-1">
-                      {getError("justificacionRemuneraciones")}
-                    </p>
-                  )}
-                </div>
-
-                {/* THE FIX: Using the function instead of manual HTML */}
-                {renderFilesSection(
-                  "justificacionRemuneraciones",
-                  "archivosRemuneraciones",
-                  "remuneraciones_file",
-                )}
-              </div>
-            </div>
           </div>
         </div>
-
-        <div className="text-center text-gray-600 text-sm">
-          <p>
-            Use los botones "Siguiente" y "Atrás" en la parte inferior del
-            formulario para navegar
-          </p>
-        </div>
-      </div>
+      )}
     </div>
   );
 };
-
 export default Formulario2B7;
