@@ -51,11 +51,25 @@ const ProtectedAdminRoute = () => {
   const adminToken = localStorage.getItem("admin_access_token");
   const adminUser = localStorage.getItem("admin_user");
 
-  return adminToken && adminUser ? (
-    <Outlet />
-  ) : (
-    <Navigate to="/admin" replace />
-  );
+  if (!adminToken || !adminUser) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  // Check if token is expired by decoding the JWT payload
+  try {
+    const payload = JSON.parse(atob(adminToken.split('.')[1]));
+    if (payload.exp && payload.exp * 1000 < Date.now()) {
+      localStorage.removeItem("admin_access_token");
+      localStorage.removeItem("admin_refresh_token");
+      localStorage.removeItem("admin_user");
+      return <Navigate to="/admin" replace />;
+    }
+  } catch (e) {
+    // If token can't be decoded, redirect to login
+    return <Navigate to="/admin" replace />;
+  }
+
+  return <Outlet />;
 };
 function App() {
   return (
@@ -77,7 +91,7 @@ function App() {
               <Route path="/postulacionmenu/:concursoId" element={<PostularMainPage />} />
               <Route path="/detalle-postulacion/:concursoId" element={<DetallePostulacion />} />
 
-              //FORMF2A
+              {/* FORM F2A */}
               <Route path="/form2a/:concursoId" element={<Form2ALayout />}>
                 <Route index element={<Navigate to="paso1" replace />} />
                 <Route path="paso1" element={<Formulario2A1 />} />
@@ -87,7 +101,7 @@ function App() {
                 <Route path="paso5" element={<Formulario2A5 />} />
                 <Route path="paso6" element={<Formulario2A6 />} />
               </Route>
-              //FORMF2B
+              {/* FORM F2B */}
               <Route path="/form2b/:concursoId" element={<Form2BLayout />}>
                 <Route index element={<Navigate to="paso1" replace />} />
                 <Route path="paso1" element={<Formulario2B1 />} />

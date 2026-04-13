@@ -7,6 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
 from .models import Form2ASubmission, Form2BSubmission
 from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer
+from django.utils import timezone
 
 class Form2AViewSet(viewsets.ModelViewSet):
     serializer_class = Form2ASubmissionSerializer
@@ -28,10 +29,7 @@ class Form2AViewSet(viewsets.ModelViewSet):
     # --- HELPER FUNCTION TO SAVE FILES (Reusable) ---
     def _handle_files(self, request, instance):
         if not request.FILES:
-            print("[Form2A] No physical files found in request.")
             return
-
-        print(f" [Form2A] Files Received: {list(request.FILES.keys())}")
 
         # Prepare JSON copies
         updated_paso2 = instance.paso2_data.copy() if instance.paso2_data else {}
@@ -55,11 +53,9 @@ class Form2AViewSet(viewsets.ModelViewSet):
                 default_storage.delete(file_path)
             saved_path = default_storage.save(file_path, ContentFile(file_obj.read()))
             file_url = default_storage.url(saved_path)
-            
-            print(f"File Saved: {file_url}")
 
-            # 3. Map to JSON
-            if field_name == 'documento_representacion' or 'representacion' in field_name:
+            # 3. Map to JSON — Bug 3.3 fix: explicit parentheses for operator precedence
+            if field_name == 'documento_representacion' or field_name == 'representacion':
                 updated_paso2['documento_representacion'] = file_url
                 should_save = True
             elif field_name in STEP_6_FIELDS or field_name.startswith('doc'):
@@ -71,20 +67,22 @@ class Form2AViewSet(viewsets.ModelViewSet):
             instance.paso2_data = updated_paso2
             instance.paso6_data = updated_paso6
             instance.save()
-            print(" [Form2A] Files linked to database JSON.")
 
     # --- CREATE (Used when saving new draft) ---
     def perform_create(self, serializer):
-        # 1. Save the basic form data first
         instance = serializer.save(user=self.request.user)
-        # 2. THEN handle the files
+        # Bug 3.4 fix: Set fecha_envio when submitting
+        if instance.estado == 'enviada' and not instance.fecha_envio:
+            instance.fecha_envio = timezone.now()
+            instance.save(update_fields=['fecha_envio'])
         self._handle_files(self.request, instance)
 
     # --- UPDATE (Used when editing) ---
     def perform_update(self, serializer):
-        # 1. Save the basic form data first
         instance = serializer.save()
-        # 2. THEN handle the files
+        if instance.estado == 'enviada' and not instance.fecha_envio:
+            instance.fecha_envio = timezone.now()
+            instance.save(update_fields=['fecha_envio'])
         self._handle_files(self.request, instance)
 
 
@@ -110,8 +108,6 @@ class Form2BViewSet(viewsets.ModelViewSet):
         if not request.FILES:
             return
 
-        print(f"[Form2B] Files Received: {list(request.FILES.keys())}")
-
         # Prepare JSON copy for Step 7
         updated_paso7 = instance.paso7_data.copy() if instance.paso7_data else {}
         should_save = False
@@ -127,8 +123,6 @@ class Form2BViewSet(viewsets.ModelViewSet):
                 default_storage.delete(file_path)
             saved_path = default_storage.save(file_path, ContentFile(file_obj.read()))
             file_url = default_storage.url(saved_path)
-            
-            print(f"File Saved: {file_url}")
 
             # 3. Map to JSON (All Form 2B files go to paso7_data)
             updated_paso7[field_name] = file_url
@@ -138,12 +132,18 @@ class Form2BViewSet(viewsets.ModelViewSet):
         if should_save:
             instance.paso7_data = updated_paso7
             instance.save()
-            print("[Form2B] Files linked to database JSON.")
 
     def perform_create(self, serializer):
         instance = serializer.save(user=self.request.user)
+        # Bug 3.4 fix: Set fecha_envio when submitting
+        if instance.estado == 'enviada' and not instance.fecha_envio:
+            instance.fecha_envio = timezone.now()
+            instance.save(update_fields=['fecha_envio'])
         self._handle_files(self.request, instance)
 
     def perform_update(self, serializer):
         instance = serializer.save()
+        if instance.estado == 'enviada' and not instance.fecha_envio:
+            instance.fecha_envio = timezone.now()
+            instance.save(update_fields=['fecha_envio'])
         self._handle_files(self.request, instance)

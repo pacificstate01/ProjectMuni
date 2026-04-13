@@ -74,16 +74,87 @@ const Formulario2A1 = () => {
     };
   }, [localFormData, errors]);
 
+  // Bug 4.1 fix: Add input sanitization to prevent XSS
+  const validateText = (value) => {
+    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_@]/g, '');
+  };
+
+  // Format RUT as user types: 12.345.678-9
+  const formatRut = (value) => {
+    // Remove everything except digits and kK
+    let clean = value.replace(/[^0-9kK]/g, '').toUpperCase();
+    // Limit to 9 chars max (8 digits + 1 verifier)
+    if (clean.length > 9) clean = clean.slice(0, 9);
+    
+    if (clean.length <= 1) return clean;
+    
+    // Split body and verifier
+    const verifier = clean.slice(-1);
+    const body = clean.slice(0, -1);
+    
+    // Add dots to body
+    let formatted = '';
+    const reversed = body.split('').reverse();
+    reversed.forEach((char, i) => {
+      if (i > 0 && i % 3 === 0) formatted = '.' + formatted;
+      formatted = char + formatted;
+    });
+    
+    return `${formatted}-${verifier}`;
+  };
+
+  const handleRutChange = (value) => {
+    const formatted = formatRut(value);
+    const updatedData = { ...localFormData, rut: formatted };
+    setLocalFormData(updatedData);
+    updateStepFormData('form2A', 'paso1', 'rut', formatted);
+    if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
+  };
+
+  // Format Phone as user types: +56 9 1234 5678
+  const formatPhone = (value) => {
+    let numbers = value.replace(/[^0-9]/g, '');
+    
+    // Auto-prepend 56 if user starts typing 9 (standard mobile prefix)
+    if (numbers.length === 1 && numbers[0] === '9') {
+      numbers = '569';
+    }
+    
+    if (numbers.length > 11) numbers = numbers.slice(0, 11);
+    if (numbers.length === 0) return '';
+
+    if (numbers.length <= 2) {
+      return '+' + numbers;
+    } else if (numbers.length <= 3) {
+      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2);
+    } else if (numbers.length <= 7) {
+      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2, 3) + ' ' + numbers.slice(3);
+    } else {
+      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2, 3) + ' ' + numbers.slice(3, 7) + ' ' + numbers.slice(7);
+    }
+  };
+
+  const handlePhoneChange = (value) => {
+    const formatted = formatPhone(value);
+    const updatedData = { ...localFormData, telefono: formatted };
+    setLocalFormData(updatedData);
+    updateStepFormData('form2A', 'paso1', 'telefono', formatted);
+    if (errors.telefono) setErrors(prev => ({ ...prev, telefono: '' }));
+  };
+
   const handleInputChange = (field, value) => {
+    // Sanitize text fields (skip dates, selects, and rut)
+    const sanitizedValue = (field === 'fecha_decreto' || field === 'certificado_fecha' || field === 'tipo_cuenta' || field === 'banco')
+      ? value
+      : validateText(value);
+    
     const updatedData = {
       ...localFormData,
-      [field]: value
+      [field]: sanitizedValue
     };
     
     setLocalFormData(updatedData);
-    
-   
-    updateStepFormData('form2A', 'paso1', field, value);
+    updateStepFormData('form2A', 'paso1', field, sanitizedValue);
     
     if (errors[field]) {
       setErrors(prev => ({
@@ -209,22 +280,19 @@ const Formulario2A1 = () => {
     }
 
     // Directiva validation
+    // Bug 4.2 fix: Directiva validation with indexed error keys
     localFormData.directiva.forEach((row, index) => {
       if (!row.cargo.trim()) {
-        newErrors[`directiva_cargo`] = "Complete todos los cargos en la tabla";
-        return;
+        newErrors[`directiva_${index}_cargo`] = "El cargo es obligatorio";
       }
       if (!row.nombre.trim()) {
-        newErrors[`directiva_nombre`] = "Complete todos los nombres en la tabla";
-        return;
+        newErrors[`directiva_${index}_nombre`] = "El nombre es obligatorio";
       }
       if (!row.cedula.trim()) {
-        newErrors[`directiva_cedula`] = "Complete todas las cédulas en la tabla";
-        return;
+        newErrors[`directiva_${index}_cedula`] = "La cédula es obligatoria";
       }
       if (!row.telefono.trim()) {
-        newErrors[`directiva_telefono`] = "Complete todos los teléfonos en la tabla";
-        return;
+        newErrors[`directiva_${index}_telefono`] = "El teléfono es obligatorio";
       }
     });
 
@@ -308,8 +376,9 @@ const Formulario2A1 = () => {
             <input
               type="text"
               value={localFormData.rut}
-              onChange={(e) => handleInputChange("rut", e.target.value)}
+              onChange={(e) => handleRutChange(e.target.value)}
               placeholder="12.345.678-9"
+              maxLength={12}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("rut") ? "border-red-500" : "border-gray-300"
               }`}
@@ -345,7 +414,9 @@ const Formulario2A1 = () => {
             <input
               type="text"
               value={localFormData.telefono}
-              onChange={(e) => handleInputChange("telefono", e.target.value)}
+              onChange={(e) => handlePhoneChange(e.target.value)}
+              placeholder="+56 9 1234 5678"
+              maxLength={16} // +56 9 1234 5678 -> 15 chars + extra safety
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("telefono") ? "border-red-500" : "border-gray-300"
               }`}
@@ -475,6 +546,7 @@ const Formulario2A1 = () => {
               value={localFormData.numero_cuenta}
               onChange={(e) => handleInputChange("numero_cuenta", e.target.value)}
               placeholder="Número de cuenta bancaria"
+              maxLength={20}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                 getError("numero_cuenta") ? "border-red-500" : "border-gray-300"
               }`}
@@ -510,7 +582,9 @@ const Formulario2A1 = () => {
             10. Miembros de la Directiva: *
           </h3>
 
-          {(getError("directiva_cargo") || getError("directiva_nombre") || getError("directiva_cedula") || getError("directiva_telefono")) && (
+          {localFormData.directiva.some((_, i) => 
+            getError(`directiva_${i}_cargo`) || getError(`directiva_${i}_nombre`) || getError(`directiva_${i}_cedula`) || getError(`directiva_${i}_telefono`)
+          ) && (
             <div className="bg-red-50 border border-red-200 rounded p-2">
               <p className="text-red-600 text-sm font-medium">Complete todos los campos en la tabla de directiva</p>
             </div>
@@ -546,7 +620,7 @@ const Formulario2A1 = () => {
                         value={row.cargo}
                         onChange={(e) => updateRow(index, "cargo", e.target.value)}
                         className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                          (getError("directiva_cargo")) ? "bg-red-50" : ""
+                          (getError(`directiva_${index}_cargo`)) ? "bg-red-50" : ""
                         }`}
                         style={{ color: "#000" }}
                       />
@@ -557,7 +631,7 @@ const Formulario2A1 = () => {
                         value={row.nombre}
                         onChange={(e) => updateRow(index, "nombre", e.target.value)}
                         className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                          (getError("directiva_nombre")) ? "bg-red-50" : ""
+                          (getError(`directiva_${index}_nombre`)) ? "bg-red-50" : ""
                         }`}
                         style={{ color: "#000" }}
                       />
@@ -568,7 +642,7 @@ const Formulario2A1 = () => {
                         value={row.cedula}
                         onChange={(e) => updateRow(index, "cedula", e.target.value)}
                         className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                          (getError("directiva_cedula")) ? "bg-red-50" : ""
+                          (getError(`directiva_${index}_cedula`)) ? "bg-red-50" : ""
                         }`}
                         style={{ color: "#000" }}
                       />
@@ -579,7 +653,7 @@ const Formulario2A1 = () => {
                         value={row.telefono}
                         onChange={(e) => updateRow(index, "telefono", e.target.value)}
                         className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                          (getError("directiva_telefono")) ? "bg-red-50" : ""
+                          (getError(`directiva_${index}_telefono`)) ? "bg-red-50" : ""
                         }`}
                         style={{ color: "#000" }}
                       />

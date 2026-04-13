@@ -294,6 +294,7 @@ const Formulario2A3 = () => {
               : "border-gray-300"
           }`}
           placeholder="Describa cómo su institución colabora con las funciones municipales..."
+          maxLength={2000}
           style={{ color: "#000" }}
         ></textarea>
         {getError("colaboracion_municipal") && (

@@ -83,7 +83,7 @@ const DetallePostulacion = () => {
     if (typeof url !== 'string') return null;
 
     // 1. DEFINE YOUR BACKEND URL
-    const API_BASE_URL = "http://localhost:8000"; 
+    const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"; 
 
     // 2. CONSTRUCT THE FULL URL
     let fullUrl = url;

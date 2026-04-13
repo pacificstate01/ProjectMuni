@@ -4,9 +4,6 @@ import { useAuth } from '../context/authContext';
 const ProtectedRoute = () => {
   const { isAuthenticated, loading } = useAuth();
   
-  console.log('ProtectedRoute - loading:', loading, 'isAuthenticated:', isAuthenticated);
-
-  
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -14,14 +11,11 @@ const ProtectedRoute = () => {
       </div>
     );
   }
-  
 
   if (!isAuthenticated) {
-    console.log('Not authenticated');
     return <Navigate to="/sinpermiso" replace />;
   }
   
-  console.log('Authenticated - rendering protected content');
   return <Outlet />;
 };
 

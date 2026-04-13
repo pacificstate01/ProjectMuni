@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
 
+
 const Form2BLayout = () => {
   const { concursoId } = useParams();
   const location = useLocation();
@@ -205,9 +206,14 @@ const Form2BLayout = () => {
 
     ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"].forEach(
       (step) => {
+        // Filter out null values (from cleared file keys) before stringifying
+        const stepData = form2BData[step]?.formData || {};
+        const cleanedData = Object.fromEntries(
+          Object.entries(stepData).filter(([_, v]) => v !== null)
+        );
         formData.append(
           `${step}_data`,
-          JSON.stringify(form2BData[step]?.formData || {}),
+          JSON.stringify(cleanedData),
         );
       },
     );
@@ -278,23 +284,35 @@ const Form2BLayout = () => {
   };
 
   const handleSubmitForm = async () => {
-    const validationEvent = new CustomEvent("validateStep", {
-      detail: { step: currentStep },
+    // Issue 6.2 fix: Validate ALL steps, not just the current one
+    const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"];
+    
+    // Dispatch validation for all steps
+    allSteps.forEach((step) => {
+      window.dispatchEvent(new CustomEvent("validateStep", { detail: { step } }));
     });
-    window.dispatchEvent(validationEvent);
+    
     setTimeout(async () => {
-      if (stepValidationRef.current[currentStep]) {
+      const failedSteps = allSteps.filter(
+        (step) => !stepValidationRef.current[step]
+      );
+      
+      if (failedSteps.length === 0) {
         const result = await showConfirmationDialog();
         if (result.isConfirmed) await handleFinalSubmissionForm2B();
       } else {
+        const stepNumbers = failedSteps.map((s) => s.replace("paso", "")).join(", ");
         await Swal.fire({
           title: "Formulario incompleto",
-          text: "Complete todos los campos.",
+          text: `Los siguientes pasos tienen errores: ${stepNumbers}. Complete todos los campos requeridos.`,
           icon: "warning",
         });
+        // Navigate to the first failed step
+        const firstFailed = parseInt(failedSteps[0].replace("paso", ""));
+        navigate(`/form2b/${concursoId}/paso${firstFailed}`);
         window.scrollTo(0, 0);
       }
-    }, 50);
+    }, 150);
   };
   if (initialLoading) {
     return (
@@ -310,13 +328,13 @@ const Form2BLayout = () => {
   }
 
   return (
-    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
+    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100 transition-colors">
+      <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden transition-colors">
         <div className="relative border-b border-gray-200 py-4 px-8">
           <div className="flex justify-start mb-2">
             <div>
               <img
-                src="../../images/Picture1.png"
+                src="/images/Picture1.png"
                 alt="Logo"
                 className="h-auto w-auto"
               />
@@ -339,7 +357,8 @@ const Form2BLayout = () => {
                 </button>
               ))}
             </div>
-            <div className="space-x-2 flex-col">
+            <div className="space-x-2 flex items-center">
+
               <button
                 onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
                 className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
@@ -359,11 +378,11 @@ const Form2BLayout = () => {
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.B
           </p>
-          <div className="mt-2">
-            <span className="text-blue-800 text-lg font-bold">
+          <div className="mt-2 text-blue-800 text-lg font-bold">
+            <span>
               SUBVENCIONES MUNICIPALES AÑO 20
             </span>
-            <span className="text-blue-800 text-lg font-bold ml-1">
+            <span className="ml-1">
               {currentYear}
             </span>
           </div>
@@ -380,7 +399,7 @@ const Form2BLayout = () => {
         )}
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          <Outlet context={{ concursoId }} />
+          <Outlet context={{ concursoId, stepValidation, setStepValidation }} />
 
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
             {/* BACK BUTTON - Using Slate/Gray with a border */}

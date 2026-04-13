@@ -214,7 +214,7 @@ const CreateInspectorForm = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
-                src="../images/1-logo-muniarica-vertical-azul.png"
+                src="/images/1-logo-muniarica-vertical-azul.png"
                 alt="Logo"
                 className="h-50 w-50"
               />
@@ -512,7 +512,7 @@ const CreateInspectorForm = () => {
             <div className="text-center text-sm text-gray-600">
               <div className="flex justify-center mb-4">
                 <img
-                  src="../images/1-logo-muniarica-horizontal-azul.png"
+                  src="/images/1-logo-muniarica-horizontal-azul.png"
                   alt="Logo"
                   className="h-20"
                 />

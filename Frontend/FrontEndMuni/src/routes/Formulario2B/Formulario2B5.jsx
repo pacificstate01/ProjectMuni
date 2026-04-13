@@ -554,20 +554,7 @@ const Formulario2B5 = () => {
                   <span className="text-red-500 text-sm">
                     {getError("registroFotografico")}
                   </span>
-                  <span className="text-gray-500 teFecha de presentación de rendición *	Sitio web publicación rendición *
-20
-				
-	
-	
-20
-				
-	
-	
-20
-				
-	
-	
-xt-sm">
+                  <span className="text-gray-500 text-sm">
                     {characterCounts.registroFotografico}/500 caracteres
                   </span>
                 </div>

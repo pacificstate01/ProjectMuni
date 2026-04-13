@@ -168,6 +168,7 @@ const Formulario2A5 = () => {
       }
     }
     setLocalFormData((prev) => ({
+      ...prev,
       haParticipado: value,
       historial_proyectos:
         value === false
@@ -334,7 +335,7 @@ const Formulario2A5 = () => {
     const haParticipado = localFormData?.haParticipado;
     if (haParticipado === false) {
       setErrors(newErrors);
-      return Object.keys(newErrors.general).length === 0;
+      return Object.keys(newErrors).length === 0;
     }
     if (haParticipado !== false) {
       const hasCompleteData = localFormData.historial_proyectos.some(
@@ -548,6 +549,7 @@ const Formulario2A5 = () => {
                         }
                         className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                         placeholder="Nombre del proyecto..."
+                        maxLength={200}
                         style={{ color: "#000" }}
                       />
                       {getError("project", index) && (
@@ -567,6 +569,7 @@ const Formulario2A5 = () => {
                         }
                         className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                         placeholder="Fuente de financiamiento..."
+                        maxLength={100}
                         style={{ color: "#000" }}
                       />
                       {getError("financing", index) && (
@@ -582,10 +585,11 @@ const Formulario2A5 = () => {
                         type="text"
                         value={row.amount}
                         onChange={(e) =>
-                          handleInputChange(index, "amount", e.target.value)
+                          handleInputChange(index, "amount", e.target.value.replace(/[^0-9]/g, ''))
                         }
                         className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                         placeholder="Ej: 500000"
+                        maxLength={15}
                         style={{ color: "#000" }}
                       />
                       {getError("amount", index) && (
@@ -673,6 +677,7 @@ const Formulario2A5 = () => {
                         }
                         className="w-full px-3 py-2 border-0 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded"
                         placeholder="https://..."
+                        maxLength={200}
                         style={{ color: "#000" }}
                       />
                       {getError("website", index) && (

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -101,19 +101,38 @@ const handleServiciosChange = (value) => {
         // User confirmed - clear everything
         setIncluyeServicios(false);
         
-        // Clear description and files
+        // Clear descriptions and archivos arrays
         updateStepFormData("form2B", "paso7", "justificacionServicios", {
           descripcion: "",
           archivos: []
+        });
+        updateStepFormData("form2B", "paso7", "justificacionRemuneraciones", {
+          descripcion: "",
+          archivos: []
+        });
+        
+        // Clear all file URL keys from formData (servicios_file_0, remuneraciones_file_0, etc.)
+        const currentFormData = getFormData("form2B").paso7?.formData || {};
+        Object.keys(currentFormData).forEach(key => {
+          if (key.startsWith("servicios_file") || key.startsWith("remuneraciones_file")) {
+            updateStepFormData("form2B", "paso7", key, null);
+          }
+        });
+        
+        // Clear all file objects from the files bucket
+        const currentFiles = getFormData("form2B").paso7?.files || {};
+        Object.keys(currentFiles).forEach(key => {
+          if (key.startsWith("servicios_file") || key.startsWith("remuneraciones_file")) {
+            updateStepFile("form2B", "paso7", key, null);
+          }
         });
         
         // Clear local state
         setLocalFormData(prev => ({
           ...prev,
-          justificacionServicios: { descripcion: "", archivos: [] }
+          justificacionServicios: { descripcion: "", archivos: [] },
+          justificacionRemuneraciones: { descripcion: "", archivos: [] }
         }));
-        
-        // REMOVED: getNewFilesForSection and updateStepFile lines
         
         updateStepFormData("form2B", "paso7", "incluyeServiciosHonorarios", false);
       } else {
@@ -129,16 +148,19 @@ const handleServiciosChange = (value) => {
 };
 
   // --- 3. THE BRIDGE: LOAD SAVED FILES FROM DB TO ARRAYS ---
-  // The backend saves files as "servicios_file_XYZ": "URL".
-  // This effect gathers them into the 'archivos' array so they appear in Blue.
+  // This effect runs ONCE on load to gather backend-saved URLs into the archivos array.
+  // We use a ref to prevent it from re-running and overwriting locally-added files.
+  const initialFileLoadDone = useRef(false);
   useEffect(() => {
+    if (initialFileLoadDone.current) return; // Don't overwrite after initial load
     if (Object.keys(existingFormData).length > 0) {
+      initialFileLoadDone.current = true;
       const serviciosUrls = [];
       const remuneracionesUrls = [];
 
       Object.keys(existingFormData).forEach((key) => {
         const value = existingFormData[key];
-        // Check if it's a file URL string
+        // Check if it's a file URL string saved by the backend
         if (
           typeof value === "string" &&
           (value.startsWith("/media/") || value.startsWith("http"))
@@ -151,17 +173,20 @@ const handleServiciosChange = (value) => {
         }
       });
 
-      setLocalFormData((prev) => ({
-        ...prev,
-        justificacionServicios: {
-          ...prev.justificacionServicios,
-          archivos: serviciosUrls,
-        },
-        justificacionRemuneraciones: {
-          ...prev.justificacionRemuneraciones,
-          archivos: remuneracionesUrls,
-        },
-      }));
+      // Only update if we actually found saved URLs
+      if (serviciosUrls.length > 0 || remuneracionesUrls.length > 0) {
+        setLocalFormData((prev) => ({
+          ...prev,
+          justificacionServicios: {
+            ...prev.justificacionServicios,
+            archivos: serviciosUrls.length > 0 ? serviciosUrls : prev.justificacionServicios.archivos,
+          },
+          justificacionRemuneraciones: {
+            ...prev.justificacionRemuneraciones,
+            archivos: remuneracionesUrls.length > 0 ? remuneracionesUrls : prev.justificacionRemuneraciones.archivos,
+          },
+        }));
+      }
     }
   }, [existingFormData]);
 
@@ -197,7 +222,7 @@ const handleServiciosChange = (value) => {
     const newErrors = {};
     if (!concursoId) newErrors.concurso_id = "ID del concurso no encontrado";
 
-    // Validate Budget
+    // Validate Budget items
     localFormData.presupuesto.forEach((categoria, categoriaIndex) => {
       categoria.items.forEach((item, itemIndex) => {
         if (!item.detalle.trim())
@@ -212,26 +237,43 @@ const handleServiciosChange = (value) => {
       });
     });
 
-    // Validate Descriptions
-    if (!localFormData.justificacionServicios.descripcion.trim()) {
-      newErrors.justificacionServicios =
-        "La descripción de servicios es obligatoria";
-    }
-    if (!localFormData.justificacionRemuneraciones.descripcion.trim()) {
-      newErrors.justificacionRemuneraciones =
-        "La descripción de remuneraciones es obligatoria";
+    // Bug 1.5 fix: Budget mismatch must block submission
+    if (budgetError) {
+      newErrors.budgetMismatch = budgetError;
     }
 
-    // Validate Files (Check SAVED + NEW)
-    const totalServicios = localFormData.justificacionServicios?.archivos?.length || 0;
-const totalRemuneraciones = localFormData.justificacionRemuneraciones?.archivos?.length || 0;
+    // Bug 1.4 fix: Validate the Sí/No toggle is answered
+    if (incluyeServicios === null) {
+      newErrors.incluyeServicios = "Debe indicar si el proyecto contempla gasto en prestación de servicios";
+    }
 
-if (totalServicios !== 10) {
-  newErrors.archivosServicios = `Debe adjuntar exactamente 10 archivos. Actualmente: ${totalServicios}`;
-}
-if (totalRemuneraciones !== 10) {
-  newErrors.archivosRemuneraciones = `Debe adjuntar exactamente 10 archivos. Actualmente: ${totalRemuneraciones}`;
-}
+    // Bug 1.3 fix: Only validate descriptions & files when toggle is "Sí"
+    if (incluyeServicios === true) {
+      // Validate Descriptions
+      if (!localFormData.justificacionServicios.descripcion.trim()) {
+        newErrors.justificacionServicios =
+          "La descripción de servicios es obligatoria";
+      }
+      if (!localFormData.justificacionRemuneraciones.descripcion.trim()) {
+        newErrors.justificacionRemuneraciones =
+          "La descripción de remuneraciones es obligatoria";
+      }
+
+      // Bug 1.2 fix: Validate files — at least 1, up to MAX
+      const totalServicios = localFormData.justificacionServicios?.archivos?.length || 0;
+      const totalRemuneraciones = localFormData.justificacionRemuneraciones?.archivos?.length || 0;
+
+      if (totalServicios === 0) {
+        newErrors.archivosServicios = "Debe adjuntar al menos 1 archivo de respaldo para servicios";
+      } else if (totalServicios > MAX_FILES_SERVICIOS) {
+        newErrors.archivosServicios = `Máximo ${MAX_FILES_SERVICIOS} archivos. Actualmente: ${totalServicios}`;
+      }
+      if (totalRemuneraciones === 0) {
+        newErrors.archivosRemuneraciones = "Debe adjuntar al menos 1 archivo de respaldo para remuneraciones";
+      } else if (totalRemuneraciones > MAX_FILES_REMUNERACIONES) {
+        newErrors.archivosRemuneraciones = `Máximo ${MAX_FILES_REMUNERACIONES} archivos. Actualmente: ${totalRemuneraciones}`;
+      }
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -343,11 +385,13 @@ if (totalRemuneraciones !== 10) {
   };
 
   // --- 9. FILE HANDLERS (YOUR LOGIC) ---
+  // Bug 1.1 fix: Use updateStepFile for binary files so they survive JSON.stringify
   const handleFileUpload = (seccion, files) => {
   const currentArchivos = localFormData[seccion]?.archivos || [];
   const newFiles = Array.from(files);
   const totalFiles = currentArchivos.length + newFiles.length;
   const maxFiles = seccion === "justificacionServicios" ? MAX_FILES_SERVICIOS : MAX_FILES_REMUNERACIONES;
+  const prefix = seccion === "justificacionServicios" ? "servicios_file" : "remuneraciones_file";
   
   // Check max limit
   if (totalFiles > maxFiles) {
@@ -363,18 +407,28 @@ if (totalRemuneraciones !== 10) {
     }
   }
   
-  // Add files to the archivos array
+  // Add files to the local archivos array (for UI display)
+  const updatedArchivos = [...currentArchivos, ...newFiles];
   const updatedSection = {
     ...localFormData[seccion],
     descripcion: localFormData[seccion]?.descripcion || "",
-    archivos: [...currentArchivos, ...newFiles]
+    archivos: updatedArchivos
   };
   
   // Update local state
   setLocalFormData(prev => ({ ...prev, [seccion]: updatedSection }));
   
-  // Save to context (this goes to formData, not files)
-  updateStepFormData("form2B", "paso7", seccion, updatedSection);
+  // Save description to formData (JSON-safe, no File objects)
+  updateStepFormData("form2B", "paso7", seccion, {
+    descripcion: updatedSection.descripcion,
+    archivos: updatedArchivos.map(f => (f instanceof File ? f.name : f))
+  });
+  
+  // Sync each NEW File object to the files bucket via updateStepFile
+  newFiles.forEach((file, i) => {
+    const fileKey = `${prefix}_${currentArchivos.length + i}`;
+    updateStepFile("form2B", "paso7", fileKey, file);
+  });
   
   // Clear error if exists
   const errorKey = seccion === "justificacionServicios" ? "archivosServicios" : "archivosRemuneraciones";
@@ -385,6 +439,14 @@ if (totalRemuneraciones !== 10) {
 
   const removeFile = (seccion, indexToRemove) => {
   const currentArchivos = localFormData[seccion]?.archivos || [];
+  const prefix = seccion === "justificacionServicios" ? "servicios_file" : "remuneraciones_file";
+  
+  // Remove the file from the context's files bucket
+  const removedItem = currentArchivos[indexToRemove];
+  if (removedItem instanceof File) {
+    updateStepFile("form2B", "paso7", `${prefix}_${indexToRemove}`, null);
+  }
+  
   const updatedArchivos = currentArchivos.filter((_, index) => index !== indexToRemove);
   
   const updatedSection = {
@@ -393,7 +455,23 @@ if (totalRemuneraciones !== 10) {
   };
   
   setLocalFormData(prev => ({ ...prev, [seccion]: updatedSection }));
-  updateStepFormData("form2B", "paso7", seccion, updatedSection);
+  
+  // Re-sync file keys so they are sequential
+  updateStepFormData("form2B", "paso7", seccion, {
+    descripcion: updatedSection.descripcion,
+    archivos: updatedArchivos.map(f => (f instanceof File ? f.name : f))
+  });
+  
+  // Re-index all remaining File objects in the files bucket
+  updatedArchivos.forEach((file, i) => {
+    if (file instanceof File) {
+      updateStepFile("form2B", "paso7", `${prefix}_${i}`, file);
+    }
+  });
+  // Clear any orphaned keys beyond the new length
+  for (let i = updatedArchivos.length; i < currentArchivos.length; i++) {
+    updateStepFile("form2B", "paso7", `${prefix}_${i}`, null);
+  }
 };
 
   // --- 10. RENDER FILES SECTION ---
@@ -453,9 +531,13 @@ if (totalRemuneraciones !== 10) {
   );
 };
 
-  const getError = (field) => errors[field];
-  console.log("DEBUG - Budget from 2A4:", getFormData("form2A")?.paso4);
-  console.log("DEBUG - Budget from 2B7:", getFormData("form2B")?.paso7);
+  // Bug 5.3 fix: getError now supports indexed keys for budget table
+  const getError = (field, catIdx, itemIdx) => {
+    if (catIdx !== undefined && itemIdx !== undefined) {
+      return errors[`${field}_${catIdx}_${itemIdx}`];
+    }
+    return errors[field];
+  };
   return (
     <div className="p-6">
       {!isBudgetReady ? (
@@ -866,6 +948,10 @@ if (totalRemuneraciones !== 10) {
         No
       </button>
     </div>
+    {/* Bug 1.4: Show error if toggle is unanswered */}
+    {getError("incluyeServicios") && (
+      <p className="text-yellow-300 text-sm mt-2">{getError("incluyeServicios")}</p>
+    )}
   </div>
 </div>
           {/* Justificación de gastos section */}

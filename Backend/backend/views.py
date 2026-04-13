@@ -187,12 +187,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
 
             elif accion == 'rechazar':
                 postulacion.estado = 'rechazada'
-                
-                # Save rejection comment
-                if hasattr(postulacion, 'comentarios_rechazo'):
-                     postulacion.comentarios_rechazo = comentarios
-                elif hasattr(postulacion, 'comentarios_admin'):
-                     postulacion.comentarios_admin = comentarios
+                postulacion.comentarios_admin = comentarios
                 
                 if form2a: form2a.estado = 'rechazada'
                 if form2b: form2b.estado = 'rechazada'
@@ -220,8 +215,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             with transaction.atomic():
                 # 1. Update Parent Postulacion
                 postulacion.estado = 'subsanacion'
-                if hasattr(postulacion, 'comentarios_admin'):
-                    postulacion.comentarios_admin = comentarios
+                postulacion.comentarios_admin = comentarios
                 postulacion.save()
 
                 # 2. Update Form 2A
@@ -280,7 +274,7 @@ def concursos_disponibles(request):
 @permission_classes([IsAuthenticated])
 def admin_stats(request):
     user = request.user
-    if not (user.is_superuser or user.is_staff or hasattr(user, 'can_create_admins') or user.can_create_admins):
+    if not (user.is_superuser or user.is_staff or getattr(user, 'can_create_admins', False)):
         return Response({'error': 'Unauthorized'}, status=403)
     
     stats = {
