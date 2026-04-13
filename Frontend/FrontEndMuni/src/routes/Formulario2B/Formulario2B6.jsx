@@ -9,22 +9,22 @@ const Formulario2B6 = () => {
   const { concursoId } = useOutletContext();
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
-    resultados: Array(5).fill({
+    resultados: Array.from({length: 5}, () => ({
       resultado: '',
       nivelExito: '',
       mediosVerificacion: ''
-    }),
+    })),
     ...existingData.formData 
   });
 
   useEffect(() => {
           if (concursoId) {
-            console.log("Concurso ID in Formulario2B5:", concursoId);
+            console.log("Concurso ID in Formulario2B6:", concursoId);
             setLocalFormData(prev => ({
               ...prev,
               concurso_id: concursoId
             }));
-            updateStepFormData('form2B', 'paso5', 'concurso_id', concursoId);
+            updateStepFormData('form2B', 'paso6', 'concurso_id', concursoId);
           }
         }, [concursoId]);
         const [errors, setErrors] = useState({});

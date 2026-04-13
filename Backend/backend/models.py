@@ -70,6 +70,10 @@ class Postulacion(models.Model):
     form2a_fecha_completado = models.DateTimeField(null=True, blank=True)
     form2b_fecha_completado = models.DateTimeField(null=True, blank=True)
     
+    
+    # ADMIN COMMENTS (for rejection / correction requests)
+    comentarios_admin = models.TextField(blank=True, default='')
+    
     # TIMESTAMPS
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)

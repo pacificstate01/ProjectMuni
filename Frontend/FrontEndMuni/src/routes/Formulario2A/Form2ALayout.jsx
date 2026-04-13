@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
 
+
 const Form2ALayout = () => {
   const { concursoId } = useParams();
   const location = useLocation();
@@ -220,13 +221,22 @@ const Form2ALayout = () => {
     }
   };
 
+
   const handleSubmitForm = async () => {
-    const validationEvent = new CustomEvent("validateStep", {
-      detail: { step: currentStep },
+    // Issue 6.2 fix: Validate ALL steps, not just the current one
+    const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"];
+    
+    // Dispatch validation for all steps
+    allSteps.forEach((step) => {
+      window.dispatchEvent(new CustomEvent("validateStep", { detail: { step } }));
     });
-    window.dispatchEvent(validationEvent);
+    
     setTimeout(async () => {
-      if (stepValidationRef.current[currentStep]) {
+      const failedSteps = allSteps.filter(
+        (step) => !stepValidationRef.current[step]
+      );
+      
+      if (failedSteps.length === 0) {
         const result = await Swal.fire({
           title: "¿Está seguro de enviar el formulario?",
           text: "Una vez enviado, no podrá realizar modificaciones.",
@@ -239,14 +249,18 @@ const Form2ALayout = () => {
         });
         if (result.isConfirmed) await handleFinalSubmissionForm2A();
       } else {
+        const stepNumbers = failedSteps.map((s) => s.replace("paso", "")).join(", ");
         await Swal.fire({
           title: "Formulario incompleto",
-          text: "Complete todos los campos.",
+          text: `Los siguientes pasos tienen errores: ${stepNumbers}. Complete todos los campos requeridos.`,
           icon: "warning",
         });
+        // Navigate to the first failed step
+        const firstFailed = parseInt(failedSteps[0].replace("paso", ""));
+        navigate(`/form2a/${concursoId}/paso${firstFailed}`);
         window.scrollTo(0, 0);
       }
-    }, 50);
+    }, 150);
   };
 
   const hasErrors = Object.keys(stepValidation).some(
@@ -266,14 +280,14 @@ const Form2ALayout = () => {
     );
   }
   return (
-    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
+    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100 transition-colors">
+      <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden transition-colors">
         {/* Header */}
         <div className="relative border-b border-gray-200 py-4 px-8">
           <div className="flex justify-start mb-2">
             <div>
               <img
-                src="../../images/Picture1.png"
+                src="/images/Picture1.png"
                 alt="Logo"
                 className="h-auto w-auto"
               />
@@ -299,9 +313,10 @@ const Form2ALayout = () => {
             
           </div>
           
-          <div className="flex justify-between items-center">
+          <div className="flex justify-between items-center mt-6">
               <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
-              <div className="space-x-1">
+              <div className="space-x-2 flex items-center">
+
                 <button
                   onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
                   className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
@@ -319,11 +334,11 @@ const Form2ALayout = () => {
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.A
           </p>
-          <div className="mt-2">
-            <span className="text-blue-800 text-lg font-bold">
+          <div className="mt-2 text-blue-800 text-lg font-bold">
+            <span>
               SUBVENCIONES MUNICIPALES AÑO 20
             </span>
-            <span className="text-blue-800 text-lg font-bold ml-1">
+            <span className="ml-1">
               {currentYear}
             </span>
           </div>

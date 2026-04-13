@@ -143,7 +143,7 @@ export const adminAPI = {
   // Postulaciones methods
   getPostulaciones: () =>
     adminApi.get("/postulaciones/").then((res) => res.data),
-  getPostulacion: (id) => api.get(`/postulaciones/${id}/`),
+  getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`),
   createPostulacion: (postulacionData) =>
     adminApi.post("/postulaciones/", postulacionData),
   evaluatePostulacion: (id, data) => {
@@ -175,10 +175,9 @@ export const formsAPI = {
   // --- FORM 2A ---
   submitForm2A: (data) => {
     if (data instanceof FormData) {
-      data.append("estado", "enviada");
-      // FIX: Set Content-Type to undefined so browser adds the boundary
+      // Layout already sets estado in the FormData payload
       return api.post("/subvencion/form2a/", data, {
-        headers: { "Content-Type": undefined },
+        headers: { "Content-Type": "multipart/form-data" },
       });
     }
     return api.post("/subvencion/form2a/", { ...data, estado: "enviada" });
@@ -186,9 +185,8 @@ export const formsAPI = {
 
   saveForm2ADraft: (data) => {
     if (data instanceof FormData) {
-      // FIX: Set Content-Type to undefined so browser adds the boundary
       return api.post("/subvencion/form2a/", data, {
-        headers: { "Content-Type": undefined },
+        headers: { "Content-Type": "multipart/form-data" },
       });
     }
     return api.post("/subvencion/form2a/", { ...data, estado: "borrador" });
@@ -204,10 +202,9 @@ export const formsAPI = {
   // --- FORM 2B ---
   submitForm2B: (data) => {
     if (data instanceof FormData) {
-      data.append("estado", "enviada");
-      // FIX: Set Content-Type to undefined
+      // Layout already sets estado in the FormData payload
       return api.post("/subvencion/form2b/", data, {
-        headers: { "Content-Type": undefined },
+        headers: { "Content-Type": "multipart/form-data" },
       });
     }
     return api.post("/subvencion/form2b/", { ...data, estado: "enviada" });
@@ -215,9 +212,8 @@ export const formsAPI = {
 
   saveForm2BDraft: (data) => {
     if (data instanceof FormData) {
-      // FIX: Set Content-Type to undefined
       return api.post("/subvencion/form2b/", data, {
-        headers: { "Content-Type": undefined },
+        headers: { "Content-Type": "multipart/form-data" },
       });
     }
     return api.post("/subvencion/form2b/", { ...data, estado: "borrador" });

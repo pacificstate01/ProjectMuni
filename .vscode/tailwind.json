@@ -1,0 +1,25 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@custom-variant",
+      "description": "Tailwind CSS v4 custom variant definition"
+    },
+    {
+      "name": "@theme",
+      "description": "Tailwind CSS v4 custom theme definition"
+    },
+    {
+      "name": "@utility",
+      "description": "Tailwind CSS v4 utility definition"
+    },
+    {
+      "name": "@source",
+      "description": "Tailwind CSS v4 source definition"
+    },
+    {
+      "name": "@config",
+      "description": "Tailwind CSS config definition"
+    }
+  ]
+}

@@ -76,7 +76,8 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'completa',
             'puede_enviar',
             'form2a_id', 
-            'form2b_id'
+            'form2b_id',
+            'comentarios_admin'
         ]
         read_only_fields = ['usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio']
 

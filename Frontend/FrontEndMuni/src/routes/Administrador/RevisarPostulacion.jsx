@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
 import api, { adminAPI, formsAPI } from '../../services/api'; 
-const API_BASE_URL = 'http://localhost:8000/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const RevisarPostulacion = () => {
   // We use the URL from api.js to ensure consistency
   const { id } = useParams();
@@ -373,6 +373,13 @@ const RevisarPostulacion = () => {
                         className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
                     >
                         Solicitar Corrección
+                    </button>
+
+                    <button 
+                        onClick={() => handleDecision('rechazar')} 
+                        className="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
+                    >
+                        Rechazar
                     </button>
                     
                     <button 

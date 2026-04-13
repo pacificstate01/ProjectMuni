@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../context/authContext';
-import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'; 
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 
 const Registro = () => {
   const navigate = useNavigate();
@@ -25,13 +25,13 @@ const Registro = () => {
   const [loading, setLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState("");
-  
+
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    
+
     if (name === "rut") {
       const onlyNumbers = value.replace(/\D/g, '').slice(0, 8);
       setFormData(prev => ({
@@ -52,7 +52,7 @@ const Registro = () => {
         [name]: type === 'checkbox' ? checked : value
       }));
     }
-    
+
     if (errors[name]) {
       setErrors(prev => ({ ...prev, [name]: '' }));
     }
@@ -72,7 +72,7 @@ const Registro = () => {
     if (formData.identificationType === "rut") {
       if (!formData.rut.trim()) newErrors.rut = "RUT requerido";
       else if (formData.rut.length !== 8) newErrors.rut = "El RUT debe tener 8 dígitos";
-      
+
       if (!formData.rutVerificador.trim()) newErrors.rutVerificador = "Dígito verificador requerido";
       else if (!/^[0-9K]$/i.test(formData.rutVerificador)) newErrors.rutVerificador = "DV debe ser un número o K";
     } else {
@@ -94,7 +94,7 @@ const Registro = () => {
   };
   const validatePassword = (password) => {
     const errors = [];
-    
+
     if (password.length < 8) {
       errors.push("Al menos 8 caracteres");
     }
@@ -110,25 +110,25 @@ const Registro = () => {
     if (!/(?=.*[@$!%*?&])/.test(password)) {
       errors.push("Al menos un carácter especial (@$!%*?&)");
     }
-    
+
     return errors;
   };
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     const formErrors = validateForm();
     if (Object.keys(formErrors).length > 0) {
       setErrors(formErrors);
       return;
     }
-    
+
     setLoading(true);
     setErrors({});
     setSuccessMessage("");
-  
+
     try {
       const registrationData = {
-        username: formData.identificationType === "rut" 
+        username: formData.identificationType === "rut"
           ? `${formData.rut}${formData.rutVerificador.toUpperCase()}`
           : formData.passport,
         contraseña: formData.contraseña,
@@ -137,7 +137,7 @@ const Registro = () => {
         identification_type: formData.identificationType,
         rut: formData.rut,
         rut_verificador: formData.rutVerificador,
-        rut_completo: formData.identificationType === "rut" ? 
+        rut_completo: formData.identificationType === "rut" ?
           `${formData.rut}${formData.rutVerificador.toUpperCase()}` : null,
         passport: formData.passport,
         person_type: formData.personType,
@@ -149,7 +149,7 @@ const Registro = () => {
       };
 
       const result = await register(registrationData);
-      
+
       if (result.success) {
         setSuccessMessage("¡Usuario registrado exitosamente! Redirigiendo al login...");
         setTimeout(() => {
@@ -157,7 +157,7 @@ const Registro = () => {
         }, 2000);
       } else {
         console.log("Backend error:", result.error);
-        setErrors({ general: result.error});
+        setErrors({ general: result.error });
       }
 
       const passwordErrors = validatePassword(formData.contraseña);
@@ -174,7 +174,7 @@ const Registro = () => {
       setLoading(false);
     }
   };
-  
+
   const handleCancel = () => {
     navigate(-1);
   };
@@ -271,9 +271,8 @@ const Registro = () => {
                       name="rut"
                       value={formData.rut}
                       onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                        errors.rut ? 'border-red-500' : 'border-gray-300'
-                      }`}
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.rut ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       placeholder="12345678"
                       disabled={loading}
                       maxLength={8}
@@ -292,9 +291,8 @@ const Registro = () => {
                       name="rutVerificador"
                       value={formData.rutVerificador}
                       onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                        errors.rutVerificador ? 'border-red-500' : 'border-gray-300'
-                      }`}
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.rutVerificador ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       placeholder="K"
                       disabled={loading}
                       maxLength={1}
@@ -315,9 +313,8 @@ const Registro = () => {
                     name="passport"
                     value={formData.passport}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                      errors.passport ? 'border-red-500' : 'border-gray-300'
-                    }`}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.passport ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     placeholder="EJ. AA00251253"
                     disabled={loading}
                   />
@@ -370,9 +367,8 @@ const Registro = () => {
                       name="primerNombre"
                       value={formData.primerNombre}
                       onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                        errors.primerNombre ? 'border-red-500' : 'border-gray-300'
-                      }`}
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.primerNombre ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       placeholder="Primer nombre"
                       disabled={loading}
                     />
@@ -404,9 +400,8 @@ const Registro = () => {
                       name="primerApellido"
                       value={formData.primerApellido}
                       onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                        errors.primerApellido ? 'border-red-500' : 'border-gray-300'
-                      }`}
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.primerApellido ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       placeholder="Primer apellido"
                       disabled={loading}
                     />
@@ -421,9 +416,8 @@ const Registro = () => {
                       name="segundoApellido"
                       value={formData.segundoApellido}
                       onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                        errors.segundoApellido ? 'border-red-500' : 'border-gray-300'
-                      }`}
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.segundoApellido ? 'border-red-500' : 'border-gray-300'
+                        }`}
                       placeholder="Segundo apellido"
                       disabled={loading}
                     />
@@ -442,9 +436,8 @@ const Registro = () => {
                     name="razonSocial"
                     value={formData.razonSocial}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                      errors.razonSocial ? 'border-red-500' : 'border-gray-300'
-                    }`}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.razonSocial ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     placeholder="Razón social"
                     disabled={loading}
                   />
@@ -463,9 +456,8 @@ const Registro = () => {
                 name="email"
                 value={formData.email}
                 onChange={handleInputChange}
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
-                  errors.email ? 'border-red-500' : 'border-gray-300'
-                }`}
+                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.email ? 'border-red-500' : 'border-gray-300'
+                  }`}
                 placeholder="ejemplo@email.com"
                 disabled={loading}
               />
@@ -484,9 +476,8 @@ const Registro = () => {
                     name="contraseña"
                     value={formData.contraseña}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${
-                      errors.contraseña ? 'border-red-500' : 'border-gray-300'
-                    }`}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${errors.contraseña ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     placeholder="Contraseña"
                     disabled={loading}
                   />
@@ -505,7 +496,7 @@ const Registro = () => {
                 </div>
                 {errors.contraseña && <p className="text-red-500 text-xs mt-1">{errors.contraseña}</p>}
               </div>
-              
+
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
                   Repita Contraseña *
@@ -516,9 +507,8 @@ const Registro = () => {
                     name="repetirContraseña"
                     value={formData.repetirContraseña}
                     onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${
-                      errors.repetirContraseña ? 'border-red-500' : 'border-gray-300'
-                    }`}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${errors.repetirContraseña ? 'border-red-500' : 'border-gray-300'
+                      }`}
                     placeholder="Repita contraseña"
                     disabled={loading}
                   />

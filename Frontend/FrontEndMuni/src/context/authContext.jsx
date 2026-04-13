@@ -93,8 +93,10 @@ export const AuthProvider = ({ children }) => {
       
       if (token && storedUser) {
         try {
-          await authAPI.getUserInfo();
-          setUser(JSON.parse(storedUser));
+          const response = await authAPI.getUserInfo();
+          const freshUser = response.data;
+          setUser(freshUser);
+          localStorage.setItem('user', JSON.stringify(freshUser));
         } catch (error) {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');

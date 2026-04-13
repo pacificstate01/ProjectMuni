@@ -44,6 +44,62 @@ const Formulario2A2 = () => {
     }
   };
 
+  // Format RUT as user types: 12.345.678-9
+  const formatRut = (value) => {
+    let clean = value.replace(/[^0-9kK]/g, '').toUpperCase();
+    if (clean.length > 9) clean = clean.slice(0, 9);
+    if (clean.length <= 1) return clean;
+    
+    const verifier = clean.slice(-1);
+    const body = clean.slice(0, -1);
+    
+    let formatted = '';
+    const reversed = body.split('').reverse();
+    reversed.forEach((char, i) => {
+      if (i > 0 && i % 3 === 0) formatted = '.' + formatted;
+      formatted = char + formatted;
+    });
+    
+    return `${formatted}-${verifier}`;
+  };
+
+  const handleRutChange = (e) => {
+    const formatted = formatRut(e.target.value);
+    setLocalFormData(prev => ({ ...prev, rut: formatted }));
+    updateStepFormData('form2A', 'paso2', 'rut', formatted);
+    if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
+  };
+
+  // Format Phone as user types: +56 9 1234 5678
+  const formatPhone = (value) => {
+    let numbers = value.replace(/[^0-9]/g, '');
+    
+    // Auto-prepend 56 if user starts typing 9 (standard mobile prefix)
+    if (numbers.length === 1 && numbers[0] === '9') {
+      numbers = '569';
+    }
+    
+    if (numbers.length > 11) numbers = numbers.slice(0, 11);
+    if (numbers.length === 0) return '';
+
+    if (numbers.length <= 2) {
+      return '+' + numbers;
+    } else if (numbers.length <= 3) {
+      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2);
+    } else if (numbers.length <= 7) {
+      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2, 3) + ' ' + numbers.slice(3);
+    } else {
+      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2, 3) + ' ' + numbers.slice(3, 7) + ' ' + numbers.slice(7);
+    }
+  };
+
+  const handlePhoneChange = (e) => {
+    const formatted = formatPhone(e.target.value);
+    setLocalFormData(prev => ({ ...prev, telefono: formatted }));
+    updateStepFormData('form2A', 'paso2', 'telefono', formatted);
+    if (errors.telefono) setErrors(prev => ({ ...prev, telefono: '' }));
+  };
+
   // 2. Simplified File Handler for SmartInput
   const handleFileUpdate = (name, file) => {
     updateStepFile('form2A', 'paso2', name, file);
@@ -138,8 +194,9 @@ const Formulario2A2 = () => {
               type="text"
               name="rut"
               value={localFormData.rut || ""}
-              onChange={handleInputChange}
+              onChange={handleRutChange}
               placeholder="12.345.678-9"
+              maxLength={12}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("rut") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />
@@ -196,7 +253,9 @@ const Formulario2A2 = () => {
               type="text"
               name="telefono"
               value={localFormData.telefono || ""}
-              onChange={handleInputChange}
+              onChange={handlePhoneChange}
+              placeholder="+56 9 1234 5678"
+              maxLength={16}
               className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("telefono") ? "border-red-500" : "border-gray-300"}`}
               style={{ color: "#000" }}
             />

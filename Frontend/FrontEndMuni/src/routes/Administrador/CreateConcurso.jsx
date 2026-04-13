@@ -63,7 +63,7 @@ const CreateConcurso = () => {
                     <div className="flex items-center justify-between mb-6">
                         <div className="flex items-center space-x-4">
                             <img
-                                src="../images/1-logo-muniarica-vertical-azul.png"
+                                src="/images/1-logo-muniarica-vertical-azul.png"
                                 alt="Logo"
                                 className="h-50 w-50"
                             />

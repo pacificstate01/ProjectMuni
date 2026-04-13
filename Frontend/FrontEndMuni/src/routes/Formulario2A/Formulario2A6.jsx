@@ -168,10 +168,11 @@ const Formulario2A6 = () => {
           {/* Opción 1: Sí tiene */}
           <label className="flex items-center space-x-3 cursor-pointer">
             <input
-              type="checkbox"
+              type="radio"
+              name="no_residente"
               checked={localFormData.no_residente === false}
               onChange={() => handleRadioChange(false)}
-              className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+              className="w-5 h-5 text-blue-600 focus:ring-blue-500"
             />
             <span className="text-gray-700">Sí tiene domicilio en la comuna</span>
           </label>
@@ -179,10 +180,11 @@ const Formulario2A6 = () => {
           {/* Opción 2: No tiene */}
           <label className="flex items-center space-x-3 cursor-pointer">
             <input
-              type="checkbox"
+              type="radio"
+              name="no_residente"
               checked={localFormData.no_residente === true}
               onChange={() => handleRadioChange(true)}
-              className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500"
+              className="w-5 h-5 text-blue-600 focus:ring-blue-500"
             />
             <span className="text-gray-700">No tiene domicilio en la comuna</span>
           </label>
@@ -241,7 +243,7 @@ const Formulario2A6 = () => {
             type="text" value={localFormData.fecha_presentacion.mes || ''}
             onChange={(e) => handleDateChange('mes', e.target.value)}
             className="w-24 px-2 py-1 border border-gray-300 rounded text-center"
-            placeholder="mes" style={{ color: "#000" }}
+            placeholder="mes" maxLength={20} style={{ color: "#000" }}
           />
           <span className="text-sm">de</span>
           <input
@@ -260,6 +262,7 @@ const Formulario2A6 = () => {
             onChange={(e) => handleTextChange('representante_legal', e.target.value)}
             className="w-96 px-3 py-2 border border-gray-300 rounded text-center mb-2"
             placeholder="Nombre, firma y timbre del Representante Legal"
+            maxLength={200}
             style={{ color: "#000" }}
           />
           {getError('representante_legal') && <p className="text-red-500 text-xs mb-2">{getError('representante_legal')}</p>}

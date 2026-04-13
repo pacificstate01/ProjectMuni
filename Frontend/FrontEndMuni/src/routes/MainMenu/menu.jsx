@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../../context/authContext';
 
+
 const MainMenu = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
@@ -30,10 +31,10 @@ const MainMenu = () => {
   const isMasterAdmin = user?.is_superuser;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 transition-colors">
       {/* Header */}
-      <div className="max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden mb-6">
-        <div className="bg-blue-700 text-white py-6 px-8">
+      <div className="max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden mb-6 transition-colors">
+        <div className="bg-blue-700 text-white py-6 px-8 transition-colors">
           <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
             <div className="flex items-center">
               <img
@@ -53,6 +54,7 @@ const MainMenu = () => {
                   {canCreateAdmins ? 'Inspector-Jefe' : 'Inspector'}
                 </span>
               )}
+
               <button
                 onClick={handleSalir}
                 className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg flex items-center transition-colors"
@@ -66,7 +68,7 @@ const MainMenu = () => {
       </div>
 
       {/* Main Content */}
-      <div className="max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden mb-8">
+      <div className="max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden mb-8 transition-colors">
         <div className="p-6 md:p-8">
           <h2 className="text-3xl font-bold text-gray-800 mb-6 text-center">
             {isInspector ? 'Panel de Control' : 'Inicio'}
@@ -172,7 +174,7 @@ const MainMenu = () => {
                   <img
                     src="./images/concursos.png"
                     alt="Icono Concursos"
-                    className="h-20 w-auto mx-auto"
+                    className="h-20 w-auto mx-auto drop-shadow-md"
                   />
                 </div>
                 <h3 className="text-xl font-bold text-gray-800 mb-3">
@@ -194,7 +196,7 @@ const MainMenu = () => {
                   <img
                     src="./images/perfil.png"
                     alt="Icono Cuenta"
-                    className="h-20 w-auto mx-auto"
+                    className="h-20 w-auto mx-auto drop-shadow-md"
                   />
                 </div>
                 <h3 className="text-xl font-bold text-gray-800 mb-3">TU CUENTA</h3>
@@ -209,10 +211,10 @@ const MainMenu = () => {
       </div>
 
       {/* Footer */}
-      <div className="max-w-6xl mx-auto bg-white text-black p-6 rounded-xl border border-gray-200">
+      <div className="max-w-6xl mx-auto bg-white text-black p-6 rounded-xl border border-gray-200 transition-colors">
         <div className="flex flex-col md:flex-row items-center">
           <img
-            src="../images/1-logo-muniarica-vertical-azul.png"
+            src="/images/1-logo-muniarica-vertical-azul.png"
             alt="CNCA Footer"
             className="w-40 h-36 object-contain mr-6 mb-4 md:mb-0"
           />

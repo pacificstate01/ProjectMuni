@@ -16,6 +16,18 @@ class Form2ASubmissionSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion')
     
+    def validate(self, attrs):
+        """Server-side validation: all paso fields must be non-empty for final submission."""
+        estado = attrs.get('estado', 'borrador')
+        if estado == 'enviada':
+            required_steps = ['paso1_data', 'paso2_data', 'paso3_data', 'paso4_data', 'paso5_data', 'paso6_data']
+            missing = [step for step in required_steps if not attrs.get(step)]
+            if missing:
+                raise serializers.ValidationError({
+                    'detail': f"Los siguientes pasos están incompletos: {', '.join(s.replace('_data','') for s in missing)}"
+                })
+        return attrs
+
     def create(self, validated_data):
         request = self.context.get('request')
         
@@ -60,6 +72,18 @@ class Form2BSubmissionSerializer(serializers.ModelSerializer):
         fields = '__all__'
         read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion')
     
+    def validate(self, attrs):
+        """Server-side validation: all paso fields must be non-empty for final submission."""
+        estado = attrs.get('estado', 'borrador')
+        if estado == 'enviada':
+            required_steps = ['paso1_data', 'paso2_data', 'paso3_data', 'paso4_data', 'paso5_data', 'paso6_data', 'paso7_data']
+            missing = [step for step in required_steps if not attrs.get(step)]
+            if missing:
+                raise serializers.ValidationError({
+                    'detail': f"Los siguientes pasos están incompletos: {', '.join(s.replace('_data','') for s in missing)}"
+                })
+        return attrs
+
     def create(self, validated_data):
         request = self.context.get('request')
         

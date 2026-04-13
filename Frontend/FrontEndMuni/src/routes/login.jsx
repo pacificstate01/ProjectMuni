@@ -3,6 +3,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
 
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+
 const Login = () => {
   const [userrut, setUserrut] = useState("");
   const [password, setPassword] = useState("");
@@ -10,12 +12,14 @@ const Login = () => {
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { login, isAuthenticated } = useAuth();
-
+  const [showPassword, setShowPassword] = useState(false);
   const handleNavigation = (path) => (e) => {
     e.preventDefault();
     navigate(path);
   };
-
+  const togglePasswordVisibility = () => {
+    setShowPassword(!showPassword);
+  };
   const handleLogin = async (e) => {
     e.preventDefault();
 
@@ -46,28 +50,31 @@ const Login = () => {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100">
-      <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
+    <div className="flex items-center justify-center min-h-screen p-4 bg-gradient-to-br from-blue-50 to-indigo-100 transition-colors">
+      <div className="max-w-6xl w-full mx-auto bg-white rounded-xl shadow-2xl overflow-hidden transition-colors">
         {/* Header */}
-        <div className="bg-blue-700 text-white flex items-center px-8 py-5 shadow-lg">
-          <div className="flex items-center flex-shrink-0">
-            <img
-              src="./images/1-logo-muniarica-vertical-blanco.png"
-              alt="Logo"
-              className="h-35 w-35 object-contain"
-            />
+        <div className="bg-blue-700 text-white flex justify-between items-center px-8 py-5 shadow-lg transition-colors">
+          <div className="flex items-center">
+            <div className="flex items-center flex-shrink-0">
+              <img
+                src="/images/1-logo-muniarica-vertical-blanco.png"
+                alt="Logo"
+                className="h-35 w-35 object-contain"
+              />
+            </div>
+
+            <div className="border-l-2 border-blue-400 h-14 mx-6"></div>
+
+            <div className="flex flex-col gap-1">
+              <h1 className="text-2xl font-bold tracking-wide leading-tight">
+                Sistema de Subvenciones Municipales
+              </h1>
+              <p className="text-sm text-blue-200 tracking-wider uppercase font-medium">
+                Secretaría Comunal de Planificación
+              </p>
+            </div>
           </div>
 
-          <div className="border-l-2 border-blue-400 h-14 mx-6"></div>
-
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl font-bold tracking-wide leading-tight">
-              Sistema de Subvenciones Municipales
-            </h1>
-            <p className="text-sm text-blue-200 tracking-wider uppercase font-medium">
-              Secretaría Comunal de Planificación
-            </p>
-          </div>
         </div>
 
         <div className="md:flex">
@@ -95,7 +102,7 @@ const Login = () => {
               </a>
             </p>
 
-            <div className="bg-gray-50 p-6 rounded-lg mb-6">
+            <div className="bg-gray-50 p-6 rounded-lg mb-6 transition-colors">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
                 INGRESA TUS DATOS PARA INICIAR SESIÓN
               </h3>
@@ -111,18 +118,18 @@ const Login = () => {
                 </div>
               </div>
 
-              <form>
+              <form onSubmit={handleLogin}>
                 <div className="mb-4">
                   <label
                     className="block text-gray-700 text-sm font-bold mb-2"
                     htmlFor="username"
                   >
-                    RUT<span className="text-red-500">*</span>
+                    RUT<span className="text-red-500 w-100">*</span>
                   </label>
                   <input
                     onChange={(e) => setUserrut(e.target.value)}
                     value={userrut}
-                    className="shadow appearance-none border rounded w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
+                    className="shadow appearance-none border bg-white border-gray-300 rounded w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
                     id="username"
                     type="text"
                     placeholder="Ingresa tu RUT o pasaporte"
@@ -141,15 +148,31 @@ const Login = () => {
                   >
                     Contraseña <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    onChange={(e) => setPassword(e.target.value)}
-                    value={password}
-                    className="shadow appearance-none border rounded w-full py-3 px-4 text-gray-700 mb-3 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
-                    id="password"
-                    type="password"
-                    placeholder="Ingresa tu contraseña"
-                    disabled={loading}
-                  />
+                  <div className="relative mb-3">
+                    <input
+                      onChange={(e) => setPassword(e.target.value)}
+                      value={password}
+                      className="shadow appearance-none border bg-white border-gray-300 rounded w-full py-3 pl-4 pr-10 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
+                      id="password"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Ingresa tu contraseña"
+                      disabled={loading}
+                    />
+                    <button
+                      type="button"
+                      onClick={togglePasswordVisibility}
+                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none focus-within:outline-none"
+                      disabled={loading}
+                    >
+                      <span className="outline-none focus:outline-none">
+                        {showPassword ? (
+                          <EyeSlashIcon className="h-5 w-5" />
+                        ) : (
+                          <EyeIcon className="h-5 w-5" />
+                        )}
+                      </span>
+                    </button>
+                  </div>
                   {errors.password && (
                     <p className="text-red-500 text-sm mt-1">
                       {errors.password}
@@ -162,16 +185,15 @@ const Login = () => {
                   </p>
                 )}
                 <button
-                  type="button"
-                  onClick={handleLogin}
+                  type="submit"
                   disabled={loading}
                   className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder} ${loading ? "opacity-50 cursor-not-allowed" : ""}`}
                 >
                   {/* Gradient fill (hidden initially) */}
                   <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
 
-                  {/* White background (visible initially) */}
-                  <div className="absolute inset-0 bg-white rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
+                  {/* Transparent background for theme compatibility */}
+                  <div className="absolute inset-0 bg-transparent rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
 
                   {/* Text */}
                   <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
@@ -189,7 +211,7 @@ const Login = () => {
                 className={`py-3 px-6 rounded-full inline-flex items-center transition-colors transform hover:-translate-y-0.5 ${styles.claveUnicaButton}`}
               >
                 <svg
-                  className="w-5 h-5 mr-2"
+                  className="w-5 h-5 mr-2 text-gray-900 group-hover:text-white transition-colors duration-300 z-30"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -235,7 +257,7 @@ const Login = () => {
           </div>
 
           {/* Right Panel - Information */}
-          <div className="md:w-1/2 bg-gradient-to-b from-blue-100 to-blue-200 p-8">
+          <div className="md:w-1/2 bg-gradient-to-b from-blue-100 to-blue-200 p-8 transition-colors">
             <div className="bg-white p-6 rounded-lg shadow-md transition-transform hover:-translate-y-1">
               <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
                 <svg
@@ -299,7 +321,7 @@ const Login = () => {
             <div className="bg-blue-700 p-4 mt-4 rounded-lg text-center">
               <div className="flex justify-center div2">
                 <img
-                  src="./images/Untitled.png"
+                  src="/images/Untitled.png"
                   alt="Contacto"
                   className="h-12 w-auto"
                 />
