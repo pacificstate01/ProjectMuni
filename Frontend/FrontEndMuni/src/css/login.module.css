@@ -3,9 +3,6 @@
 :root {
   --border-bg: white;
 }
-.dark, :host-context(.dark) {
-  --border-bg: #1e293b; /* slate-800 */
-}
 
 /* For the first button */
 .gradientBorder {

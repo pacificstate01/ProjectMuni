@@ -197,7 +197,17 @@ const Formulario2A1 = () => {
 
   const updateRow = (index, field, value) => {
     const newDirectiva = [...localFormData.directiva];
-    newDirectiva[index][field] = value;
+    
+    let processedValue = value;
+    if (field === 'cedula') {
+      processedValue = formatRut(value);
+    } else if (field === 'telefono') {
+      processedValue = formatPhone(value);
+    } else {
+      processedValue = validateText(value);
+    }
+    
+    newDirectiva[index][field] = processedValue;
     
     const updatedData = {
       ...localFormData,

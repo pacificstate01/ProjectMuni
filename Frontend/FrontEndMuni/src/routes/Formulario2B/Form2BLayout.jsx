@@ -84,17 +84,15 @@ const Form2BLayout = () => {
           data2A = response2A.data;
         }
         if (data2A) {
-          if (data2A.estado === "borrador" || data2A.estado === "subsanacion") {
-            ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(
-              (step) => {
-                if (data2A[`${step}_data`]) {
-                  updateFormData("form2A", step, {
-                    formData: data2A[`${step}_data`],
-                  });
-                }
-              },
-            );
-          }
+          ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(
+            (step) => {
+              if (data2A[`${step}_data`]) {
+                updateFormData("form2A", step, {
+                  formData: data2A[`${step}_data`],
+                });
+              }
+            },
+          );
         }
 
         setDataLoaded(true);
@@ -284,19 +282,24 @@ const Form2BLayout = () => {
   };
 
   const handleSubmitForm = async () => {
-    // Issue 6.2 fix: Validate ALL steps, not just the current one
-    const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"];
-    
-    // Dispatch validation for all steps
-    allSteps.forEach((step) => {
-      window.dispatchEvent(new CustomEvent("validateStep", { detail: { step } }));
-    });
-    
+    // Dispatch validation only for the current active step
+    window.dispatchEvent(new CustomEvent("validateStep", { detail: { step: currentStep } }));
+
     setTimeout(async () => {
-      const failedSteps = allSteps.filter(
-        (step) => !stepValidationRef.current[step]
-      );
-      
+      const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"];
+      const formData = getFormData("form2B");
+
+      const failedSteps = allSteps.filter((step) => {
+        if (step === currentStep) {
+          return stepValidationRef.current[step] === false;
+        }
+        // For unmounted steps, rely on explicit prior failure or missing data
+        if (stepValidationRef.current[step] === false) return true;
+
+        const stepData = formData[step]?.formData;
+        return !stepData || Object.keys(stepData).length === 0;
+      });
+
       if (failedSteps.length === 0) {
         const result = await showConfirmationDialog();
         if (result.isConfirmed) await handleFinalSubmissionForm2B();
@@ -347,16 +350,19 @@ const Form2BLayout = () => {
                   key={num}
                   type="button"
                   onClick={() => navigateToStep(num)}
-                  className={`w-8 h-8 rounded-full focus:outline-none ${
-                    currentStep === `paso${num}`
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-200"
-                  } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
+                  className={`w-8 h-8 rounded-full focus:outline-none ${currentStep === `paso${num}`
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-200"
+                    } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
                 >
                   {num}
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="flex justify-between items-center mt-6">
+            <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
             <div className="space-x-2 flex items-center">
 
               <button
@@ -373,8 +379,6 @@ const Form2BLayout = () => {
               </button>
             </div>
           </div>
-
-          <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.B
           </p>

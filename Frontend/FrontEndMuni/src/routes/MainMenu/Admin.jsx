@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
-
+import Swal from 'sweetalert2';
+import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 const Admin = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
@@ -10,17 +11,24 @@ const Admin = () => {
     password: ''
   });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+
+  const formatRut = (rut) => {
+    let cleaned = rut.replace(/[^0-9kK]/g, "");
+    if (cleaned.length === 0) return "";
+    let dv = cleaned.slice(-1);
+    let body = cleaned.slice(0, -1);
+    body = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return cleaned.length > 1 ? `${body}-${dv}` : cleaned;
+  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    
+
     if (name === 'rut') {
-      const rutValue = value.slice(0, 9);
       setFormData(prev => ({
         ...prev,
-        [name]: rutValue
+        [name]: formatRut(value)
       }));
     } else {
       setFormData(prev => ({
@@ -28,8 +36,6 @@ const Admin = () => {
         [name]: value
       }));
     }
-    
-    if (error) setError('');
   };
 
   const togglePasswordVisibility = () => {
@@ -39,13 +45,16 @@ const Admin = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setError('');
 
     try {
-      const response = await adminAPI.login(formData);
-      
+      // Clean RUT of formatting (dots, dashes) before sending to backend
+      const cleanRut = formData.rut.replace(/[^0-9kK]/g, "");
+      const submitData = { ...formData, rut: cleanRut };
+
+      const response = await adminAPI.login(submitData);
+
       const { user, access, refresh, is_super_admin } = response.data;
-      
+
       localStorage.setItem('admin_access_token', access);
       localStorage.setItem('admin_refresh_token', refresh);
       localStorage.setItem('admin_user', JSON.stringify({
@@ -53,16 +62,22 @@ const Admin = () => {
         is_super_admin,
         loginTime: new Date().toISOString()
       }));
-      
+
       navigate('/admin/dashboard');
-      
+
     } catch (err) {
       console.error('Admin login error:', err);
-      setError(
-        err.response?.data?.error || 
-        err.response?.data?.detail || 
-        'Error al iniciar sesión. Verifique sus credenciales.'
-      );
+      let errorMsg = err.response?.data?.error || err.response?.data?.detail || 'Error al iniciar sesión. Verifique sus credenciales.';
+      if (errorMsg === "No active account found with the given credentials") {
+        errorMsg = "RUT o contraseña incorrectos.";
+      }
+
+      Swal.fire({
+          title: "Error de Inicio de Sesión",
+          text: errorMsg,
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
     } finally {
       setLoading(false);
     }
@@ -106,12 +121,6 @@ const Admin = () => {
             Iniciar Sesión como Administrador
           </h2>
 
-          {error && (
-            <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6 text-center">
-              {error}
-            </div>
-          )}
-
           <form onSubmit={handleSubmit}>
             <div className="space-y-6">
               <div>
@@ -139,12 +148,12 @@ const Admin = () => {
                   value={formData.rut}
                   onChange={handleInputChange}
                   className="w-full border border-gray-300 rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-                  placeholder="12345678K"
-                  maxLength="9"
+                  placeholder="12.345.678-K"
+                  maxLength="12"
                   disabled={loading}
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  RUT para acceder (máx. 9 caracteres)
+                  RUT para acceder
                 </p>
               </div>
 
@@ -165,18 +174,13 @@ const Admin = () => {
                   <button
                     type="button"
                     onClick={togglePasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none"
                     disabled={loading}
                   >
                     {showPassword ? (
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                      </svg>
+                      <EyeSlashIcon className="h-5 w-5" />
                     ) : (
-                      <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                      </svg>
+                      <EyeIcon className="h-5 w-5" />
                     )}
                   </button>
                 </div>

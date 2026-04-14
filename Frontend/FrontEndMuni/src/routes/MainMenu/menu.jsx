@@ -1,11 +1,10 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../../context/authContext';
 
-
 const MainMenu = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  
+
   const handleNavigation = (path) => (e) => {
     e.preventDefault();
     navigate(path);
@@ -54,7 +53,6 @@ const MainMenu = () => {
                   {canCreateAdmins ? 'Inspector-Jefe' : 'Inspector'}
                 </span>
               )}
-
               <button
                 onClick={handleSalir}
                 className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg flex items-center transition-colors"
@@ -73,23 +71,23 @@ const MainMenu = () => {
           <h2 className="text-3xl font-bold text-gray-800 mb-6 text-center">
             {isInspector ? 'Panel de Control' : 'Inicio'}
           </h2>
-          
+
           {/* Welcome message */}
           <div className="text-center mb-8">
             <p className="text-black text-lg mb-2">
               Bienvenido, {getDisplayName()}
             </p>
             <p className="text-gray-600 max-w-2xl mx-auto leading-relaxed">
-              {isInspector 
+              {isInspector
                 ? 'Gestione las postulaciones, usuarios y configuraciones del sistema.'
                 : 'Complete sus datos personales y revise los concursos disponibles.'
               }
             </p>
           </div>
-          
+
           {/* Menu Grid - Dynamic based on role */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 max-w-4xl mx-auto">
-            
+          <div className={`grid grid-cols-1 ${isInspector ? 'md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl' : 'md:grid-cols-2 gap-8 lg:gap-16 max-w-4xl'} mx-auto`}>
+
             {/* INSPECTOR-ONLY FEATURES */}
             {isInspector && (
               <>
@@ -163,7 +161,7 @@ const MainMenu = () => {
             )}
 
             {/* REGULAR USER FEATURES (shown to all users) */}
-            
+
             {/* Concursos Disponibles */}
             <div
               onClick={handleNavigation('/postulaciones')}
@@ -187,7 +185,7 @@ const MainMenu = () => {
             </div>
 
             {/* Tu Cuenta */}
-            <div 
+            <div
               onClick={handleNavigation('/cuenta')}
               className="bg-gradient-to-br from-orange-50 to-orange-100 p-6 rounded-xl border border-orange-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
             >
@@ -218,12 +216,12 @@ const MainMenu = () => {
             alt="CNCA Footer"
             className="w-40 h-36 object-contain mr-6 mb-4 md:mb-0"
           />
-          
+
           <div className="text-sm text-center md:text-left flex-1">
             <p className="leading-relaxed">
               <span
-                
-                target="_blank" 
+
+                target="_blank"
                 rel="noopener noreferrer"
                 className="text-blue-600"
               >
@@ -231,16 +229,16 @@ const MainMenu = () => {
               </span>
               <br />
               <span
-                
-                target="_blank" 
+
+                target="_blank"
                 rel="noopener noreferrer"
-                className="text-blue-600 "
+                className="text-blue-600"
               >
                 Municipalidad de Arica
               </span>
-              <br/>
+              <br />
               <span>Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004</span>
-              
+
             </p>
           </div>
         </div>
