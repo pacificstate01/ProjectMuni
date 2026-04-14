@@ -5,7 +5,7 @@ import { useForm } from "../../context/numero_context";
 const Formulario2A4 = () => {
   const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
-  const { updateStepFormData,getFormData } = useForm();
+  const { updateStepFormData, getFormData } = useForm();
   const existingData = getFormData('form2A').paso4;
 
   const [localFormData, setLocalFormData] = useState({
@@ -36,17 +36,17 @@ const Formulario2A4 = () => {
         ...prev,
         concurso_id: concursoId
       }));
-      
+
       updateStepFormData('form2A', 'paso4', 'concurso_id', concursoId);
     }
   }, [concursoId]);
 
-  
+
   useEffect(() => {
     const handleValidateStep = (event) => {
       if (event.detail.step === 'paso4') {
         const isValid = validateForm();
-        
+
         const validationEvent = new CustomEvent('stepValidation', {
           detail: {
             step: 'paso4',
@@ -72,8 +72,8 @@ const Formulario2A4 = () => {
         [name]: value,
       };
       setLocalFormData(newFormData);
-      updateStepFormData('form2A','paso4', name, value);
-      
+      updateStepFormData('form2A', 'paso4', name, value);
+
       if (errors[name]) {
         setErrors(prev => ({ ...prev, [name]: "" }));
       }
@@ -89,7 +89,7 @@ const Formulario2A4 = () => {
         [name]: value,
       };
       const activeCount = countActiveMonths(newProgramaCaja)
-      if(activeCount <= 6){
+      if (activeCount <= 6) {
         const activeCountString = activeCount.toString();
         const newFormData = {
           ...localFormData,
@@ -97,10 +97,10 @@ const Formulario2A4 = () => {
           programa_caja: newProgramaCaja,
         };
         setLocalFormData(newFormData);
-        updateStepFormData('form2A','paso4', 'programa_caja', newProgramaCaja);
+        updateStepFormData('form2A', 'paso4', 'programa_caja', newProgramaCaja);
         updateStepFormData('form2A', 'paso4', 'numero_cuotas', activeCountString);
       }
-      else{
+      else {
         setErrors(prev => ({ ...prev, numero_cuotas: "No puede exceder 6 meses" }));
       }
     }
@@ -112,8 +112,8 @@ const Formulario2A4 = () => {
       plazo_maximo: plazo,
     };
     setLocalFormData(newFormData);
-    updateStepFormData('form2A','paso4', 'plazo_maximo', plazo);
-    
+    updateStepFormData('form2A', 'paso4', 'plazo_maximo', plazo);
+
     if (errors.plazo_maximo) {
       setErrors(prev => ({ ...prev, plazo_maximo: "" }));
     }
@@ -132,28 +132,28 @@ const Formulario2A4 = () => {
     if (!localFormData.plazo_maximo.trim()) {
       newErrors.plazo_maximo = "Debe seleccionar un plazo máximo";
     }
-    if(countActiveMonths(localFormData.programa_caja) > 6){
+    if (countActiveMonths(localFormData.programa_caja) > 6) {
       newErrors.numero_cuotas = "No puede exceder 6 meses";
     }
 
     const totalProgramaCaja = calculateTotal();
     const montoTotal = parseFloat(localFormData.monto_total) || 0;
-    
+
     if (totalProgramaCaja !== montoTotal) {
       newErrors.programa_caja = "El total del programa de caja debe coincidir con el monto total solicitado";
     }
-    
+
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
-  const countActiveMonths = (programaCajaObject = localFormData.programa_caja) =>{
+  const countActiveMonths = (programaCajaObject = localFormData.programa_caja) => {
     const values = Object.values(programaCajaObject)
     let count = 0
-    values.forEach(element=> {
+    values.forEach(element => {
       let index = parseFloat(element)
-      if(!isNaN(index) && index > 0){
-        count = count+1
+      if (!isNaN(index) && index > 0) {
+        count = count + 1
       }
     });
     return count;
@@ -175,9 +175,8 @@ const Formulario2A4 = () => {
         {/* Left Column */}
         <div className="space-y-6">
           {/* Monto Total */}
-          <div className={`border rounded-lg p-4 bg-gray-50 ${
-            getError("monto_total") ? "border-red-500" : "border-gray-300"
-          }`}>
+          <div className={`border rounded-lg p-4 bg-gray-50 ${getError("monto_total") ? "border-red-500" : "border-gray-300"
+            }`}>
             <div className="flex justify-between items-center mb-2">
               <span className="font-medium text-gray-700">
                 1. Monto Total solicitado: *
@@ -198,12 +197,11 @@ const Formulario2A4 = () => {
             )}
           </div>
 
-          
+
 
           {/* Plazo máximo */}
-          <div className={`border rounded-lg p-4 bg-gray-50 ${
-            getError("plazo_maximo") ? "border-red-500" : "border-gray-300"
-          }`}>
+          <div className={`border rounded-lg p-4 bg-gray-50 ${getError("plazo_maximo") ? "border-red-500" : "border-gray-300"
+            }`}>
             <div className="mb-2">
               <span className="font-medium text-gray-700">
                 3. Plazo máximo de rendición: (marque 1 opción) *
@@ -234,9 +232,8 @@ const Formulario2A4 = () => {
         </div>
 
         {/* Programa de Caja */}
-        <div className={`border rounded-lg p-4 bg-gray-50 ${
-          getError("programa_caja") ? "border-red-500" : "border-gray-300"
-        }`}>
+        <div className={`border rounded-lg p-4 bg-gray-50 ${getError("programa_caja") ? "border-red-500" : "border-gray-300"
+          }`}>
           <h3 className="font-bold mb-4 text-center text-gray-700">
             2. Programa de Caja: *
           </h3>
@@ -275,10 +272,10 @@ const Formulario2A4 = () => {
             </div>
           </div>
           {getError("programa_caja") && (
-            <p className="text-red-500 text-xs mt-2">{getError("programa_caja")}</p>
+            <p className="text-red-500 text-xl mt-2">{getError("programa_caja")}</p>
           )}
           {getError("numero_cuotas") && (
-            <p className="text-red-500 text-xs mt-2">{getError("numero_cuotas")}</p>
+            <p className="text-red-500 text-xl mt-2">{getError("numero_cuotas")}</p>
           )}
         </div>
       </div>

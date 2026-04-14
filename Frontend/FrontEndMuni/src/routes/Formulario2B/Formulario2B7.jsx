@@ -223,19 +223,34 @@ const handleServiciosChange = (value) => {
     if (!concursoId) newErrors.concurso_id = "ID del concurso no encontrado";
 
     // Validate Budget items
+    let hasAtLeastOneItem = false;
     localFormData.presupuesto.forEach((categoria, categoriaIndex) => {
       categoria.items.forEach((item, itemIndex) => {
-        if (!item.detalle.trim())
-          newErrors[`detalle_${categoriaIndex}_${itemIndex}`] =
-            "El detalle es obligatorio";
-        if (!item.cantidad.trim())
-          newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] =
-            "La cantidad es obligatoria";
-        if (!item.precioUnitario.trim())
-          newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] =
-            "El precio unitario es obligatorio";
+        const hasDetalle = item.detalle.trim() !== "";
+        const hasCantidad = item.cantidad.trim() !== "";
+        const hasPrecio = item.precioUnitario.trim() !== "";
+        
+        // Skip validation if the row is completely empty
+        const isEmptyRow = !hasDetalle && !hasCantidad && !hasPrecio;
+        
+        if (!isEmptyRow) {
+          hasAtLeastOneItem = true;
+          if (!hasDetalle)
+            newErrors[`detalle_${categoriaIndex}_${itemIndex}`] =
+              "El detalle es obligatorio para un ítem ingresado";
+          if (!hasCantidad)
+            newErrors[`cantidad_${categoriaIndex}_${itemIndex}`] =
+              "La cantidad es obligatoria";
+          if (!hasPrecio)
+            newErrors[`precioUnitario_${categoriaIndex}_${itemIndex}`] =
+              "El precio unitario es obligatorio";
+        }
       });
     });
+    
+    if (!hasAtLeastOneItem) {
+      newErrors.presupuesto = "Debe ingresar al menos un ítem en el presupuesto";
+    }
 
     // Bug 1.5 fix: Budget mismatch must block submission
     if (budgetError) {

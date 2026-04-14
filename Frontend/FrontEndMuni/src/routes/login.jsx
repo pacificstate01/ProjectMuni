@@ -1,9 +1,9 @@
 import styles from "../css/login.module.css";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
-
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import Swal from 'sweetalert2';
 
 const Login = () => {
   const [userrut, setUserrut] = useState("");
@@ -11,15 +11,27 @@ const Login = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
-  const { login, isAuthenticated } = useAuth();
+  const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
+
   const handleNavigation = (path) => (e) => {
     e.preventDefault();
     navigate(path);
   };
+
   const togglePasswordVisibility = () => {
     setShowPassword(!showPassword);
   };
+
+  const formatRut = (rut) => {
+    let cleaned = rut.replace(/[^0-9kK]/g, "");
+    if (cleaned.length === 0) return "";
+    let dv = cleaned.slice(-1);
+    let body = cleaned.slice(0, -1);
+    body = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    return cleaned.length > 1 ? `${body}-${dv}` : cleaned;
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
 
@@ -35,15 +47,27 @@ const Login = () => {
 
     setLoading(true);
     try {
-      const result = await login(userrut, password);
+      // Clean RUT of formatting (dots, dashes) before sending to backend
+      const cleanRut = userrut.replace(/[^0-9kK]/g, "");
+      const result = await login(cleanRut, password);
 
       if (result.success) {
         navigate("/menu");
       } else {
-        setErrors({ general: result.error });
+        Swal.fire({
+          title: "Error de Inicio de Sesión",
+          text: result.error || "RUT o contraseña incorrectos.",
+          icon: "error",
+          confirmButtonColor: "#d33"
+        });
       }
     } catch (error) {
-      setErrors({ general: error.message || "Error de conexión" });
+      Swal.fire({
+        title: "Error de Conexión",
+        text: error.message || "No se pudo conectar al servidor.",
+        icon: "error",
+        confirmButtonColor: "#d33"
+      });
     } finally {
       setLoading(false);
     }
@@ -74,7 +98,8 @@ const Login = () => {
               </p>
             </div>
           </div>
-
+          <div>
+          </div>
         </div>
 
         <div className="md:flex">
@@ -127,13 +152,14 @@ const Login = () => {
                     RUT<span className="text-red-500 w-100">*</span>
                   </label>
                   <input
-                    onChange={(e) => setUserrut(e.target.value)}
+                    onChange={(e) => setUserrut(formatRut(e.target.value))}
                     value={userrut}
                     className="shadow appearance-none border bg-white border-gray-300 rounded w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
                     id="username"
                     type="text"
                     placeholder="Ingresa tu RUT o pasaporte"
                     disabled={loading}
+                    maxLength={12}
                   />
                   {errors.userrut && (
                     <p className="text-red-500 text-sm mt-1">
@@ -161,16 +187,14 @@ const Login = () => {
                     <button
                       type="button"
                       onClick={togglePasswordVisibility}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none focus-within:outline-none"
+                      className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none"
                       disabled={loading}
                     >
-                      <span className="outline-none focus:outline-none">
-                        {showPassword ? (
-                          <EyeSlashIcon className="h-5 w-5" />
-                        ) : (
-                          <EyeIcon className="h-5 w-5" />
-                        )}
-                      </span>
+                      {showPassword ? (
+                        <EyeSlashIcon className="h-5 w-5" />
+                      ) : (
+                        <EyeIcon className="h-5 w-5" />
+                      )}
                     </button>
                   </div>
                   {errors.password && (
@@ -179,11 +203,6 @@ const Login = () => {
                     </p>
                   )}
                 </div>
-                {errors.general && (
-                  <p className="text-red-500 text-sm mb-4 text-center">
-                    {errors.general}
-                  </p>
-                )}
                 <button
                   type="submit"
                   disabled={loading}

@@ -103,15 +103,8 @@ const Formulario2A6 = () => {
       }
     });
 
-    // Date Validation
-    const { dia, mes, año } = localFormData.fecha_presentacion || {};
-    if (!dia || !mes || !año) {
-      newErrors.fecha_presentacion = "Fecha de presentación requerida";
-    }
-
-    if (!localFormData.representante_legal?.trim()) {
-      newErrors.representante_legal = "Nombre del representante legal requerido";
-    }
+    // Date Validation (Removed per user request)
+    // Representative Validation (Removed per user request)
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -224,51 +217,7 @@ const Formulario2A6 = () => {
         </div>
       </div>
 
-      {/* Submission Section */}
-      <div className="border border-gray-300 rounded-lg p-6">
-        <p className="text-sm text-gray-700 mb-4">
-          Todos estos antecedentes deben ser depositados en Oficina de Partes...
-        </p>
-        
-        <div className="flex items-center justify-center space-x-2 mb-6">
-          <span className="text-sm">ARICA,</span>
-          <input
-            type="text" value={localFormData.fecha_presentacion.dia || ''}
-            onChange={(e) => handleDateChange('dia', e.target.value)}
-            className="w-16 px-2 py-1 border border-gray-300 rounded text-center"
-            placeholder="día" maxLength={2} style={{ color: "#000" }}
-          />
-          <span className="text-sm">de</span>
-          <input
-            type="text" value={localFormData.fecha_presentacion.mes || ''}
-            onChange={(e) => handleDateChange('mes', e.target.value)}
-            className="w-24 px-2 py-1 border border-gray-300 rounded text-center"
-            placeholder="mes" maxLength={20} style={{ color: "#000" }}
-          />
-          <span className="text-sm">de</span>
-          <input
-            type="text" value={localFormData.fecha_presentacion.año || ''}
-            onChange={(e) => handleDateChange('año', e.target.value)}
-            className="w-20 px-2 py-1 border border-gray-300 rounded text-center"
-            placeholder="año" maxLength={4} style={{ color: "#000" }}
-          />
-        </div>
-        {getError('fecha_presentacion') && <p className="text-red-500 text-xs text-center mb-4">{getError('fecha_presentacion')}</p>}
-
-        <div className="text-center border-t border-gray-300 pt-6">
-          <input
-            type="text"
-            value={localFormData.representante_legal || ''}
-            onChange={(e) => handleTextChange('representante_legal', e.target.value)}
-            className="w-96 px-3 py-2 border border-gray-300 rounded text-center mb-2"
-            placeholder="Nombre, firma y timbre del Representante Legal"
-            maxLength={200}
-            style={{ color: "#000" }}
-          />
-          {getError('representante_legal') && <p className="text-red-500 text-xs mb-2">{getError('representante_legal')}</p>}
-          <p className="text-xs text-gray-500">Nombre, firma y timbre del Representante Legal</p>
-        </div>
-      </div>
+      {/* Ends after Documents Table */}
     </div>
   );
 }
