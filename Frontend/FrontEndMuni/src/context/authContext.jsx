@@ -28,7 +28,10 @@ export const AuthProvider = ({ children }) => {
 
       return { success: true, user: userData };
     } catch (error) {
-      const errorMessage = error.response?.data?.detail || 'Error de autenticación';
+      let errorMessage = error.response?.data?.detail || 'Error de autenticación';
+      if (errorMessage === "No active account found with the given credentials") {
+        errorMessage = "RUT o contraseña incorrectos.";
+      }
       return { success: false, error: errorMessage };
     }
   };

@@ -223,19 +223,24 @@ const Form2ALayout = () => {
 
 
   const handleSubmitForm = async () => {
-    // Issue 6.2 fix: Validate ALL steps, not just the current one
-    const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"];
-    
-    // Dispatch validation for all steps
-    allSteps.forEach((step) => {
-      window.dispatchEvent(new CustomEvent("validateStep", { detail: { step } }));
-    });
-    
+    // Dispatch validation only for the current active step
+    window.dispatchEvent(new CustomEvent("validateStep", { detail: { step: currentStep } }));
+
     setTimeout(async () => {
-      const failedSteps = allSteps.filter(
-        (step) => !stepValidationRef.current[step]
-      );
-      
+      const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"];
+      const formData = getFormData("form2A");
+
+      const failedSteps = allSteps.filter((step) => {
+        if (step === currentStep) {
+          return stepValidationRef.current[step] === false;
+        }
+        // For unmounted steps, rely on explicit prior failure or missing data
+        if (stepValidationRef.current[step] === false) return true;
+
+        const stepData = formData[step]?.formData;
+        return !stepData || Object.keys(stepData).length === 0;
+      });
+
       if (failedSteps.length === 0) {
         const result = await Swal.fire({
           title: "¿Está seguro de enviar el formulario?",
@@ -300,36 +305,35 @@ const Form2ALayout = () => {
                   key={num}
                   type="button"
                   onClick={() => navigateToStep(num)}
-                  className={`w-8 h-8 rounded-full focus:outline-none ${
-                    currentStep === `paso${num}`
-                      ? "bg-blue-600 text-white"
-                      : "bg-gray-200"
-                  } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
+                  className={`w-8 h-8 rounded-full focus:outline-none ${currentStep === `paso${num}`
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-200"
+                    } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
                 >
                   {num}
                 </button>
               ))}
             </div>
-            
-          </div>
-          
-          <div className="flex justify-between items-center mt-6">
-              <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
-              <div className="space-x-2 flex items-center">
 
-                <button
-                  onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
-                  className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
-                >
-                  Volver
-                </button>
-                <button
-                  onClick={handleGuardarBorrador}
-                  className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
-                >
-                  Guardar Borrador
-                </button>
-              </div>
+          </div>
+
+          <div className="flex justify-between items-center mt-6">
+            <h1 className="text-3xl font-bold text-blue-800">Anexo N°1</h1>
+            <div className="space-x-2 flex items-center">
+
+              <button
+                onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
+                className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
+              >
+                Volver
+              </button>
+              <button
+                onClick={handleGuardarBorrador}
+                className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
+              >
+                Guardar Borrador
+              </button>
+            </div>
           </div>
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.A
@@ -358,10 +362,11 @@ const Form2ALayout = () => {
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
           {/* Pass concursoId to child components via Outlet context */}
-          <Outlet context={{ concursoId,
+          <Outlet context={{
+            concursoId,
             stepValidation,
             setStepValidation
-           }} />
+          }} />
 
           <div className="grid grid-cols-3 gap-4 mt-10 px-8 pb-8">
             {/* BACK BUTTON - Using Slate/Gray with a border */}

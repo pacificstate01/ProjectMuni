@@ -432,27 +432,25 @@ const ListaPostulaciones = () => {
 
           <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">
             <button
-              className={`font-medium pb-2 ${
-                activeTab === "concursos"
+              className={`font-medium pb-2 ${activeTab === "concursos"
                   ? "text-blue-600 border-b-2 border-blue-600"
                   : "text-gray-500 hover:text-gray-700"
-              }`}
+                }`}
               onClick={() => setActiveTab("concursos")}
             >
               Concursos Abiertos
             </button>
             <button
-              className={`font-medium pb-2 ${
-                activeTab === "postulaciones"
+              className={`font-medium pb-2 ${activeTab === "postulaciones"
                   ? "text-blue-600 border-b-2 border-blue-600"
                   : "text-gray-500 hover:text-gray-700"
-              }`}
+                }`}
               onClick={() => setActiveTab("postulaciones")}
             >
               Mis Postulaciones
             </button>
             <button
-              className="text-gray-500 hover:text-gray-700 font-medium"
+              className="text-gray-500 pb-2 hover:text-gray-700 font-medium"
               onClick={handleNavigation("/menu")}
             >
               Sistemas
@@ -660,11 +658,10 @@ const ListaPostulaciones = () => {
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap">
                                 <span
-                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                                    new Date(concurso.fecha_cierre) < new Date()
+                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${new Date(concurso.fecha_cierre) < new Date()
                                       ? "bg-red-100 text-red-800"
                                       : "bg-green-100 text-green-800"
-                                  }`}
+                                    }`}
                                 >
                                   {new Date(
                                     concurso.fecha_cierre
@@ -677,7 +674,7 @@ const ListaPostulaciones = () => {
                                 {isCompleted ? (
                                   // CHECK SPECIFIC STATUSES
                                   myStatus === "aprobada" ||
-                                  myStatus === "adjudicada" ? (
+                                    myStatus === "adjudicada" ? (
                                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-200">
                                       <svg
                                         className="mr-1.5 h-2 w-2 text-green-400"
@@ -736,11 +733,10 @@ const ListaPostulaciones = () => {
                                   // 2. ACTION: BUTTON (Postular / En Proceso)
                                   <button
                                     onClick={() => handlePostular(concurso.id)}
-                                    className={`font-medium py-2 px-4 rounded transition-colors text-sm shadow-sm ${
-                                      hasStarted
+                                    className={`font-medium py-2 px-4 rounded transition-colors text-sm shadow-sm ${hasStarted
                                         ? "bg-yellow-500 hover:bg-yellow-600 text-white"
                                         : "bg-blue-600 hover:bg-blue-700 text-white"
-                                    }`}
+                                      }`}
                                   >
                                     {hasStarted ? "Continuar" : "Postular"}
                                   </button>
@@ -838,11 +834,11 @@ const ListaPostulaciones = () => {
                         const totalBorradores =
                           (item.form2a_borrador
                             ? item.form2a.filter((f) => f.estado === "borrador")
-                                .length
+                              .length
                             : 0) +
                           (item.form2b_borrador
                             ? item.form2b.filter((f) => f.estado === "borrador")
-                                .length
+                              .length
                             : 0);
 
                         return (
@@ -899,32 +895,31 @@ const ListaPostulaciones = () => {
                             <td className="px-6 py-4 whitespace-nowrap">
                               <div className="flex space-x-2">
                                 {item.estado === "borrador" ||
-                                item.estado === "en_proceso" ||
-                                item.estado === "subsanacion" ? (
+                                  item.estado === "en_proceso" ||
+                                  item.estado === "subsanacion" ? (
                                   <button
                                     onClick={() =>
                                       navigate(
                                         `/postulacionmenu/${item.concurso_id}`
                                       )
                                     }
-                                    className={`text-white font-medium py-2 px-4 rounded transition-colors text-sm ${
-                                      item.estado === "subsanacion"
+                                    className={`text-white font-medium py-2 px-4 rounded transition-colors text-sm ${item.estado === "subsanacion"
                                         ? "bg-yellow-500 hover:bg-orange-500"
                                         : "bg-blue-600 hover:bg-blue-700"
-                                    }`}
+                                      }`}
                                   >
                                     {item.estado === "subsanacion"
                                       ? "Corregir"
                                       : item.estado === "borrador"
-                                      ? "Continuar"
-                                      : "Completar"}
+                                        ? "Continuar"
+                                        : "Completar"}
                                   </button>
                                 ) : [
-                                    "enviada",
-                                    "aprobada",
-                                    "adjudicada",
-                                    "rechazada",
-                                  ].includes(item.estado) ? (
+                                  "enviada",
+                                  "aprobada",
+                                  "adjudicada",
+                                  "rechazada",
+                                ].includes(item.estado) ? (
                                   <button
                                     onClick={() =>
                                       navigate(

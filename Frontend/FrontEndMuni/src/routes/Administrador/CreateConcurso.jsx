@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
+import Swal from 'sweetalert2';
 
 const CreateConcurso = () => {
     const navigate = useNavigate();
@@ -10,13 +11,11 @@ const CreateConcurso = () => {
         descripcion: "",
         fondo: "",
         fecha_apertura: new Date().toISOString().split('T')[0], // Today
-        fecha_cierre: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days from now
+        fecha_cierre: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 90 days from now
         estado: "activo"  
     });
     
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
-    const [success, setSuccess] = useState("");
 
     const handleInputChange = (e) => {
         const { name, value } = e.target; 
@@ -29,27 +28,34 @@ const CreateConcurso = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
-        setError("");
-        setSuccess("");
 
         try {
             const dataToSend = {
                 ...formData,
+                fondo: formData.fondo || "No Especificado",
                 fecha_apertura: new Date(formData.fecha_apertura).toISOString(),
                 fecha_cierre: new Date(formData.fecha_cierre).toISOString()
             };
 
             await adminAPI.createConcurso(dataToSend);
             
-            setSuccess("Concurso creado exitosamente!");
+            await Swal.fire({
+                title: "¡Éxito!",
+                text: "Concurso creado exitosamente.",
+                icon: "success",
+                confirmButtonColor: "#3085d6",
+            });
             
-            setTimeout(() => {
-                navigate("/admin/dashboard");
-            }, 2000);
+            navigate("/admin/dashboard");
             
         } catch (err) {
             console.error("Error creating concurso:", err);
-            setError(err.response?.data?.message || "Error al crear el concurso");
+            Swal.fire({
+                title: "Error",
+                text: err.response?.data?.message || "Error al crear el concurso",
+                icon: "error",
+                confirmButtonColor: "#d33",
+            });
         } finally {
             setLoading(false);
         }
@@ -81,17 +87,6 @@ const CreateConcurso = () => {
                         </div>
                     </div>
                 </div>
-
-                {error && (
-                    <div className="mb-4 p-3 bg-red-100 text-red-700 rounded-md">
-                        {error}
-                    </div>
-                )}
-                {success && (
-                    <div className="mb-4 p-3 bg-green-100 text-green-700 rounded-md">
-                        {success}
-                    </div>
-                )}
 
                 {/* Concurso Form */}
                 <form onSubmit={handleSubmit}>
@@ -132,7 +127,7 @@ const CreateConcurso = () => {
                         </div>
 
                         {/* Fondo */}
-                        <div>
+                        <div className="hidden">
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fondo *
                             </label>
@@ -141,7 +136,6 @@ const CreateConcurso = () => {
                                 value={formData.fondo}
                                 onChange={handleInputChange}
                                 className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                required
                                 disabled={loading}
                             >
                                 <option value="">Seleccione un fondo...</option>

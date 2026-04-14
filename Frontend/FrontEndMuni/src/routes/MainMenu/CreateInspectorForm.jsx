@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
+import Swal from 'sweetalert2';
 
 const CreateInspectorForm = () => {
   const navigate = useNavigate();
@@ -21,19 +22,20 @@ const CreateInspectorForm = () => {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
-  
+
 
 
   const isSuperAdmin = adminUser?.is_superuser;
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
-    
+
     if (name === 'rut') {
       const rutValue = value.replace(/\D/g, '').slice(0, 8);
+      const formatted = rutValue.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
       setFormData((prev) => ({
         ...prev,
-        [name]: rutValue,
+        [name]: formatted,
       }));
     }
     else if (name === 'rut_verificador') {
@@ -49,9 +51,6 @@ const CreateInspectorForm = () => {
         [name]: type === "checkbox" ? checked : value,
       }));
     }
-    
-    if (error) setError("");
-    if (successMessage) setSuccessMessage("");
   };
 
   const onCancel = (e) => {
@@ -66,27 +65,9 @@ const CreateInspectorForm = () => {
     setShowConfirmPassword(!showConfirmPassword);
   };
 
-  const handleSuccess = (message) => {
-    setSuccessMessage(message);
-    setFormData({
-      primer_nombre: "",
-      primer_apellido: "",
-      email: "",
-      password: "",
-      confirmPassword: "",
-      rut: "",
-      rut_verificador: "",
-      can_create_admins: false,
-    });
-  
-    setTimeout(() => {
-      navigate('/admin/dashboard');
-    }, 2000);
-  };
-
   const validatePassword = (password) => {
     const errors = [];
-    
+
     if (password.length < 8) {
       errors.push("Al menos 8 caracteres");
     }
@@ -102,22 +83,24 @@ const CreateInspectorForm = () => {
     if (!/(?=.*[@$!%*?&])/.test(password)) {
       errors.push("Al menos un carácter especial (@$!%*?&)");
     }
-    
+
     return errors;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setError("");
-    setSuccessMessage("");
 
-    console.log("Form data before submit:", formData);
-    console.log("can_create_admins value:", formData.can_create_admins);
+    const cleanRut = formData.rut.replace(/\D/g, '');
 
     // Simple validation
     if (formData.password !== formData.confirmPassword) {
-      setError("Las contraseñas no coinciden");
+      Swal.fire({
+          title: "Error",
+          text: "Las contraseñas no coinciden",
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
       setLoading(false);
       return;
     }
@@ -125,82 +108,128 @@ const CreateInspectorForm = () => {
     // Password strength validation
     const passwordErrors = validatePassword(formData.password);
     if (passwordErrors.length > 0) {
-      setError(`La contraseña debe contener: ${passwordErrors.join(', ')}`);
+      Swal.fire({
+          title: "Contraseña inválida",
+          text: `La contraseña debe contener: ${passwordErrors.join(', ')}`,
+          icon: "warning",
+          confirmButtonColor: "#f59e0b"
+      });
       setLoading(false);
       return;
     }
 
-    if (!formData.rut) {
-      setError("El RUT es requerido");
+    if (!cleanRut) {
+      Swal.fire({
+          title: "Error",
+          text: "El RUT es requerido",
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
       setLoading(false);
       return;
     }
 
-    if (formData.rut.length !== 8) {
-      setError("El RUT debe tener exactamente 8 dígitos");
+    if (cleanRut.length < 7 || cleanRut.length > 8) {
+      Swal.fire({
+          title: "Error",
+          text: "El RUT debe tener 7 u 8 dígitos",
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
       setLoading(false);
       return;
     }
 
     if (!formData.rut_verificador) {
-      setError("El dígito verificador (DV) es requerido");
+      Swal.fire({
+          title: "Error",
+          text: "El dígito verificador (DV) es requerido",
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
       setLoading(false);
       return;
     }
 
     if (!formData.primer_nombre) {
-      setError("El primer nombre es requerido");
+      Swal.fire({
+          title: "Error",
+          text: "El primer nombre es requerido",
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
       setLoading(false);
       return;
     }
 
     if (!formData.primer_apellido) {
-      setError("El primer apellido es requerido");
+      Swal.fire({
+          title: "Error",
+          text: "El primer apellido es requerido",
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
       setLoading(false);
       return;
     }
 
     try {
-      
+
       const { confirmPassword, ...inspectorData } = formData;
-      
-      
-      inspectorData.rut_completo = `${formData.rut}${formData.rut_verificador}`;
+
+
+      inspectorData.rut_completo = `${cleanRut}${formData.rut_verificador}`;
+      inspectorData.rut = cleanRut;
 
       console.log("Sending inspector data:", inspectorData);
-      
+
       const response = await adminAPI.createInspector(inspectorData);
       console.log("Response:", response);
 
-    
+
       if (response.data && response.data.message) {
-        handleSuccess(response.data.message);
+        await Swal.fire({
+          title: "¡Éxito!",
+          text: response.data.message,
+          icon: "success",
+          confirmButtonColor: "#3085d6",
+        });
+        navigate('/admin/dashboard');
       } else {
-        setError("Respuesta inesperada del servidor");
+        Swal.fire({
+          title: "Error",
+          text: "Respuesta inesperada del servidor",
+          icon: "error",
+          confirmButtonColor: "#d33"
+        });
       }
-      
+
     } catch (err) {
       console.error("Full error:", err);
       console.error("Error response:", err.response);
+
+      let errorMsg = "Error al crear inspector";
       
-    
       if (err.response?.data?.error) {
-        setError(err.response.data.error);
+        errorMsg = err.response.data.error;
       } else if (err.response?.data?.detail) {
-        setError(err.response.data.detail);
+        errorMsg = err.response.data.detail;
       } else if (err.response?.data) {
         const errors = err.response.data;
         if (typeof errors === 'object') {
           const errorMessages = Object.values(errors).flat();
-          setError(errorMessages.join(', '));
-        } else {
-          setError("Error al crear inspector");
+          errorMsg = errorMessages.join(', ');
         }
       } else if (err.message) {
-        setError(err.message);
-      } else {
-        setError("Error al crear inspector");
+        errorMsg = err.message;
       }
+
+      Swal.fire({
+          title: "Error",
+          text: errorMsg,
+          icon: "error",
+          confirmButtonColor: "#d33"
+      });
     } finally {
       setLoading(false);
     }
@@ -254,29 +283,6 @@ const CreateInspectorForm = () => {
           <h3 className="text-2xl font-bold mb-6 text-center text-gray-800">
             Crear Nuevo Inspector
           </h3>
-
-          {error && (
-            <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-6">
-              <div className="flex items-center">
-                <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
-                </svg>
-                <span>{error}</span>
-              </div>
-            </div>
-          )}
-
-          {successMessage && (
-            <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded mb-6">
-              <div className="flex items-center">
-                <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
-                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
-                </svg>
-                <span>{successMessage}</span>
-              </div>
-              <p className="text-sm mt-1">Redirigiendo al dashboard...</p>
-            </div>
-          )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Nombre y Apellido Fields */}
@@ -333,7 +339,7 @@ const CreateInspectorForm = () => {
             <div className="grid grid-cols-3 gap-3">
               <div className="col-span-2">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  RUT * (8 dígitos)
+                  RUT * (7 u 8 dígitos)
                 </label>
                 <input
                   type="text"
@@ -341,12 +347,11 @@ const CreateInspectorForm = () => {
                   value={formData.rut}
                   onChange={handleInputChange}
                   className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="12345678"
-                  maxLength="8"
+                  placeholder="12.345.678"
+                  maxLength="10"
                   required
-                  disabled={loading || successMessage}
+                  disabled={loading}
                 />
-                <p className="text-xs text-gray-500 mt-1">Solo números, 8 dígitos</p>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -386,7 +391,7 @@ const CreateInspectorForm = () => {
                   <button
                     type="button"
                     onClick={togglePasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                     disabled={loading || successMessage}
                   >
                     {showPassword ? (
@@ -421,7 +426,7 @@ const CreateInspectorForm = () => {
                   <button
                     type="button"
                     onClick={toggleConfirmPasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                     disabled={loading || successMessage}
                   >
                     {showConfirmPassword ? (

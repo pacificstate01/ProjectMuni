@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../context/authContext';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import Swal from 'sweetalert2';
 
 const Registro = () => {
   const navigate = useNavigate();
@@ -34,9 +35,10 @@ const Registro = () => {
 
     if (name === "rut") {
       const onlyNumbers = value.replace(/\D/g, '').slice(0, 8);
+      const formatted = onlyNumbers.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
       setFormData(prev => ({
         ...prev,
-        [name]: onlyNumbers
+        [name]: formatted
       }));
     }
     else if (name === "rutVerificador") {
@@ -70,11 +72,12 @@ const Registro = () => {
     const newErrors = {};
 
     if (formData.identificationType === "rut") {
-      if (!formData.rut.trim()) newErrors.rut = "RUT requerido";
-      else if (formData.rut.length !== 8) newErrors.rut = "El RUT debe tener 8 dígitos";
+      const rawRut = formData.rut.replace(/\D/g, '');
+      if (!rawRut) newErrors.rut = "RUT requerido";
+      else if (rawRut.length < 7 || rawRut.length > 8) newErrors.rut = "El RUT debe tener 7 u 8 dígitos";
 
-      if (!formData.rutVerificador.trim()) newErrors.rutVerificador = "Dígito verificador requerido";
-      else if (!/^[0-9K]$/i.test(formData.rutVerificador)) newErrors.rutVerificador = "DV debe ser un número o K";
+      if (!formData.rutVerificador.trim()) newErrors.rutVerificador = "DV requerido";
+      else if (!/^[0-9K]$/i.test(formData.rutVerificador)) newErrors.rutVerificador = "DV debe ser número o K";
     } else {
       if (!formData.passport.trim()) newErrors.passport = "Pasaporte requerido";
     }
@@ -127,18 +130,22 @@ const Registro = () => {
     setSuccessMessage("");
 
     try {
+      const cleanRutBody = formData.identificationType === "rut" 
+          ? formData.rut.replace(/\D/g, '') 
+          : "";
+
       const registrationData = {
         username: formData.identificationType === "rut"
-          ? `${formData.rut}${formData.rutVerificador.toUpperCase()}`
+          ? `${cleanRutBody}${formData.rutVerificador.toUpperCase()}`
           : formData.passport,
         contraseña: formData.contraseña,
         repetir_contraseña: formData.repetirContraseña,
         email: formData.email,
         identification_type: formData.identificationType,
-        rut: formData.rut,
+        rut: cleanRutBody,
         rut_verificador: formData.rutVerificador,
         rut_completo: formData.identificationType === "rut" ?
-          `${formData.rut}${formData.rutVerificador.toUpperCase()}` : null,
+          `${cleanRutBody}${formData.rutVerificador.toUpperCase()}` : null,
         passport: formData.passport,
         person_type: formData.personType,
         primer_nombre: formData.primerNombre,
@@ -148,28 +155,45 @@ const Registro = () => {
         razon_social: formData.razonSocial,
       };
 
-      const result = await register(registrationData);
-
-      if (result.success) {
-        setSuccessMessage("¡Usuario registrado exitosamente! Redirigiendo al login...");
-        setTimeout(() => {
-          navigate('/');
-        }, 2000);
-      } else {
-        console.log("Backend error:", result.error);
-        setErrors({ general: result.error });
-      }
-
       const passwordErrors = validatePassword(formData.contraseña);
       if (passwordErrors.length > 0) {
-        setErrors(`La contraseña debe contener: ${passwordErrors.join(', ')}`);
+        Swal.fire({
+          title: "Contraseña inválida",
+          text: `La contraseña debe contener: ${passwordErrors.join(', ')}`,
+          icon: "warning",
+          confirmButtonColor: "#f59e0b",
+        });
         setLoading(false);
         return;
       }
 
+      const result = await register(registrationData);
+
+      if (result.success) {
+        await Swal.fire({
+          title: "¡Usuario registrado!",
+          text: "Su cuenta ha sido creada exitosamente.",
+          icon: "success",
+          confirmButtonColor: "#3085d6",
+        });
+        navigate('/');
+      } else {
+        console.log("Backend error:", result.error);
+        Swal.fire({
+          title: "Error en el registro",
+          text: result.error || "Hubo un problema al crear su cuenta.",
+          icon: "error",
+          confirmButtonColor: "#d33",
+        });
+      }
     } catch (error) {
       console.error("Registration error:", error);
-      setErrors({ general: error.message || "Error de conección" });
+      Swal.fire({
+        title: "Error de conexión",
+        text: error.message || "No se pudo conectar al servidor.",
+        icon: "error",
+        confirmButtonColor: "#d33",
+      });
     } finally {
       setLoading(false);
     }
@@ -218,20 +242,6 @@ const Registro = () => {
             <div className="w-24 h-1 bg-gray-300 mx-auto"></div>
           </div>
 
-          {/* Success Message */}
-          {successMessage && (
-            <div className="bg-green-100 border border-green-400 text-green-700 px-4 py-3 rounded mb-6">
-              {successMessage}
-            </div>
-          )}
-
-          {/* Error Message */}
-          {errors.general && (
-            <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded mb-6">
-              {errors.general}
-            </div>
-          )}
-
           <form onSubmit={handleSubmit}>
             {/* RUT/Passport Section */}
             <div className="mb-8">
@@ -264,7 +274,7 @@ const Registro = () => {
                 <div className="grid grid-cols-4 gap-4">
                   <div className="col-span-3">
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      RUT * (8 dígitos)
+                      RUT * (7 u 8 dígitos)
                     </label>
                     <input
                       type="text"
@@ -273,14 +283,11 @@ const Registro = () => {
                       onChange={handleInputChange}
                       className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.rut ? 'border-red-500' : 'border-gray-300'
                         }`}
-                      placeholder="12345678"
+                      placeholder="12.345.678"
                       disabled={loading}
-                      maxLength={8}
+                      maxLength={10}
                     />
                     {errors.rut && <p className="text-red-500 text-xs mt-1">{errors.rut}</p>}
-                    <p className="text-gray-500 text-xs mt-1">
-                      Solo números, sin puntos ni guión
-                    </p>
                   </div>
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
@@ -484,7 +491,7 @@ const Registro = () => {
                   <button
                     type="button"
                     onClick={togglePasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                     disabled={loading}
                   >
                     {showPassword ? (
@@ -515,7 +522,7 @@ const Registro = () => {
                   <button
                     type="button"
                     onClick={toggleConfirmPasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                     disabled={loading}
                   >
                     {showConfirmPassword ? (

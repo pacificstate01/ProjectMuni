@@ -29,7 +29,7 @@ const Cuenta = () => {
   const passwordRequirements = [
     "Mínimo 8 caracteres",
     "Al menos una letra mayúscula",
-    "Al menos una letra minúscula", 
+    "Al menos una letra minúscula",
     "Al menos un número",
     "Al menos un carácter especial (!@#$%^&*)"
   ];
@@ -67,32 +67,32 @@ const Cuenta = () => {
 
   const translateErrorMessage = (error) => {
     const errorTranslations = {
-      "This password is too short. It must contain at least 8 characters.": 
+      "This password is too short. It must contain at least 8 characters.":
         "La contraseña es demasiado corta. Debe tener al menos 8 caracteres.",
-      "This password is too common.": 
+      "This password is too common.":
         "Esta contraseña es muy común.",
-      "This password is entirely numeric.": 
+      "This password is entirely numeric.":
         "La contraseña no puede ser solo números.",
-      "The password is too similar to the username.": 
+      "The password is too similar to the username.":
         "La contraseña es muy similar al nombre de usuario.",
-      "Enter a valid email address.": 
+      "Enter a valid email address.":
         "Ingrese una dirección de correo electrónico válida.",
-      "Authentication credentials were not provided.": 
+      "Authentication credentials were not provided.":
         "Credenciales de autenticación no proporcionadas.",
-      "Current password is incorrect.": 
+      "Current password is incorrect.":
         "La contraseña actual es incorrecta.",
-      "Passwords do not match.": 
+      "Passwords do not match.":
         "Las contraseñas no coinciden.",
-      "Internal server error": 
+      "Internal server error":
         "Error interno del servidor",
-      "Error updating password": 
+      "Error updating password":
         "Error al actualizar la contraseña"
     };
 
     if (Array.isArray(error)) {
       return errorTranslations[error[0]] || error[0];
     }
-    
+
     return errorTranslations[error] || error;
   };
 
@@ -103,7 +103,7 @@ const Cuenta = () => {
     setSuccessMessage("");
 
     try {
-   
+
       const updateData = {
         primer_nombre: formData.primer_nombre,
         segundo_nombre: formData.segundo_nombre,
@@ -112,23 +112,23 @@ const Cuenta = () => {
         email: formData.email,
       };
 
-     
+
       const response = await authAPI.updateProfile(updateData);
-      
-     
+
+
       if (formData.cambiarClave) {
         if (formData.nuevaClave !== formData.confirmarClave) {
           setErrorMessage("Las contraseñas no coinciden");
           setLoading(false);
           return;
         }
-        
+
         if (formData.nuevaClave.length < 6) {
           setErrorMessage("La nueva contraseña debe tener al menos 6 caracteres");
           setLoading(false);
           return;
         }
-        
+
         await authAPI.changePassword({
           current_password: formData.claveActual,
           new_password: formData.nuevaClave,
@@ -136,12 +136,12 @@ const Cuenta = () => {
         });
       }
 
-     
+
       updateUser(response.data);
-      
+
       setSuccessMessage("¡Datos actualizados correctamente!");
-      
-     
+
+
       setFormData(prev => ({
         ...prev,
         cambiarClave: false,
@@ -149,23 +149,23 @@ const Cuenta = () => {
         nuevaClave: "",
         confirmarClave: ""
       }));
-      
+
     } catch (error) {
       console.error('Error updating profile:', error);
       const errorData = error.response?.data;
-      
+
       if (errorData) {
-       
+
         if (typeof errorData === 'object') {
-          
+
           const firstErrorKey = Object.keys(errorData)[0];
           let errorMessage = errorData[firstErrorKey];
-          
-          
+
+
           if (Array.isArray(errorMessage)) {
             errorMessage = errorMessage[0];
           }
-          
+
           setErrorMessage(translateErrorMessage(errorMessage));
         } else if (errorData.detail) {
           setErrorMessage(translateErrorMessage(errorData.detail));
@@ -259,20 +259,18 @@ const Cuenta = () => {
                 Tipo de Persona
               </label>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className={`p-3 border-2 rounded-md text-center ${
-                  user?.person_type === 'natural' 
-                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                <div className={`p-3 border-2 rounded-md text-center ${user?.person_type === 'natural'
+                    ? 'bg-blue-50 border-blue-500 text-blue-700'
                     : 'bg-gray-50 border-gray-300 text-gray-500'
-                }`}>
+                  }`}>
                   <span className="font-medium">
                     Persona Natural {user?.person_type === 'natural' && <span className="text-green-600 ml-2">✓</span>}
                   </span>
                 </div>
-                <div className={`p-3 border-2 rounded-md text-center ${
-                  user?.person_type === 'juridica' 
-                    ? 'bg-blue-50 border-blue-500 text-blue-700' 
+                <div className={`p-3 border-2 rounded-md text-center ${user?.person_type === 'juridica'
+                    ? 'bg-blue-50 border-blue-500 text-blue-700'
                     : 'bg-gray-50 border-gray-300 text-gray-500'
-                }`}>
+                  }`}>
                   <span className="font-medium">
                     Persona Jurídica {user?.person_type === 'juridica' && <span className="text-green-600 ml-2">✓</span>}
                   </span>
@@ -429,7 +427,7 @@ const Cuenta = () => {
                       />
                       <button
                         type="button"
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                        className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                         onClick={() => togglePasswordVisibility('claveActual')}
                       >
                         {passwordVisible.claveActual ? (
@@ -463,7 +461,7 @@ const Cuenta = () => {
                       />
                       <button
                         type="button"
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                        className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                         onClick={() => togglePasswordVisibility('nuevaClave')}
                       >
                         {passwordVisible.nuevaClave ? (
@@ -478,7 +476,7 @@ const Cuenta = () => {
                         )}
                       </button>
                     </div>
-                    
+
                     {/* Password Requirements */}
                     <div className="mt-3">
                       <p className="text-sm font-medium text-gray-700 mb-2">Requisitos de la contraseña:</p>
@@ -512,7 +510,7 @@ const Cuenta = () => {
                       />
                       <button
                         type="button"
-                        className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600"
+                        className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
                         onClick={() => togglePasswordVisibility('confirmarClave')}
                       >
                         {passwordVisible.confirmarClave ? (
