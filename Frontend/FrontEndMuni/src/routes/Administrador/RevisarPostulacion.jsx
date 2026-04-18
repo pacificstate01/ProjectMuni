@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
-import api, { adminAPI, formsAPI } from '../../services/api'; 
+import { adminAPI } from '../../services/api'; 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const RevisarPostulacion = () => {
   // We use the URL from api.js to ensure consistency
@@ -39,7 +39,7 @@ const RevisarPostulacion = () => {
     }
   };
 
-  // FETCH FORM DETAILS (Kept exactly as you had it)
+  // FETCH FORM DETAILS — uses adminAPI so the admin token is sent
   const handleViewForm = async (formType) => {
     setModalOpen(true);
     setLoadingForm(true);
@@ -50,11 +50,11 @@ const RevisarPostulacion = () => {
         let response;
         if (formType === "2A") {
             if (postulacion.form2a_id) {
-                response = await formsAPI.getForm2ADraft(postulacion.form2a_id);
+                response = await adminAPI.getForm2ADetail(postulacion.form2a_id);
             }
         } else {
              if (postulacion.form2b_id) {
-                response = await formsAPI.getForm2BDraft(postulacion.form2b_id);
+                response = await adminAPI.getForm2BDetail(postulacion.form2b_id);
             }
         }
 
@@ -138,8 +138,8 @@ const RevisarPostulacion = () => {
       try {
           Swal.fire({ title: 'Enviando solicitud...', didOpen: () => Swal.showLoading() });
 
-          // We call the custom action we created in the ViewSet
-          await api.post(`/postulaciones/${id}/solicitar-correccion/`, {
+          await adminAPI.evaluatePostulacion(id, {
+              accion: 'subsanar',
               unlock_form2a: unlock2A,
               unlock_form2b: unlock2B,
               comentarios: comentarios

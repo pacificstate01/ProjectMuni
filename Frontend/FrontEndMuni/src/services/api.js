@@ -149,16 +149,20 @@ export const adminAPI = {
   evaluatePostulacion: (id, data) => {
     // If it is a correction request (has checkboxes), use the specific endpoint
     if (data.accion === "subsanar" || data.unlock_form2a !== undefined) {
-      return api.post(`/postulaciones/${id}/solicitar-correccion/`, {
+      return adminApi.post(`/postulaciones/${id}/solicitar-correccion/`, {
         unlock_form2a: data.unlock_form2a,
         unlock_form2b: data.unlock_form2b,
         comentarios: data.comentarios,
       });
     }
     // Otherwise standard evaluate (Approve/Reject)
-    return api.post(`/postulaciones/${id}/evaluate/`, data);
+    return adminApi.post(`/postulaciones/${id}/evaluate/`, data);
   },
   getStats: () => adminApi.get("/admin/stats/").then((res) => res.data),
+
+  // Form detail views for admin review
+  getForm2ADetail: (id) => adminApi.get(`/subvencion/form2a/${id}/`),
+  getForm2BDetail: (id) => adminApi.get(`/subvencion/form2b/${id}/`),
 };
 // Regular user API - uses api instance
 export const authAPI = {

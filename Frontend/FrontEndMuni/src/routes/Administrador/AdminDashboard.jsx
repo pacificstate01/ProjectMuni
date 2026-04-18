@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
+import Swal from 'sweetalert2';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -102,12 +103,24 @@ const AdminDashboard = () => {
   };
 
   const handleDeleteConcurso = async (concursoId) => {
-    if (window.confirm("¿Estás seguro de eliminar este concurso?")) {
+    const result = await Swal.fire({
+      title: '¿Eliminar Concurso?',
+      text: 'Esta acción no se puede deshacer.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#d33',
+      cancelButtonColor: '#3085d6',
+      confirmButtonText: 'Sí, eliminar',
+      cancelButtonText: 'Cancelar',
+    });
+    if (result.isConfirmed) {
       try {
         await adminAPI.deleteConcurso(concursoId);
         setConcursos(concursos.filter((c) => c.id !== concursoId));
+        Swal.fire('Eliminado', 'El concurso ha sido eliminado.', 'success');
       } catch (error) {
         console.error("Error deleting concurso:", error);
+        Swal.fire('Error', 'No se pudo eliminar el concurso.', 'error');
       }
     }
   };
@@ -128,7 +141,17 @@ const AdminDashboard = () => {
     const inspector = inspectors.find((i) => i.id === inspectorId);
     const action = inspector.is_active ? "deshabilitar" : "activar";
 
-    if (window.confirm(`¿Estás seguro de ${action} este inspector?`)) {
+    const result = await Swal.fire({
+      title: `¿${inspector.is_active ? 'Deshabilitar' : 'Activar'} Inspector?`,
+      text: `Se va a ${action} a ${inspector.primer_nombre} ${inspector.primer_apellido}.`,
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: inspector.is_active ? '#d33' : '#10B981',
+      cancelButtonColor: '#3085d6',
+      confirmButtonText: `Sí, ${action}`,
+      cancelButtonText: 'Cancelar',
+    });
+    if (result.isConfirmed) {
       try {
         const response = await adminAPI.toggleInspectorStatus(inspectorId);
 
@@ -139,12 +162,10 @@ const AdminDashboard = () => {
               : insp
           )
         );
+        Swal.fire('Listo', `Inspector ${action === 'activar' ? 'activado' : 'deshabilitado'} correctamente.`, 'success');
       } catch (error) {
         console.error("Error toggling inspector status:", error);
-        alert(
-          "Error al cambiar estado: " +
-            (error.response?.data?.error || error.message)
-        );
+        Swal.fire('Error', error.response?.data?.error || 'Error al cambiar estado del inspector.', 'error');
       }
     }
   };

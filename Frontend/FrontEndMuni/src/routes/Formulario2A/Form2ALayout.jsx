@@ -231,14 +231,17 @@ const Form2ALayout = () => {
       const formData = getFormData("form2A");
 
       const failedSteps = allSteps.filter((step) => {
-        if (step === currentStep) {
-          return stepValidationRef.current[step] === false;
-        }
-        // For unmounted steps, rely on explicit prior failure or missing data
+        // If this step was explicitly validated as FAILED, it fails
         if (stepValidationRef.current[step] === false) return true;
 
+        // If this step was explicitly validated as PASSED, it passes
+        if (stepValidationRef.current[step] === true) return false;
+
+        // Step was never validated (unmounted) — check if context has data
         const stepData = formData[step]?.formData;
-        return !stepData || Object.keys(stepData).length === 0;
+        const hasData = stepData && Object.keys(stepData).length > 0;
+        // If context has data, trust it (user filled it before navigating away)
+        return !hasData;
       });
 
       if (failedSteps.length === 0) {
@@ -264,6 +267,10 @@ const Form2ALayout = () => {
         const firstFailed = parseInt(failedSteps[0].replace("paso", ""));
         navigate(`/form2a/${concursoId}/paso${firstFailed}`);
         window.scrollTo(0, 0);
+        // Trigger validation on the target step after it mounts so it shows field-level errors
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent("validateStep", { detail: { step: `paso${firstFailed}` } }));
+        }, 300);
       }
     }, 150);
   };
