@@ -1,7 +1,8 @@
 import { useNavigate, useOutletContext } from "react-router-dom";
-import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
+import { FormInput, FormTextarea, FormSelect, FormSection } from "../../components/forms";
+import { formatRut, formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone } from "../../utils/formHelpers";
 
 const Formulario2A1 = () => {
   const navigate = useNavigate();
@@ -74,64 +75,12 @@ const Formulario2A1 = () => {
     };
   }, [localFormData, errors]);
 
-  // Bug 4.1 fix: Add input sanitization to prevent XSS
-  const validateText = (value) => {
-    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_@]/g, '');
-  };
-
-  // Format RUT as user types: 12.345.678-9
-  const formatRut = (value) => {
-    // Remove everything except digits and kK
-    let clean = value.replace(/[^0-9kK]/g, '').toUpperCase();
-    // Limit to 9 chars max (8 digits + 1 verifier)
-    if (clean.length > 9) clean = clean.slice(0, 9);
-    
-    if (clean.length <= 1) return clean;
-    
-    // Split body and verifier
-    const verifier = clean.slice(-1);
-    const body = clean.slice(0, -1);
-    
-    // Add dots to body
-    let formatted = '';
-    const reversed = body.split('').reverse();
-    reversed.forEach((char, i) => {
-      if (i > 0 && i % 3 === 0) formatted = '.' + formatted;
-      formatted = char + formatted;
-    });
-    
-    return `${formatted}-${verifier}`;
-  };
-
   const handleRutChange = (value) => {
     const formatted = formatRut(value);
     const updatedData = { ...localFormData, rut: formatted };
     setLocalFormData(updatedData);
     updateStepFormData('form2A', 'paso1', 'rut', formatted);
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
-  };
-
-  // Format Phone as user types: +56 9 1234 5678
-  const formatPhone = (value) => {
-    let numbers = value.replace(/[^0-9]/g, '');
-    
-    // Auto-prepend 56 if user starts typing 9 (standard mobile prefix)
-    if (numbers.length === 1 && numbers[0] === '9') {
-      numbers = '569';
-    }
-    
-    if (numbers.length > 11) numbers = numbers.slice(0, 11);
-    if (numbers.length === 0) return '';
-
-    if (numbers.length <= 2) {
-      return '+' + numbers;
-    } else if (numbers.length <= 3) {
-      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2);
-    } else if (numbers.length <= 7) {
-      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2, 3) + ' ' + numbers.slice(3);
-    } else {
-      return '+' + numbers.slice(0, 2) + ' ' + numbers.slice(2, 3) + ' ' + numbers.slice(3, 7) + ' ' + numbers.slice(7);
-    }
   };
 
   const handlePhoneChange = (value) => {
@@ -146,7 +95,7 @@ const Formulario2A1 = () => {
     // Sanitize text fields (skip dates, selects, and rut)
     const sanitizedValue = (field === 'fecha_decreto' || field === 'certificado_fecha' || field === 'tipo_cuenta' || field === 'banco')
       ? value
-      : validateText(value);
+      : sanitizeText(value);
     
     const updatedData = {
       ...localFormData,
@@ -204,7 +153,7 @@ const Formulario2A1 = () => {
     } else if (field === 'telefono') {
       processedValue = formatPhone(value);
     } else {
-      processedValue = validateText(value);
+      processedValue = sanitizeText(value);
     }
     
     newDirectiva[index][field] = processedValue;
@@ -275,17 +224,17 @@ const Formulario2A1 = () => {
     });
 
     // Email validation
-    if (localFormData.correo && !/\S+@\S+\.\S+/.test(localFormData.correo)) {
+    if (localFormData.correo && !isValidEmail(localFormData.correo)) {
       newErrors.correo = "Ingrese un correo electrónico válido";
     }
 
     // RUT validation 
-    if (localFormData.rut && !/^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(localFormData.rut)) {
+    if (localFormData.rut && !isValidRut(localFormData.rut)) {
       newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
     }
 
     // Phone validation
-    if (localFormData.telefono && !/^\+?[\d\s-]{9,}$/.test(localFormData.telefono)) {
+    if (localFormData.telefono && !isValidPhone(localFormData.telefono)) {
       newErrors.telefono = "Ingrese un número de teléfono válido";
     }
 
@@ -316,144 +265,75 @@ const Formulario2A1 = () => {
   const getError = (field) => errors[field];
 
   return (
-    <div className="max-w-6xl mx-auto p-6 bg-white rounded-lg">
-      <h2 className="text-xl font-bold text-blue-800 mb-6 border-b-2 border-blue-200 pb-2">
-        I. IDENTIFICACIÓN DE LA INSTITUCIÓN:
-      </h2>
-
+    <FormSection title="I. IDENTIFICACIÓN DE LA INSTITUCIÓN:">
       <div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700 h-10">
-              1. Nombre de la Institución: *
-            </label>
-            <input
-              type="text"
-              value={localFormData.institucion}
-              onChange={(e) => handleInputChange("institucion", e.target.value)}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("institucion") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("institucion") && (
-              <p className="text-red-500 text-xs mt-1">{getError("institucion")}</p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700 h-10">
-              2. Número del Decreto o Resolución que otorga la Personalidad Jurídica: *
-            </label>
-            <input
-              type="text"
-              value={localFormData.numero_decreto}
-              onChange={(e) => handleInputChange("numero_decreto", e.target.value)}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("numero_decreto") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("numero_decreto") && (
-              <p className="text-red-500 text-xs mt-1">{getError("numero_decreto")}</p>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700">
-            2.1 Fecha del Decreto o Resolución que otorga la Personalidad Jurídica: *
-          </label>
-          <input
-            type="date"
-            value={localFormData.fecha_decreto}
-            onChange={(e) => handleInputChange("fecha_decreto", e.target.value)}
-            className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-              getError("fecha_decreto") ? "border-red-500" : "border-gray-300"
-            }`}
-            style={{ color: "#000" }}
+          <FormInput
+            label="1. Nombre de la Institución:"
+            name="institucion"
+            value={localFormData.institucion}
+            onChange={(e) => handleInputChange("institucion", e.target.value)}
+            error={getError("institucion")}
+            required
           />
-          {getError("fecha_decreto") && (
-            <p className="text-red-500 text-xs mt-1">{getError("fecha_decreto")}</p>
-          )}
+          <FormInput
+            label="2. Número del Decreto o Resolución que otorga la Personalidad Jurídica:"
+            name="numero_decreto"
+            value={localFormData.numero_decreto}
+            onChange={(e) => handleInputChange("numero_decreto", e.target.value)}
+            error={getError("numero_decreto")}
+            required
+          />
         </div>
+
+        <FormInput
+          label="2.1 Fecha del Decreto o Resolución que otorga la Personalidad Jurídica:"
+          name="fecha_decreto"
+          type="date"
+          value={localFormData.fecha_decreto}
+          onChange={(e) => handleInputChange("fecha_decreto", e.target.value)}
+          error={getError("fecha_decreto")}
+          required
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              3. RUT *
-            </label>
-            <input
-              type="text"
-              value={localFormData.rut}
-              onChange={(e) => handleRutChange(e.target.value)}
-              placeholder="12.345.678-9"
-              maxLength={12}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("rut") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("rut") && (
-              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              4. Domicilio *
-            </label>
-            <input
-              type="text"
-              value={localFormData.domicilio}
-              onChange={(e) => handleInputChange("domicilio", e.target.value)}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("domicilio") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("domicilio") && (
-              <p className="text-red-500 text-xs mt-1">{getError("domicilio")}</p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              6. Teléfono *
-            </label>
-            <input
-              type="text"
-              value={localFormData.telefono}
-              onChange={(e) => handlePhoneChange(e.target.value)}
-              placeholder="+56 9 1234 5678"
-              maxLength={16} // +56 9 1234 5678 -> 15 chars + extra safety
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("telefono") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("telefono") && (
-              <p className="text-red-500 text-xs mt-1">{getError("telefono")}</p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              7. Correo Electrónico *
-            </label>
-            <input
-              type="email"
-              value={localFormData.correo}
-              onChange={(e) => handleInputChange("correo", e.target.value)}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("correo") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("correo") && (
-              <p className="text-red-500 text-xs mt-1">{getError("correo")}</p>
-            )}
-          </div>
+          <FormInput
+            label="3. RUT"
+            name="rut"
+            value={localFormData.rut}
+            onChange={(e) => handleRutChange(e.target.value)}
+            placeholder="12.345.678-9"
+            maxLength={12}
+            error={getError("rut")}
+            required
+          />
+          <FormInput
+            label="4. Domicilio"
+            name="domicilio"
+            value={localFormData.domicilio}
+            onChange={(e) => handleInputChange("domicilio", e.target.value)}
+            error={getError("domicilio")}
+            required
+          />
+          <FormInput
+            label="6. Teléfono"
+            name="telefono"
+            value={localFormData.telefono}
+            onChange={(e) => handlePhoneChange(e.target.value)}
+            placeholder="+56 9 1234 5678"
+            maxLength={16}
+            error={getError("telefono")}
+            required
+          />
+          <FormInput
+            label="7. Correo Electrónico"
+            name="correo"
+            type="email"
+            value={localFormData.correo}
+            onChange={(e) => handleInputChange("correo", e.target.value)}
+            error={getError("correo")}
+            required
+          />
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
@@ -547,45 +427,26 @@ const Formulario2A1 = () => {
             )}
           </div>
 
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">
-              8.2 Número de cuenta *
-            </label>
-            <input
-              type="text"
-              value={localFormData.numero_cuenta}
-              onChange={(e) => handleInputChange("numero_cuenta", e.target.value)}
-              placeholder="Número de cuenta bancaria"
-              maxLength={20}
-              className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                getError("numero_cuenta") ? "border-red-500" : "border-gray-300"
-              }`}
-              style={{ color: "#000" }}
-            />
-            {getError("numero_cuenta") && (
-              <p className="text-red-500 text-xs mt-1">{getError("numero_cuenta")}</p>
-            )}
-          </div>
+          <FormInput
+            label="8.2 Número de cuenta"
+            name="numero_cuenta"
+            value={localFormData.numero_cuenta}
+            onChange={(e) => handleInputChange("numero_cuenta", e.target.value)}
+            placeholder="Número de cuenta bancaria"
+            maxLength={20}
+            error={getError("numero_cuenta")}
+            required
+          />
         </div>
 
-        <div className="space-y-2">
-          <label className="block mb-2 text-sm font-medium text-gray-900">
-            9. Objetivos estatutarios de la Organización postulante, que se
-            relacionen con los objetivos del proyecto: *
-          </label>
-          <textarea
-            value={localFormData.objetivos}
-            onChange={(e) => handleInputChange("objetivos", e.target.value)}
-            rows="4"
-            className={`block p-2.5 w-full text-sm text-gray-900 bg-gray-50 rounded-lg border focus:ring-blue-500 focus:border-blue-500 ${
-              getError("objetivos") ? "border-red-500" : "border-gray-300"
-            }`}
-            style={{ color: "#000" }}
-          ></textarea>
-          {getError("objetivos") && (
-            <p className="text-red-500 text-xs mt-1">{getError("objetivos")}</p>
-          )}
-        </div>
+        <FormTextarea
+          label="9. Objetivos estatutarios de la Organización postulante, que se relacionen con los objetivos del proyecto:"
+          name="objetivos"
+          value={localFormData.objetivos}
+          onChange={(e) => handleInputChange("objetivos", e.target.value)}
+          error={getError("objetivos")}
+          required
+        />
 
         <div className="space-y-4">
           <h3 className="text-lg font-medium text-gray-900">
@@ -746,7 +607,7 @@ const Formulario2A1 = () => {
           </div>
         </div>
       </div>
-    </div>
+    </FormSection>
   );
 };
 

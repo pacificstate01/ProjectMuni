@@ -1,14 +1,17 @@
 # subvencion/signals.py
+import logging
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
 from .models import Form2ASubmission, Form2BSubmission
 
+logger = logging.getLogger(__name__)
+
 try:
     from backend.models import Postulacion
     POSTULACION_AVAILABLE = True
 except ImportError:
-    print("Postulacion model not found in backend.models")
+    logger.warning("Postulacion model not found in backend.models")
     POSTULACION_AVAILABLE = False
 
 
@@ -19,7 +22,7 @@ def handle_form2a_submission(sender, instance, created, **kwargs):
     
     # Only process if form is submitted and has a concurso
     if instance.estado == 'enviada' and instance.concurso:
-        print(f"Form2A enviada! Creando Postulación para usuario {instance.user} en concurso {instance.concurso.id}")
+        logger.info(f"Form2A enviada - Creando Postulación para usuario {instance.user} en concurso {instance.concurso.id}")
         
         try:
             # Get or create Postulacion
@@ -39,10 +42,10 @@ def handle_form2a_submission(sender, instance, created, **kwargs):
                 postulacion.form2a_fecha_completado = instance.fecha_envio or instance.fecha_actualizacion
                 postulacion.save()
             
-            print(f"Postulación actualizada: #{postulacion.id}")
+            logger.info(f"Postulación actualizada: #{postulacion.id}")
             
         except Exception as e:
-            print(f"Error creando Postulación: {e}")
+            logger.error(f"Error creando Postulación: {e}", exc_info=True)
 
 
 @receiver(post_save, sender=Form2BSubmission)
@@ -52,7 +55,7 @@ def handle_form2b_submission(sender, instance, created, **kwargs):
     
     # Only process if form is submitted and has a concurso
     if instance.estado == 'enviada' and instance.concurso:
-        print(f"Form2B enviada! Actualizando Postulación para usuario {instance.user} en concurso {instance.concurso.id}")
+        logger.info(f"Form2B enviada - Actualizando Postulación para usuario {instance.user} en concurso {instance.concurso.id}")
         
         try:
             # Get or create Postulacion
@@ -72,7 +75,7 @@ def handle_form2b_submission(sender, instance, created, **kwargs):
                 postulacion.form2b_fecha_completado = instance.fecha_envio or instance.fecha_actualizacion
                 postulacion.save()
             
-            print(f"Postulación actualizada: #{postulacion.id}")
+            logger.info(f"Postulación actualizada: #{postulacion.id}")
             
             # Auto-send if both forms are complete
             if (postulacion.form2a_completado and 
@@ -82,7 +85,7 @@ def handle_form2b_submission(sender, instance, created, **kwargs):
                 postulacion.estado = 'enviada'
                 postulacion.fecha_envio = timezone.now()
                 postulacion.save()
-                print(f"Postulación #{postulacion.id} auto-enviada!")
+                logger.info(f"Postulación #{postulacion.id} auto-enviada!")
                 
         except Exception as e:
-            print(f"Error actualizando Postulación: {e}")
+            logger.error(f"Error actualizando Postulación: {e}", exc_info=True)

@@ -246,4 +246,23 @@ export const postulacionAPI = {
   getMyPostulaciones: () => api.get("/postulaciones/"),
 };
 
+// Analytics API — uses adminApi for admin authentication
+export const analyticsAPI = {
+  getDashboard: () => adminApi.get("/analytics/dashboard/").then((res) => res.data),
+  getPostulacionesPorConcurso: () =>
+    adminApi.get("/analytics/por-concurso/").then((res) => res.data),
+  getStatusDistribution: () =>
+    adminApi.get("/analytics/status/").then((res) => res.data),
+  getTimeline: () =>
+    adminApi.get("/analytics/timeline/").then((res) => res.data),
+  getFormInsights: () =>
+    adminApi.get("/analytics/form-insights/").then((res) => res.data),
+  exportCSV: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/export/csv/?${query}`, {
+      responseType: "blob",
+    });
+  },
+};
+
 export default api;

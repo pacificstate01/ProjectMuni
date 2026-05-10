@@ -54,3 +54,10 @@ button {
   /* Large enough for your content */
   opacity: 1;
 }
+
+/* Global input text color fix — prevents dark mode or Tailwind resets from hiding input text */
+input:not([type="checkbox"]):not([type="radio"]),
+textarea,
+select {
+  color: #000 !important;
+}

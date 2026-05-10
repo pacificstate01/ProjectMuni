@@ -125,9 +125,6 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleViewStats = (concursoId) => {
-    navigate(`/admin/estadisticas/${concursoId}`);
-  };
 
   const handleReviewPostulacion = (postulacionId) => {
     navigate(`/admin/revisar-postulacion/${postulacionId}`);
@@ -256,12 +253,20 @@ const AdminDashboard = () => {
               </div>
             </div>
 
-            <button
-              onClick={handleLogout}
-              className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
-            >
-              Salir
-            </button>
+            <div className="flex items-center space-x-3">
+              <button
+                onClick={() => navigate("/admin/analytics")}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+              >
+                📊 Analíticas
+              </button>
+              <button
+                onClick={handleLogout}
+                className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+              >
+                Salir
+              </button>
+            </div>
           </div>
 
           <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">

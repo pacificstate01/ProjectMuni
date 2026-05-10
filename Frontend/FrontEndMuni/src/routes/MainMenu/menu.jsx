@@ -91,37 +91,22 @@ const MainMenu = () => {
             {/* INSPECTOR-ONLY FEATURES */}
             {isInspector && (
               <>
-                {/* Gestión de Postulaciones */}
+                {/* Analytics Dashboard */}
                 <div
-                  onClick={handleNavigation('/admin/postulaciones')}
+                  onClick={handleNavigation('/admin/analytics')}
                   className="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl border border-green-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
                 >
                   <div className="flex flex-col items-center text-center">
-                    <h3 className="text-xl font-bold text-gray-800 mb-3">
-                      Gestión de Postulaciones
-                    </h3>
-                    <p className="text-gray-600 text-sm leading-relaxed">
-                      Revise y administre todas las postulaciones del sistema
-                    </p>
-                  </div>
-                </div>
-
-                {/* Gestión de Usuarios */}
-                <div
-                  onClick={handleNavigation('/admin/usuarios')}
-                  className="bg-gradient-to-br from-blue-50 to-blue-100 p-6 rounded-xl border border-blue-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
-                >
-                  <div className="flex flex-col items-center text-center">
                     <div className="mb-4">
-                      <div className="h-16 w-16 bg-blue-500 rounded-full flex items-center justify-center">
-                        <span className="text-white text-2xl">👥</span>
+                      <div className="h-16 w-16 bg-green-500 rounded-full flex items-center justify-center">
+                        <span className="text-white text-2xl">📊</span>
                       </div>
                     </div>
                     <h3 className="text-xl font-bold text-gray-800 mb-3">
-                      Gestión de Usuarios
+                      Reportes y Analíticas
                     </h3>
                     <p className="text-gray-600 text-sm leading-relaxed">
-                      Administre usuarios y permisos del sistema
+                      Vea estadísticas, gráficos y exporte reportes del sistema
                     </p>
                   </div>
                 </div>
@@ -129,10 +114,15 @@ const MainMenu = () => {
                 {/* Crear Inspectores (Only for admins who can create admins) */}
                 {canCreateAdmins && (
                   <div
-                    onClick={handleNavigation('/admin/crear-inspector')}
+                    onClick={handleNavigation('/crear-inspector')}
                     className="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-xl border border-purple-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
                   >
                     <div className="flex flex-col items-center text-center">
+                      <div className="mb-4">
+                        <div className="h-16 w-16 bg-purple-500 rounded-full flex items-center justify-center">
+                          <span className="text-white text-2xl">👤</span>
+                        </div>
+                      </div>
                       <h3 className="text-xl font-bold text-gray-800 mb-3">
                         Crear Inspector
                       </h3>
@@ -142,21 +132,6 @@ const MainMenu = () => {
                     </div>
                   </div>
                 )}
-
-                {/* Reportes y Estadísticas */}
-                <div
-                  onClick={handleNavigation('/admin/reportes')}
-                  className="bg-gradient-to-br from-orange-50 to-orange-100 p-6 rounded-xl border border-orange-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
-                >
-                  <div className="flex flex-col items-center text-center">
-                    <h3 className="text-xl font-bold text-gray-800 mb-3">
-                      Reportes
-                    </h3>
-                    <p className="text-gray-600 text-sm leading-relaxed">
-                      Vea estadísticas y reportes del sistema
-                    </p>
-                  </div>
-                </div>
               </>
             )}
 
@@ -219,26 +194,15 @@ const MainMenu = () => {
 
           <div className="text-sm text-center md:text-left flex-1">
             <p className="leading-relaxed">
-              <span
-
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600"
-              >
+              <span className="text-blue-600">
                 Secretaría Comunal de Planificación
               </span>
               <br />
-              <span
-
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-blue-600"
-              >
+              <span className="text-blue-600">
                 Municipalidad de Arica
               </span>
               <br />
               <span>Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004</span>
-
             </p>
           </div>
         </div>

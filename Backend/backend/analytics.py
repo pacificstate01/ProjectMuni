@@ -1,0 +1,313 @@
+"""
+Analytics API views for the admin dashboard.
+Provides KPIs, chart data, form insights, and CSV export.
+"""
+import csv
+import logging
+from datetime import timedelta
+
+from django.http import HttpResponse
+from django.utils import timezone
+from django.db.models import Count, Q, F, ExpressionWrapper, DurationField, Avg
+from django.db.models.functions import TruncMonth
+from django.contrib.auth import get_user_model
+
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from .models import Concurso, Postulacion
+from subvencion.models import Form2ASubmission, Form2BSubmission
+
+User = get_user_model()
+logger = logging.getLogger(__name__)
+
+
+def _is_admin(user):
+    """Check if user has admin/inspector privileges."""
+    return (
+        user.is_superuser
+        or user.is_staff
+        or getattr(user, 'is_inspector', False)
+        or getattr(user, 'can_create_admins', False)
+    )
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def analytics_dashboard(request):
+    """
+    Returns all KPIs in a single call for the analytics dashboard.
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    now = timezone.now()
+    thirty_days_ago = now - timedelta(days=30)
+
+    total_postulaciones = Postulacion.objects.count()
+    aprobadas = Postulacion.objects.filter(estado='aprobada').count()
+    rechazadas = Postulacion.objects.filter(estado='rechazada').count()
+    subsanacion = Postulacion.objects.filter(estado='subsanacion').count()
+    enviadas = Postulacion.objects.filter(estado='enviada').count()
+
+    # Approval and rejection rates
+    tasa_aprobacion = round((aprobadas / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
+    tasa_rechazo = round((rechazadas / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
+
+    # Average review time (from fecha_envio to fecha_actualizacion for resolved postulaciones)
+    resolved = Postulacion.objects.filter(
+        estado__in=['aprobada', 'rechazada'],
+        fecha_envio__isnull=False
+    ).annotate(
+        review_duration=ExpressionWrapper(
+            F('fecha_actualizacion') - F('fecha_envio'),
+            output_field=DurationField()
+        )
+    ).aggregate(avg_review=Avg('review_duration'))
+
+    avg_review_days = None
+    if resolved['avg_review']:
+        avg_review_days = round(resolved['avg_review'].total_seconds() / 86400, 1)
+
+    # Active users (last 30 days)
+    active_users = User.objects.filter(last_login__gte=thirty_days_ago).count()
+
+    # Concurso stats
+    concursos_activos = Concurso.objects.filter(estado='activo').count()
+    concursos_total = Concurso.objects.count()
+
+    return Response({
+        'total_postulaciones': total_postulaciones,
+        'aprobadas': aprobadas,
+        'rechazadas': rechazadas,
+        'enviadas_pendientes': enviadas,
+        'en_subsanacion': subsanacion,
+        'tasa_aprobacion': tasa_aprobacion,
+        'tasa_rechazo': tasa_rechazo,
+        'promedio_revision_dias': avg_review_days,
+        'usuarios_activos_30d': active_users,
+        'total_usuarios': User.objects.count(),
+        'concursos_activos': concursos_activos,
+        'concursos_total': concursos_total,
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def postulaciones_por_concurso(request):
+    """
+    Returns postulacion counts grouped by concurso and status.
+    Used for the stacked bar chart.
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    concursos = Concurso.objects.annotate(
+        total=Count('postulaciones'),
+        borrador=Count('postulaciones', filter=Q(postulaciones__estado='borrador')),
+        enviadas=Count('postulaciones', filter=Q(postulaciones__estado='enviada')),
+        revisando=Count('postulaciones', filter=Q(postulaciones__estado='revisando')),
+        aprobadas=Count('postulaciones', filter=Q(postulaciones__estado='aprobada')),
+        rechazadas=Count('postulaciones', filter=Q(postulaciones__estado='rechazada')),
+        subsanacion=Count('postulaciones', filter=Q(postulaciones__estado='subsanacion')),
+    ).values(
+        'id', 'nombre', 'total', 'borrador', 'enviadas',
+        'revisando', 'aprobadas', 'rechazadas', 'subsanacion'
+    ).order_by('-id')
+
+    return Response(list(concursos))
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def status_distribution(request):
+    """
+    Returns overall status distribution across all postulaciones.
+    Used for the donut/pie chart.
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    distribution = Postulacion.objects.values('estado').annotate(
+        count=Count('id')
+    ).order_by('estado')
+
+    # Map to friendly labels
+    label_map = {
+        'borrador': 'Borrador',
+        'enviada': 'Enviada',
+        'revisando': 'En Revisión',
+        'aprobada': 'Aprobada',
+        'rechazada': 'Rechazada',
+        'subsanacion': 'Subsanación',
+    }
+
+    result = [
+        {
+            'estado': item['estado'],
+            'label': label_map.get(item['estado'], item['estado']),
+            'count': item['count']
+        }
+        for item in distribution
+    ]
+
+    return Response(result)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def timeline(request):
+    """
+    Returns postulacion submissions grouped by month.
+    Used for the line/area chart.
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    # Get submissions over time (by month)
+    monthly_data = (
+        Postulacion.objects
+        .filter(fecha_envio__isnull=False)
+        .annotate(month=TruncMonth('fecha_envio'))
+        .values('month')
+        .annotate(count=Count('id'))
+        .order_by('month')
+    )
+
+    result = [
+        {
+            'month': item['month'].strftime('%Y-%m'),
+            'month_label': item['month'].strftime('%b %Y'),
+            'count': item['count']
+        }
+        for item in monthly_data
+    ]
+
+    return Response(result)
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def form_insights(request):
+    """
+    Parses JSONField data from Form2A submissions to extract insights:
+    - Top institutions
+    - Bank distribution
+    - Account type distribution
+    - Subsanación frequency by form type
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    # Top institutions (from Form2A paso1_data.institucion)
+    institutions = {}
+    banks = {}
+    account_types = {}
+
+    form2a_submissions = Form2ASubmission.objects.filter(
+        estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']
+    ).values_list('paso1_data', flat=True)
+
+    for paso1 in form2a_submissions:
+        if isinstance(paso1, dict):
+            inst = paso1.get('institucion', '').strip()
+            if inst:
+                institutions[inst] = institutions.get(inst, 0) + 1
+
+            bank = paso1.get('banco', '').strip()
+            if bank:
+                banks[bank] = banks.get(bank, 0) + 1
+
+            acct = paso1.get('tipo_cuenta', '').strip()
+            if acct:
+                account_types[acct] = account_types.get(acct, 0) + 1
+
+    # Sort and limit to top 10
+    top_institutions = sorted(institutions.items(), key=lambda x: x[1], reverse=True)[:10]
+    bank_distribution = sorted(banks.items(), key=lambda x: x[1], reverse=True)
+    acct_distribution = sorted(account_types.items(), key=lambda x: x[1], reverse=True)
+
+    # Subsanación frequency by form type
+    form2a_subsanaciones = Form2ASubmission.objects.filter(estado='subsanacion').count()
+    form2b_subsanaciones = Form2BSubmission.objects.filter(estado='subsanacion').count()
+
+    # Completion funnel
+    form2a_borradores = Form2ASubmission.objects.filter(estado='borrador').count()
+    form2a_enviadas = Form2ASubmission.objects.filter(estado='enviada').count()
+    form2b_borradores = Form2BSubmission.objects.filter(estado='borrador').count()
+    form2b_enviadas = Form2BSubmission.objects.filter(estado='enviada').count()
+
+    return Response({
+        'top_institutions': [{'name': name, 'count': count} for name, count in top_institutions],
+        'bank_distribution': [{'name': name, 'count': count} for name, count in bank_distribution],
+        'account_type_distribution': [{'name': name, 'count': count} for name, count in acct_distribution],
+        'subsanacion_by_form': {
+            'form2a': form2a_subsanaciones,
+            'form2b': form2b_subsanaciones,
+        },
+        'completion_funnel': {
+            'form2a_borradores': form2a_borradores,
+            'form2a_enviadas': form2a_enviadas,
+            'form2b_borradores': form2b_borradores,
+            'form2b_enviadas': form2b_enviadas,
+        }
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def export_csv(request):
+    """
+    Export postulaciones as a CSV file.
+    Optional query params: ?concurso=ID&estado=STATUS
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    queryset = Postulacion.objects.select_related('usuario', 'concurso').all()
+
+    # Optional filters
+    concurso_id = request.query_params.get('concurso')
+    estado = request.query_params.get('estado')
+
+    if concurso_id:
+        queryset = queryset.filter(concurso_id=concurso_id)
+    if estado:
+        queryset = queryset.filter(estado=estado)
+
+    queryset = queryset.order_by('-fecha_creacion')
+
+    # Build CSV response
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="postulaciones_export.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'ID', 'Concurso', 'Usuario Email', 'Usuario Nombre',
+        'Estado', 'Form 2A Completado', 'Form 2B Completado',
+        'Fecha Creación', 'Fecha Envío', 'Comentarios Admin'
+    ])
+
+    for p in queryset:
+        nombre = ''
+        if p.usuario:
+            nombre = f"{p.usuario.primer_nombre or ''} {p.usuario.primer_apellido or ''}".strip()
+            if not nombre:
+                nombre = p.usuario.email
+
+        writer.writerow([
+            p.id,
+            p.concurso.nombre if p.concurso else '',
+            p.usuario.email if p.usuario else '',
+            nombre,
+            p.get_estado_display() if hasattr(p, 'get_estado_display') else p.estado,
+            'Sí' if p.form2a_completado else 'No',
+            'Sí' if p.form2b_completado else 'No',
+            p.fecha_creacion.strftime('%Y-%m-%d %H:%M') if p.fecha_creacion else '',
+            p.fecha_envio.strftime('%Y-%m-%d %H:%M') if p.fecha_envio else '',
+            p.comentarios_admin or ''
+        ])
+
+    logger.info(f"CSV export: {queryset.count()} postulaciones exported by {request.user.email}")
+    return response

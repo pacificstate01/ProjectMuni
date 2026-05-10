@@ -1,3 +1,4 @@
+import logging
 from rest_framework import viewsets, status, filters, permissions
 from rest_framework.decorators import action, api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -15,6 +16,7 @@ from .models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 class ConcursoViewSet(viewsets.ModelViewSet):
     queryset = Concurso.objects.all()
@@ -228,9 +230,9 @@ class PostulacionViewSet(viewsets.ModelViewSet):
                         )
                         f2a.estado = 'subsanacion' # UNLOCK
                         f2a.save()
-                        print(f"Form 2A unlocked for Postulacion {pk}")
+                        logger.info(f"Form 2A unlocked for Postulacion {pk}")
                     except Form2ASubmission.DoesNotExist:
-                        print("Form 2A not found in database for this user/concurso")
+                        logger.warning("Form 2A not found in database for this user/concurso")
 
                 # 3. Update Form 2B
                 if unlock_f2b:
@@ -242,14 +244,14 @@ class PostulacionViewSet(viewsets.ModelViewSet):
                         )
                         f2b.estado = 'subsanacion' # UNLOCK
                         f2b.save()
-                        print(f"Form 2B unlocked for Postulacion {pk}")
+                        logger.info(f"Form 2B unlocked for Postulacion {pk}")
                     except Form2BSubmission.DoesNotExist:
-                        print("Form 2B not found in database for this user/concurso")
+                        logger.warning("Form 2B not found in database for this user/concurso")
 
             return Response({'status': 'ok'})
 
         except Exception as e:
-            print(f"ERROR: {e}")
+            logger.error(f"Error in solicitar_correccion: {e}", exc_info=True)
             return Response({'error': str(e)}, status=500)
 
 

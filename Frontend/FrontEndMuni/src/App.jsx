@@ -9,6 +9,7 @@ import {
 import { AuthProvider } from "./context/authContext.jsx";
 import { FormProvider } from "./context/numero_context";
 import ProtectedRoute from "./routes/ProtectedRoute.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
 //LOGIN, REGISTRO
 import Login from "./routes/login.jsx";
 import Logout from "./routes/logout.jsx";
@@ -46,6 +47,7 @@ import Admin from "./routes/MainMenu/Admin.jsx";
 import AdminDashboard from "./routes/Administrador/AdminDashboard.jsx";
 import CreateConcurso from "./routes/Administrador/CreateConcurso.jsx"
 import RevisarPostulacion from "./routes/Administrador/RevisarPostulacion.jsx"; 
+import AnalyticsDashboard from "./routes/Administrador/AnalyticsDashboard.jsx";
 
 const ProtectedAdminRoute = () => {
   const adminToken = localStorage.getItem("admin_access_token");
@@ -76,6 +78,7 @@ function App() {
     <AuthProvider>
       <FormProvider>
         <BrowserRouter>
+          <ErrorBoundary>
           <Routes>
             <Route path="/" element={<Login />} />
             <Route path="/logout" element={<Logout />} /> 
@@ -118,8 +121,10 @@ function App() {
               <Route path="/crear-inspector" element={<CreateInspectorForm />} />
               <Route path="/admin/crear-concurso" element={< CreateConcurso />}/>
               <Route path="/admin/revisar-postulacion/:id" element={<RevisarPostulacion />} />
+              <Route path="/admin/analytics" element={<AnalyticsDashboard />} />
             </Route>
           </Routes>
+          </ErrorBoundary>
         </BrowserRouter>
       </FormProvider>
     </AuthProvider>
