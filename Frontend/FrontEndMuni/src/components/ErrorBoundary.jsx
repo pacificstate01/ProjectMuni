@@ -35,7 +35,8 @@ class ErrorBoundary extends React.Component {
             <p className="text-gray-600 mb-6">
               Lo sentimos, algo salió mal. Por favor intente recargar la página.
             </p>
-            {this.state.error && (
+            {/* Only show error details in development to avoid leaking internals */}
+            {this.state.error && import.meta.env.DEV && (
               <details className="text-left bg-gray-50 rounded-lg p-3 mb-6 text-sm">
                 <summary className="text-gray-500 cursor-pointer font-medium">
                   Detalles del error

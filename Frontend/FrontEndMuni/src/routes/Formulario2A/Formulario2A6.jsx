@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom"; 
-import SmartFileInput from '../SmartFileInput';
+import SmartFileInput from '../../components/forms/SmartFileInput';
 
 const Formulario2A6 = () => {
   const { concursoId } = useOutletContext();

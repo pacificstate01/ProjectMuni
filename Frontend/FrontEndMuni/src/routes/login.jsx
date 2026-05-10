@@ -132,17 +132,6 @@ const Login = () => {
                 INGRESA TUS DATOS PARA INICIAR SESIÓN
               </h3>
 
-              <div className="flex justify-center mb-6">
-                <div className="inline-flex rounded-md shadow-sm" role="group">
-                  <button
-                    type="button"
-                    className="px-4 py-2 text-sm font-medium text-gray-900 bg-white border border-gray-200 rounded-l-lg hover:bg-gray-100 hover:text-blue-700 focus:z-10 focus:ring-2 focus:ring-blue-700 focus:text-blue-700 transition-colors"
-                  >
-                    RUT
-                  </button>
-                </div>
-              </div>
-
               <form onSubmit={handleLogin}>
                 <div className="mb-4">
                   <label
@@ -238,12 +227,9 @@ const Login = () => {
                 <p className="text-gray-700 mb-2">
                   Si desea recuperar su contraseña
                 </p>
-                <a
-                  href="#"
-                  className="text-blue-600 font-semibold hover:underline cursor-pointer"
-                >
-                  Ingresa aquí »
-                </a>
+                <p className="text-gray-500 text-sm">
+                  Comuníquese con la Secretaría Comunal de Planificación
+                </p>
               </div>
             </div>
           </div>

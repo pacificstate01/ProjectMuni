@@ -1,7 +1,7 @@
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
-import SmartFileInput from "../SmartFileInput";
+import SmartFileInput from "../../components/forms/SmartFileInput";
 import { FormInput, FormSection } from "../../components/forms";
 import { formatRut, formatPhone, isValidEmail, isValidRut } from "../../utils/formHelpers";
 

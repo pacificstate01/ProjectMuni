@@ -91,18 +91,6 @@ const Form2ALayout = () => {
       window.removeEventListener("stepValidation", handleStepValidation);
   }, []);
 
-  useEffect(() => {
-    const fixInputTextColor = () => {
-      const allInputs = document.querySelectorAll(
-        'input:not([type="checkbox"]):not([type="radio"]), textarea, select',
-      );
-      allInputs.forEach((input) => {
-        input.style.color = "#000";
-      });
-    };
-    fixInputTextColor();
-  }, [currentStep, initialLoading]);
-
   const handleSiguiente = () => {
     const validationEvent = new CustomEvent("validateStep", {
       detail: { step: currentStep },
