@@ -7,6 +7,9 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from django.contrib.auth import authenticate
 from .models import CustomUser
 from .serializers import UserRegistrationSerializer, UserSerializer, PasswordChangeSerializer  
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.contrib.auth.hashers import make_password, check_password as hashers_check_password
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 
@@ -83,6 +86,15 @@ def create_inspector(request):
                 {'error': f'Campo requerido: {field}'},
                 status=status.HTTP_400_BAD_REQUEST
             )
+
+    # Validate password strength against Django validators
+    try:
+        validate_password(request.data['password'])
+    except DjangoValidationError as e:
+        return Response(
+            {'error': e.messages[0] if e.messages else 'Contraseña no cumple los requisitos de seguridad'},
+            status=status.HTTP_400_BAD_REQUEST
+        )
     if CustomUser.objects.filter(email=request.data['email']).exists():
         return Response(
             {'error': 'Ya existe un usuario con este email'},
@@ -158,30 +170,41 @@ def admin_login(request):
             user = CustomUser.objects.get(rut_completo=rut)
         except CustomUser.DoesNotExist:
             pass
-    if user and user.is_inspector:
-        if not user.is_active:
-            return Response(
-                {'error': 'Esta cuenta ha sido deshabilitada. Contacte al administrador.'},
-                status=status.HTTP_403_FORBIDDEN
-            )
-        if user.check_password(password):
-            user.last_login = timezone.now()
-            user.save()
-            refresh = RefreshToken.for_user(user)
-            return Response({
-                'user': {
-                    'id': user.id,
-                    'email': user.email,
-                    'primer_nombre': user.primer_nombre,
-                    'primer_apellido': user.primer_apellido,
-                    'rut_completo': user.rut_completo,
-                    'is_inspector': user.is_inspector,
-                    'can_create_admins': user.can_create_admins,
-                    'is_superuser': user.is_superuser,
-                },
-                'refresh': str(refresh),
-                'access': str(refresh.access_token),
-            })
+
+    # Timing-safe: always perform a password check to prevent user enumeration
+    if user is None or not user.is_inspector:
+        # Dummy check so response time is constant whether user exists or not
+        hashers_check_password(password or '', make_password('dummy-constant-salt'))
+        return Response(
+            {'error': 'Credenciales inválidas o usuario no es inspector'},
+            status=status.HTTP_401_UNAUTHORIZED
+        )
+
+    if not user.is_active:
+        return Response(
+            {'error': 'Esta cuenta ha sido deshabilitada. Contacte al administrador.'},
+            status=status.HTTP_403_FORBIDDEN
+        )
+
+    if user.check_password(password):
+        user.last_login = timezone.now()
+        user.save(update_fields=['last_login'])
+        refresh = RefreshToken.for_user(user)
+        return Response({
+            'user': {
+                'id': user.id,
+                'email': user.email,
+                'primer_nombre': user.primer_nombre,
+                'primer_apellido': user.primer_apellido,
+                'rut_completo': user.rut_completo,
+                'is_inspector': user.is_inspector,
+                'can_create_admins': user.can_create_admins,
+                'is_superuser': user.is_superuser,
+            },
+            'refresh': str(refresh),
+            'access': str(refresh.access_token),
+        })
+
     return Response(
         {'error': 'Credenciales inválidas o usuario no es inspector'},
         status=status.HTTP_401_UNAUTHORIZED

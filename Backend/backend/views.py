@@ -6,6 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import transaction
+from django.db.models import Subquery, OuterRef
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
@@ -44,12 +45,28 @@ class PostulacionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         
+        # Base queryset with Subquery annotations to avoid N+1 in serializer
+        qs = Postulacion.objects.select_related('usuario', 'concurso').annotate(
+            _form2a_id=Subquery(
+                Form2ASubmission.objects.filter(
+                    user=OuterRef('usuario'),
+                    concurso=OuterRef('concurso')
+                ).order_by('-id').values('id')[:1]
+            ),
+            _form2b_id=Subquery(
+                Form2BSubmission.objects.filter(
+                    user=OuterRef('usuario'),
+                    concurso=OuterRef('concurso')
+                ).order_by('-id').values('id')[:1]
+            ),
+        )
+
         # Allow Superusers, Jefes, and Inspectors to see all
         if user.is_superuser or (hasattr(user, 'can_create_admins') and user.can_create_admins) or getattr(user, 'is_inspector', False):
-            return Postulacion.objects.all()
+            return qs
             
         # Regular users only see their own
-        return Postulacion.objects.filter(usuario=user)
+        return qs.filter(usuario=user)
 
     def perform_create(self, serializer):
         serializer.save(usuario=self.request.user)
@@ -276,8 +293,8 @@ def concursos_disponibles(request):
 @permission_classes([IsAuthenticated])
 def admin_stats(request):
     user = request.user
-    if not (user.is_superuser or user.is_staff or getattr(user, 'can_create_admins', False)):
-        return Response({'error': 'Unauthorized'}, status=403)
+    if not (user.is_superuser or getattr(user, 'is_inspector', False) or getattr(user, 'can_create_admins', False)):
+        return Response({'error': 'No autorizado'}, status=403)
     
     stats = {
         'totalConcursos': Concurso.objects.count(),

@@ -2,7 +2,46 @@ from rest_framework import serializers
 from .models import Form2ASubmission, Form2BSubmission
 from backend.models import Concurso  
 
-class Form2ASubmissionSerializer(serializers.ModelSerializer):
+
+class UpsertFormSerializerMixin:
+    """
+    Shared create-or-update logic for Form2A/Form2B serializers.
+    Subclasses must define `form_model` pointing to their model class.
+    """
+    form_model = None  # Override in subclass
+
+    def create(self, validated_data):
+        request = self.context.get('request')
+
+        if request and request.user.is_authenticated:
+            validated_data['user'] = request.user
+        
+        if 'concurso' not in validated_data and request:
+            concurso_id = request.data.get('concurso')
+            if concurso_id:
+                try:
+                    validated_data['concurso'] = Concurso.objects.get(id=concurso_id)
+                except Concurso.DoesNotExist:
+                    raise serializers.ValidationError({"concurso": "Concurso no encontrado"})
+        
+        if 'concurso' in validated_data and 'user' in validated_data:
+            existing = self.form_model.objects.filter(
+                user=validated_data['user'],
+                concurso=validated_data['concurso']
+            ).first()
+            
+            if existing:
+                for key, value in validated_data.items():
+                    setattr(existing, key, value)
+                existing.save()
+                return existing
+        
+        return super().create(validated_data)
+
+
+class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSerializer):
+    form_model = Form2ASubmission
+
     user_email = serializers.EmailField(source='user.email', read_only=True)
     user_name = serializers.CharField(source='user.get_full_name', read_only=True)
     
@@ -28,37 +67,10 @@ class Form2ASubmissionSerializer(serializers.ModelSerializer):
                 })
         return attrs
 
-    def create(self, validated_data):
-        request = self.context.get('request')
-        
-    
-        if request and request.user.is_authenticated:
-            validated_data['user'] = request.user
-        
-        if 'concurso' not in validated_data and request:
-            concurso_id = request.data.get('concurso')
-            if concurso_id:
-                try:
-                    validated_data['concurso'] = Concurso.objects.get(id=concurso_id)
-                except Concurso.DoesNotExist:
-                    raise serializers.ValidationError({"concurso": "Concurso no encontrado"})
-        
-        if 'concurso' in validated_data and 'user' in validated_data:
-            existing = Form2ASubmission.objects.filter(
-                user=validated_data['user'],
-                concurso=validated_data['concurso']
-            ).first()
-            
-            if existing:
-                for key, value in validated_data.items():
-                    setattr(existing, key, value)
-                existing.save()
-                return existing
-        
-        return super().create(validated_data)
 
+class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSerializer):
+    form_model = Form2BSubmission
 
-class Form2BSubmissionSerializer(serializers.ModelSerializer):
     user_email = serializers.EmailField(source='user.email', read_only=True)
     user_name = serializers.CharField(source='user.get_full_name', read_only=True)
     
@@ -83,31 +95,3 @@ class Form2BSubmissionSerializer(serializers.ModelSerializer):
                     'detail': f"Los siguientes pasos están incompletos: {', '.join(s.replace('_data','') for s in missing)}"
                 })
         return attrs
-
-    def create(self, validated_data):
-        request = self.context.get('request')
-        
-        if request and request.user.is_authenticated:
-            validated_data['user'] = request.user
-        
-        if 'concurso' not in validated_data and request:
-            concurso_id = request.data.get('concurso')
-            if concurso_id:
-                try:
-                    validated_data['concurso'] = Concurso.objects.get(id=concurso_id)
-                except Concurso.DoesNotExist:
-                    raise serializers.ValidationError({"concurso": "Concurso no encontrado"})
-        
-        if 'concurso' in validated_data and 'user' in validated_data:
-            existing = Form2BSubmission.objects.filter(
-                user=validated_data['user'],
-                concurso=validated_data['concurso']
-            ).first()
-            
-            if existing:
-                for key, value in validated_data.items():
-                    setattr(existing, key, value)
-                existing.save()
-                return existing
-        
-        return super().create(validated_data)
