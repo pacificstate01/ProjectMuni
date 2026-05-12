@@ -54,6 +54,8 @@ class PostulacionSerializer(serializers.ModelSerializer):
     # --- FIX END ---
 
     fecha_postulacion = serializers.DateTimeField(source='fecha_envio', read_only=True)
+    dias_restantes_subsanacion = serializers.IntegerField(read_only=True)
+    fecha_limite_subsanacion = serializers.DateTimeField(read_only=True)
     
     class Meta:
         model = Postulacion
@@ -77,7 +79,10 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'puede_enviar',
             'form2a_id', 
             'form2b_id',
-            'comentarios_admin'
+            'comentarios_admin',
+            'fecha_subsanacion',
+            'dias_restantes_subsanacion',
+            'fecha_limite_subsanacion',
         ]
         read_only_fields = ['usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio']
 

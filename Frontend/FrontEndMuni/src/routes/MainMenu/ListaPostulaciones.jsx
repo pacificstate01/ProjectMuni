@@ -91,10 +91,10 @@ const ListaPostulaciones = () => {
       // Logic for "En Proceso" (Drafts)
       const form2aData = Array.isArray(form2aResponse.data)
         ? form2aResponse.data
-        : [];
+        : (form2aResponse.data?.results || []);
       const form2bData = Array.isArray(form2bResponse.data)
         ? form2bResponse.data
-        : [];
+        : (form2bResponse.data?.results || []);
 
       const startedIds = new Set();
       form2aData.forEach((form) => {
@@ -108,7 +108,7 @@ const ListaPostulaciones = () => {
       // Logic for "Completado" (Sent/Approved/Rejected)
       const postulacionesData = Array.isArray(postulacionesResponse.data)
         ? postulacionesResponse.data
-        : [];
+        : (postulacionesResponse.data?.results || []);
 
       // 👇 CHANGE: Use an Object/Map instead of a Set/Array
       const statusMap = {};
@@ -139,7 +139,7 @@ const ListaPostulaciones = () => {
 
       const form2aData = Array.isArray(form2aResponse.data)
         ? form2aResponse.data
-        : [];
+        : (form2aResponse.data?.results || []);
       form2aData.forEach((form) => {
         if (form.concurso) {
           const concursoId = form.concurso;
@@ -160,7 +160,7 @@ const ListaPostulaciones = () => {
 
       const form2bData = Array.isArray(form2bResponse.data)
         ? form2bResponse.data
-        : [];
+        : (form2bResponse.data?.results || []);
       form2bData.forEach((form) => {
         if (form.concurso) {
           const concursoId = form.concurso;
@@ -711,7 +711,7 @@ const ListaPostulaciones = () => {
                                   )
                                 ) : hasStarted ? (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                    En Proceso
+                                    Borrador
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">

@@ -30,6 +30,17 @@ const RevisarPostulacion = () => {
   const loadData = async () => {
     try {
       const response = await adminAPI.getPostulacion(id);
+      
+      // If the postulation is newly opened, set it to "revisando"
+      if (response.data.estado === 'enviada') {
+        try {
+          await adminAPI.evaluatePostulacion(id, { accion: 'iniciar_revision' });
+          response.data.estado = 'revisando';
+        } catch (e) {
+          console.error("Failed to automatically start revision status:", e);
+        }
+      }
+
       setPostulacion(response.data); 
     } catch (error) {
       console.error("Error loading postulacion:", error);

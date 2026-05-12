@@ -108,6 +108,10 @@ api.interceptors.response.use(
         localStorage.removeItem("access_token");
         localStorage.removeItem("refresh_token");
         localStorage.removeItem("user");
+        // Redirect to login when session expires
+        if (window.location.pathname !== "/") {
+          window.location.href = "/";
+        }
         return Promise.reject(refreshError);
       }
     }
@@ -127,9 +131,6 @@ export const adminAPI = {
   toggleInspectorStatus: (inspectorId) =>
     adminApi.patch(`/auth/inspectors/${inspectorId}/toggle-status/`),
 
-  // You can keep this for emergency hard-deletes, or remove it if you want to ban hard-deletes entirely
-  deleteInspector: (inspectorId) =>
-    adminApi.delete(`/auth/inspectors/${inspectorId}/`),
 
   // Concursos methods
   getConcursos: () => adminApi.get("/concursos/").then((res) => res.data),

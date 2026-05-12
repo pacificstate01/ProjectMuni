@@ -61,9 +61,9 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             ),
         )
 
-        # Allow Superusers, Jefes, and Inspectors to see all
+        # Allow Superusers, Jefes, and Inspectors to see all except drafts
         if user.is_superuser or (hasattr(user, 'can_create_admins') and user.can_create_admins) or getattr(user, 'is_inspector', False):
-            return qs
+            return qs.exclude(estado='borrador')
             
         # Regular users only see their own
         return qs.filter(usuario=user)
@@ -185,6 +185,9 @@ class PostulacionViewSet(viewsets.ModelViewSet):
     # --- ACTION: ADMIN EVALUATE (Legacy / Simple) ---
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated], url_path='evaluate')
     def evaluar_postulacion(self, request, pk=None):
+        # Permission check: only inspectors can evaluate
+        if not (request.user.is_superuser or getattr(request.user, 'is_inspector', False)):
+            return Response({'error': 'No tiene permisos para evaluar postulaciones'}, status=403)
         postulacion = self.get_object()
         accion = request.data.get('accion')
         comentarios = request.data.get('comentarios', '')
@@ -211,6 +214,11 @@ class PostulacionViewSet(viewsets.ModelViewSet):
                 if form2a: form2a.estado = 'rechazada'
                 if form2b: form2b.estado = 'rechazada'
 
+            elif accion == 'iniciar_revision':
+                postulacion.estado = 'revisando'
+                if form2a: form2a.estado = 'revisando'
+                if form2b: form2b.estado = 'revisando'
+
             else:
                 return Response({'error': 'Acción no válida'}, status=400)
 
@@ -235,6 +243,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
                 # 1. Update Parent Postulacion
                 postulacion.estado = 'subsanacion'
                 postulacion.comentarios_admin = comentarios
+                postulacion.fecha_subsanacion = timezone.now()
                 postulacion.save()
 
                 # 2. Update Form 2A
@@ -269,7 +278,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
 
         except Exception as e:
             logger.error(f"Error in solicitar_correccion: {e}", exc_info=True)
-            return Response({'error': str(e)}, status=500)
+            return Response({'error': 'Error interno al procesar la solicitud de corrección.'}, status=500)
 
 
 # --- OTHER VIEWS ---
@@ -281,7 +290,7 @@ def concursos_disponibles(request):
     concursos_activos = Concurso.objects.filter(estado='activo')
     concursos_aplicados = Postulacion.objects.filter(
         usuario=user
-    ).values_list('concurso_id', flat=True)
+    ).exclude(estado='subsanacion').values_list('concurso_id', flat=True)
     concursos_disponibles = concursos_activos.exclude(
         id__in=concursos_aplicados
     )

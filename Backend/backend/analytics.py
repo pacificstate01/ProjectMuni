@@ -8,6 +8,7 @@ from datetime import timedelta
 
 from django.http import HttpResponse
 from django.utils import timezone
+from django.db import models
 from django.db.models import Count, Q, F, ExpressionWrapper, DurationField, Avg
 from django.db.models.functions import TruncMonth
 from django.contrib.auth import get_user_model
@@ -165,10 +166,11 @@ def timeline(request):
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
 
-    # Get submissions over time (by month)
+    # Get submissions over time (by month) — limited to last 12 months
+    twelve_months_ago = timezone.now() - timedelta(days=365)
     monthly_data = (
         Postulacion.objects
-        .filter(fecha_envio__isnull=False)
+        .filter(fecha_envio__isnull=False, fecha_envio__gte=twelve_months_ago)
         .annotate(month=TruncMonth('fecha_envio'))
         .values('month')
         .annotate(count=Count('id'))
@@ -200,33 +202,61 @@ def form_insights(request):
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
 
-    # Top institutions (from Form2A paso1_data.institucion)
-    institutions = {}
-    banks = {}
-    account_types = {}
+    # Top institutions — use PostgreSQL JSON extraction
+    try:
+        from django.db.models.functions import Cast
+        from django.db.models import TextField
+        
+        institutions_qs = (
+            Form2ASubmission.objects
+            .filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion'])
+            .exclude(paso1_data__institucion='')
+            .values(name=models.F('paso1_data__institucion'))
+            .annotate(count=Count('id'))
+            .order_by('-count')[:10]
+        )
+        top_institutions = [{'name': r['name'], 'count': r['count']} for r in institutions_qs if r['name']]
 
-    form2a_submissions = Form2ASubmission.objects.filter(
-        estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']
-    ).values_list('paso1_data', flat=True)
+        banks_qs = (
+            Form2ASubmission.objects
+            .filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion'])
+            .exclude(paso1_data__banco='')
+            .values(name=models.F('paso1_data__banco'))
+            .annotate(count=Count('id'))
+            .order_by('-count')
+        )
+        bank_distribution = [{'name': r['name'], 'count': r['count']} for r in banks_qs if r['name']]
 
-    for paso1 in form2a_submissions:
-        if isinstance(paso1, dict):
-            inst = paso1.get('institucion', '').strip()
-            if inst:
-                institutions[inst] = institutions.get(inst, 0) + 1
-
-            bank = paso1.get('banco', '').strip()
-            if bank:
-                banks[bank] = banks.get(bank, 0) + 1
-
-            acct = paso1.get('tipo_cuenta', '').strip()
-            if acct:
-                account_types[acct] = account_types.get(acct, 0) + 1
-
-    # Sort and limit to top 10
-    top_institutions = sorted(institutions.items(), key=lambda x: x[1], reverse=True)[:10]
-    bank_distribution = sorted(banks.items(), key=lambda x: x[1], reverse=True)
-    acct_distribution = sorted(account_types.items(), key=lambda x: x[1], reverse=True)
+        acct_qs = (
+            Form2ASubmission.objects
+            .filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion'])
+            .exclude(paso1_data__tipo_cuenta='')
+            .values(name=models.F('paso1_data__tipo_cuenta'))
+            .annotate(count=Count('id'))
+            .order_by('-count')
+        )
+        acct_distribution = [{'name': r['name'], 'count': r['count']} for r in acct_qs if r['name']]
+    except Exception:
+        # Fallback to Python iteration if JSON lookups fail
+        institutions = {}
+        banks = {}
+        account_types = {}
+        for paso1 in Form2ASubmission.objects.filter(
+            estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']
+        ).values_list('paso1_data', flat=True):
+            if isinstance(paso1, dict):
+                inst = paso1.get('institucion', '').strip()
+                if inst:
+                    institutions[inst] = institutions.get(inst, 0) + 1
+                bank = paso1.get('banco', '').strip()
+                if bank:
+                    banks[bank] = banks.get(bank, 0) + 1
+                acct = paso1.get('tipo_cuenta', '').strip()
+                if acct:
+                    account_types[acct] = account_types.get(acct, 0) + 1
+        top_institutions = [{'name': n, 'count': c} for n, c in sorted(institutions.items(), key=lambda x: x[1], reverse=True)[:10]]
+        bank_distribution = [{'name': n, 'count': c} for n, c in sorted(banks.items(), key=lambda x: x[1], reverse=True)]
+        acct_distribution = [{'name': n, 'count': c} for n, c in sorted(account_types.items(), key=lambda x: x[1], reverse=True)]
 
     # Subsanación frequency by form type
     form2a_subsanaciones = Form2ASubmission.objects.filter(estado='subsanacion').count()
@@ -239,9 +269,9 @@ def form_insights(request):
     form2b_enviadas = Form2BSubmission.objects.filter(estado='enviada').count()
 
     return Response({
-        'top_institutions': [{'name': name, 'count': count} for name, count in top_institutions],
-        'bank_distribution': [{'name': name, 'count': count} for name, count in bank_distribution],
-        'account_type_distribution': [{'name': name, 'count': count} for name, count in acct_distribution],
+        'top_institutions': top_institutions,
+        'bank_distribution': bank_distribution,
+        'account_type_distribution': acct_distribution,
         'subsanacion_by_form': {
             'form2a': form2a_subsanaciones,
             'form2b': form2b_subsanaciones,

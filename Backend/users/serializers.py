@@ -2,6 +2,22 @@ from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
 from .models import CustomUser
 
+
+def _validate_rut_dv(rut_num, dv):
+    """Validates Chilean RUT check digit (dígito verificador)."""
+    try:
+        rut_int = int(rut_num)
+    except (ValueError, TypeError):
+        return False
+    total = 0
+    factor = 2
+    for digit in reversed(str(rut_int)):
+        total += int(digit) * factor
+        factor = factor + 1 if factor < 7 else 2
+    remainder = 11 - (total % 11)
+    expected = 'k' if remainder == 10 else ('0' if remainder == 11 else str(remainder))
+    return str(dv).lower() == expected
+
 class UserRegistrationSerializer(serializers.ModelSerializer):
     contraseña = serializers.CharField(write_only=True, required=True, validators=[validate_password])
     repetir_contraseña = serializers.CharField(write_only=True, required=True)
@@ -31,6 +47,8 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
                 raise serializers.ValidationError({"rut": "RUT requerido"})
             if not attrs.get('rut_verificador'):
                 raise serializers.ValidationError({"rut_verificador": "Dígito verificador requerido"})
+            if not _validate_rut_dv(attrs['rut'], attrs['rut_verificador']):
+                raise serializers.ValidationError({"rut": "El RUT ingresado no es válido (dígito verificador incorrecto)."})
             attrs['rut_completo'] = f"{attrs['rut']}{attrs['rut_verificador']}"
         elif identification_type == 'passport':
             if not attrs.get('passport'):
@@ -57,6 +75,10 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             attrs['primer_apellido'] = None
             attrs['segundo_apellido'] = None
         
+        # Normalize email to lowercase (#9)
+        if 'email' in attrs:
+            attrs['email'] = attrs['email'].lower()
+        
         return attrs
 
     def create(self, validated_data):
@@ -67,7 +89,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         
    
         if not validated_data.get('username'):
-            validated_data['username'] = validated_data['email']
+            validated_data['username'] = validated_data.get('rut_completo', validated_data['email'])
         
     
         user = CustomUser.objects.create_user(

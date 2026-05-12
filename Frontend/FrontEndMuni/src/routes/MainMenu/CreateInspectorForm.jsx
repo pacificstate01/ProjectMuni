@@ -18,6 +18,7 @@ const CreateInspectorForm = () => {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [successMessage, setSuccessMessage] = useState(false);
 
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
 

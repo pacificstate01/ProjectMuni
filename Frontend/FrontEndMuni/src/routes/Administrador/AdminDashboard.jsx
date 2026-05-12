@@ -30,7 +30,13 @@ const AdminDashboard = () => {
         case "concursos":
           try {
             const concursosData = await adminAPI.getConcursos();
-            setConcursos(Array.isArray(concursosData) ? concursosData : []);
+            let data = [];
+            if (concursosData?.results && Array.isArray(concursosData.results)) {
+              data = concursosData.results;
+            } else if (Array.isArray(concursosData)) {
+              data = concursosData;
+            }
+            setConcursos(data);
           } catch (error) {
             console.log("Concursos endpoint not available yet");
             setConcursos([]);
@@ -465,12 +471,16 @@ const AdminDashboard = () => {
                                   ).toLocaleDateString()}
                                 </span>
                                 <span
-                                  className={`px-2 py-1 rounded ${
-                                    postulacion.estado === "pendiente"
-                                      ? "bg-yellow-100 text-yellow-800"
-                                      : postulacion.estado === "aprobada"
-                                      ? "bg-green-100 text-green-800"
-                                      : "bg-red-100 text-red-800"
+                                  className={`px-2 py-1 rounded text-xs font-semibold ${
+                                    {
+                                      borrador: "bg-gray-100 text-gray-800",
+                                      enviada: "bg-blue-100 text-blue-800",
+                                      revisando: "bg-purple-100 text-purple-800",
+                                      subsanacion: "bg-orange-100 text-orange-800",
+                                      aprobada: "bg-green-100 text-green-800",
+                                      adjudicada: "bg-emerald-100 text-emerald-800",
+                                      rechazada: "bg-red-100 text-red-800"
+                                    }[postulacion.estado] || "bg-gray-100 text-gray-800"
                                   }`}
                                 >
                                   {postulacion.estado}

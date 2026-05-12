@@ -19,6 +19,16 @@ from django.shortcuts import get_object_or_404
 def register_user(request):
     serializer = UserRegistrationSerializer(data=request.data)
     if serializer.is_valid():
+        # Validate password strength
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        try:
+            validate_password(serializer.validated_data.get('contraseña', ''))
+        except DjangoValidationError as e:
+            return Response(
+                {'errors': {'contraseña': e.messages[0]}, 'message': 'Contraseña no cumple requisitos'},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         user = serializer.save()
         refresh = RefreshToken.for_user(user)
         return Response({
@@ -109,7 +119,7 @@ def create_inspector(request):
             status=status.HTTP_400_BAD_REQUEST
         )
     inspector_data = {
-        'username': request.data['email'],
+        'username': rut_completo,
         'email': request.data['email'],
         'password': request.data['password'],
         'rut': rut,
@@ -143,7 +153,7 @@ def create_inspector(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def list_inspectors(request):
-    if not request.user.is_inspector:
+    if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
             {'error': 'No tiene permisos de inspector'},
             status=status.HTTP_403_FORBIDDEN

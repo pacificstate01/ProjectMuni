@@ -10,7 +10,7 @@ class CustomUser(AbstractUser):
     
     rut = models.CharField(max_length=20, blank=True, null=True)
     rut_verificador = models.CharField(max_length=1, blank=True, null=True)
-    rut_completo = models.CharField(max_length=20, blank=True, null=True)
+    rut_completo = models.CharField(max_length=20, blank=True, null=True, unique=True)
     passport = models.CharField(max_length=50, blank=True, null=True)
     
 
@@ -31,12 +31,11 @@ class CustomUser(AbstractUser):
     created_by = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True)
 
     def __str__(self):
+        name = f"{self.primer_nombre or ''} {self.primer_apellido or ''}".strip() or self.email
         if self.is_inspector:
-            role = "Inspector"
-            if self.can_create_admins:
-                role = "Inspector-Jefe"
-            return f"{role} - {self.primer_nombre} {self.primer_apellido}"
-        return f"{self.primer_nombre} {self.primer_apellido}"
+            role = "Inspector-Jefe" if self.can_create_admins else "Inspector"
+            return f"{role} - {name}"
+        return name
     
     @property
     def is_admin_user(self):

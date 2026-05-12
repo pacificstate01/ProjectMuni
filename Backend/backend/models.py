@@ -25,6 +25,11 @@ class Concurso(models.Model):
     class Meta:
         ordering = ['-fecha_creacion']
     
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.fecha_cierre and self.fecha_apertura and self.fecha_cierre <= self.fecha_apertura:
+            raise ValidationError({'fecha_cierre': 'La fecha de cierre debe ser posterior a la fecha de apertura.'})
+    
     def __str__(self):
         return self.nombre
     
@@ -44,7 +49,10 @@ class Postulacion(models.Model):
         ('revisando', 'Revisando'),
         ('aprobada', 'Aprobada'),
         ('rechazada', 'Rechazada'),
+        ('subsanacion', 'Subsanación'),
     ]
+    
+    DIAS_LIMITE_SUBSANACION = 15  # Auto-reject after 15 days
     
     concurso = models.ForeignKey(
         Concurso, 
@@ -78,6 +86,7 @@ class Postulacion(models.Model):
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     fecha_envio = models.DateTimeField(null=True, blank=True)  # When user submits
+    fecha_subsanacion = models.DateTimeField(null=True, blank=True)  # When admin requests corrections
     
     
     class Meta:
@@ -101,4 +110,27 @@ class Postulacion(models.Model):
             self.fecha_envio = timezone.now()
             self.save()
             return True
+        return False
+    
+    @property
+    def fecha_limite_subsanacion(self):
+        """Returns the deadline date for corrections, or None."""
+        if self.estado == 'subsanacion' and self.fecha_subsanacion:
+            return self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
+        return None
+    
+    @property
+    def dias_restantes_subsanacion(self):
+        """Returns remaining days for corrections, or None."""
+        if self.fecha_limite_subsanacion:
+            delta = self.fecha_limite_subsanacion - timezone.now()
+            remaining = delta.days
+            return max(remaining, 0)
+        return None
+    
+    @property
+    def subsanacion_expirada(self):
+        """Returns True if the 15-day correction window has expired."""
+        if self.estado == 'subsanacion' and self.fecha_subsanacion:
+            return timezone.now() > self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
         return False

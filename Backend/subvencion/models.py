@@ -26,12 +26,12 @@ class Form2ASubmission(models.Model):
         blank=True
     )
 
-    paso1_data = models.JSONField()  
-    paso2_data = models.JSONField()  
-    paso3_data = models.JSONField()  
-    paso4_data = models.JSONField()  
-    paso5_data = models.JSONField()  
-    paso6_data = models.JSONField()  
+    paso1_data = models.JSONField(default=dict)  
+    paso2_data = models.JSONField(default=dict)  
+    paso3_data = models.JSONField(default=dict)  
+    paso4_data = models.JSONField(default=dict)  
+    paso5_data = models.JSONField(default=dict)  
+    paso6_data = models.JSONField(default=dict)  
     
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
@@ -79,13 +79,13 @@ class Form2BSubmission(models.Model):
     )
     
     # Form data for Form2B 
-    paso1_data = models.JSONField()
-    paso2_data = models.JSONField()
-    paso3_data = models.JSONField()
-    paso4_data = models.JSONField()
-    paso5_data = models.JSONField()
-    paso6_data = models.JSONField()
-    paso7_data = models.JSONField()
+    paso1_data = models.JSONField(default=dict)
+    paso2_data = models.JSONField(default=dict)
+    paso3_data = models.JSONField(default=dict)
+    paso4_data = models.JSONField(default=dict)
+    paso5_data = models.JSONField(default=dict)
+    paso6_data = models.JSONField(default=dict)
+    paso7_data = models.JSONField(default=dict)
     
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
