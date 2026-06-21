@@ -22,9 +22,10 @@ const Formulario2A2 = () => {
     nombre: "", 
     rut: "", 
     domicilio: "", 
-    comuna: "", 
+    comuna: "Arica", 
     telefono: "", 
     correo: "",
+    correo_confirmacion: "",
     ...dbData // Load saved text data
   });
 
@@ -96,13 +97,18 @@ const Formulario2A2 = () => {
     if (!localFormData.nombre?.trim()) newErrors.nombre = "Nombre requerido";
     if (!localFormData.rut?.trim()) newErrors.rut = "RUT requerido";
     if (!localFormData.domicilio?.trim()) newErrors.domicilio = "Domicilio requerido";
-    if (!localFormData.comuna?.trim()) newErrors.comuna = "Comuna requerida";
     if (!localFormData.telefono?.trim()) newErrors.telefono = "Teléfono requerido";
     if (!localFormData.correo?.trim()) newErrors.correo = "Correo requerido";
+    if (!localFormData.correo_confirmacion?.trim()) newErrors.correo_confirmacion = "Confirme su correo";
     
     // Email validation
     if (localFormData.correo && !isValidEmail(localFormData.correo)) {
       newErrors.correo = "Correo electrónico inválido";
+    }
+    // Email confirmation must match
+    if (localFormData.correo && localFormData.correo_confirmacion &&
+        localFormData.correo !== localFormData.correo_confirmacion) {
+      newErrors.correo_confirmacion = "Los correos electrónicos no coinciden";
     }
     // RUT validation
     if (localFormData.rut && !isValidRut(localFormData.rut)) {
@@ -177,14 +183,15 @@ const Formulario2A2 = () => {
             error={getError("domicilio")}
             required
           />
-          <FormInput
-            label="5. Comuna:"
-            name="comuna"
-            value={localFormData.comuna}
-            onChange={handleInputChange}
-            error={getError("comuna")}
-            required
-          />
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700">5. Comuna: *</label>
+            <input
+              type="text"
+              value="Arica"
+              disabled
+              className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-gray-600 cursor-not-allowed"
+            />
+          </div>
           <FormInput
             label="6. Teléfono:"
             name="telefono"
@@ -201,7 +208,18 @@ const Formulario2A2 = () => {
             type="email"
             value={localFormData.correo}
             onChange={handleInputChange}
+            placeholder="ejemplo@correo.cl"
             error={getError("correo")}
+            required
+          />
+          <FormInput
+            label="7.1 Confirmar Correo:"
+            name="correo_confirmacion"
+            type="email"
+            value={localFormData.correo_confirmacion}
+            onChange={handleInputChange}
+            placeholder="Reingrese su correo"
+            error={getError("correo_confirmacion")}
             required
           />
         </div>

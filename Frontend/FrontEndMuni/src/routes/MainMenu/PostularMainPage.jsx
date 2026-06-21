@@ -185,8 +185,12 @@ const PostularMainPage = () => {
             </button>
             <h1 className="text-2xl font-bold text-gray-800 mb-2">{concurso?.nombre}</h1>
             <div className="flex items-center space-x-4 mb-4">
-              <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">{concurso?.fondo}</span>
-              <span className="text-sm text-gray-600">ID: {concursoId}</span>
+              {existingPostulacion?.codigo_folio && (
+                <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-mono font-bold bg-gray-100 text-gray-800 border border-gray-300">
+                  Folio: {existingPostulacion.codigo_folio}
+                </span>
+              )}
+              <span className="text-sm text-gray-600">ID Concurso: {concursoId}</span>
             </div>
             <p className="text-gray-600 mb-6">{concurso?.descripcion}</p>
             <div className="grid grid-cols-2 gap-4 text-sm text-gray-600">

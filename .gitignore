@@ -1,5 +1,6 @@
 Backend/venv/
 .env
 *.env
+*.sqlite3
 Backend/users/management/
 Backend/media/

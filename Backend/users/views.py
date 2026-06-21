@@ -77,6 +77,7 @@ def change_password(request):
                 status=status.HTTP_400_BAD_REQUEST
             )
         user.set_password(serializer.validated_data['new_password'])
+        user.must_change_password = False
         user.save()
         return Response({"detail": "Contraseña actualizada correctamente."})
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -130,6 +131,7 @@ def create_inspector(request):
         'is_inspector': True,
         'can_create_admins': request.data.get('can_create_admins', False),
         'created_by': request.user,
+        'must_change_password': True,
     }
     try:
         user = CustomUser.objects.create_user(**inspector_data)
@@ -210,6 +212,7 @@ def admin_login(request):
                 'is_inspector': user.is_inspector,
                 'can_create_admins': user.can_create_admins,
                 'is_superuser': user.is_superuser,
+                'must_change_password': user.must_change_password,
             },
             'refresh': str(refresh),
             'access': str(refresh.access_token),

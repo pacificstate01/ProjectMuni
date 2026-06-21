@@ -76,16 +76,6 @@ def handle_form2b_submission(sender, instance, created, **kwargs):
                 postulacion.save()
             
             logger.info(f"Postulación actualizada: #{postulacion.id}")
-            
-            # Auto-send if both forms are complete
-            if (postulacion.form2a_completado and 
-                postulacion.form2b_completado and 
-                postulacion.estado == 'borrador'):
-                
-                postulacion.estado = 'enviada'
-                postulacion.fecha_envio = timezone.now()
-                postulacion.save()
-                logger.info(f"Postulación #{postulacion.id} auto-enviada!")
                 
         except Exception as e:
             logger.error(f"Error actualizando Postulación: {e}", exc_info=True)

@@ -6,7 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import transaction
-from django.db.models import Subquery, OuterRef
+from django.db.models import Count, Subquery, OuterRef
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
@@ -24,17 +24,18 @@ class ConcursoViewSet(viewsets.ModelViewSet):
     serializer_class = ConcursoSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
-    filterset_fields = ['estado', 'fondo']
+    filterset_fields = ['estado']
     search_fields = ['nombre', 'descripcion']
     ordering_fields = ['fecha_creacion', 'fecha_apertura', 'fecha_cierre']
     
     def get_queryset(self):
         user = self.request.user
-        if user.is_superuser:
-            return Concurso.objects.all()
-        if hasattr(user, 'can_create_admins') and user.can_create_admins:
-            return Concurso.objects.all()
-        return Concurso.objects.filter(estado='activo')
+        base = Concurso.objects.annotate(
+            _total_postulaciones=Count('postulaciones')
+        ).order_by('-fecha_creacion')
+        if user.is_superuser or user.can_create_admins or getattr(user, 'is_inspector', False):
+            return base.all()
+        return base.filter(estado='activo')
 
 class PostulacionViewSet(viewsets.ModelViewSet):
     serializer_class = PostulacionSerializer
@@ -62,7 +63,7 @@ class PostulacionViewSet(viewsets.ModelViewSet):
         )
 
         # Allow Superusers, Jefes, and Inspectors to see all except drafts
-        if user.is_superuser or (hasattr(user, 'can_create_admins') and user.can_create_admins) or getattr(user, 'is_inspector', False):
+        if user.is_superuser or user.can_create_admins or user.is_inspector:
             return qs.exclude(estado='borrador')
             
         # Regular users only see their own
@@ -155,10 +156,15 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             else:
                 # SCENARIO 3: NEW SUBMISSION
                 concurso = get_object_or_404(Concurso, id=concurso_id)
+                
+                # Generate unique folio code
+                codigo_folio = Postulacion.generate_folio(concurso)
+                
                 postulacion = Postulacion.objects.create(
                     usuario=user,
                     concurso=concurso,
                     estado='enviada',
+                    codigo_folio=codigo_folio,
                     fecha_envio=timezone.now(),
                     form2a_completado=True,
                     form2b_completado=True,
@@ -179,7 +185,8 @@ class PostulacionViewSet(viewsets.ModelViewSet):
 
             return Response({
                 'message': message,
-                'postulacion_id': postulacion.id
+                'postulacion_id': postulacion.id,
+                'codigo_folio': postulacion.codigo_folio
             }, status=status.HTTP_200_OK)
 
     # --- ACTION: ADMIN EVALUATE (Legacy / Simple) ---
@@ -302,7 +309,7 @@ def concursos_disponibles(request):
 @permission_classes([IsAuthenticated])
 def admin_stats(request):
     user = request.user
-    if not (user.is_superuser or getattr(user, 'is_inspector', False) or getattr(user, 'can_create_admins', False)):
+    if not (user.is_superuser or user.is_inspector or user.can_create_admins):
         return Response({'error': 'No autorizado'}, status=403)
     
     stats = {

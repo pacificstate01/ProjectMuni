@@ -10,6 +10,8 @@ const AdminDashboard = () => {
   const [postulaciones, setPostulaciones] = useState([]);
   const [inspectors, setInspectors] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [folioFilter, setFolioFilter] = useState("");
   const [stats, setStats] = useState({
     totalConcursos: 0,
     totalPostulaciones: 0,
@@ -131,6 +133,30 @@ const AdminDashboard = () => {
     }
   };
 
+  const handleCloseConcurso = async (concursoId) => {
+    const result = await Swal.fire({
+      title: '¿Cerrar Concurso?',
+      text: 'El concurso dejará de aceptar postulaciones. Esta acción se puede revertir editando el estado.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#d97706',
+      cancelButtonColor: '#6B7280',
+      confirmButtonText: 'Sí, cerrar',
+      cancelButtonText: 'Cancelar',
+    });
+    if (result.isConfirmed) {
+      try {
+        await adminAPI.updateConcurso(concursoId, { estado: 'cerrado', activo: false });
+        setConcursos(concursos.map((c) =>
+          c.id === concursoId ? { ...c, estado: 'cerrado', activo: false } : c
+        ));
+        Swal.fire('Cerrado', 'El concurso ha sido cerrado exitosamente.', 'success');
+      } catch (error) {
+        console.error("Error closing concurso:", error);
+        Swal.fire('Error', 'No se pudo cerrar el concurso.', 'error');
+      }
+    }
+  };
 
   const handleReviewPostulacion = (postulacionId) => {
     navigate(`/admin/revisar-postulacion/${postulacionId}`);
@@ -262,13 +288,14 @@ const AdminDashboard = () => {
             <div className="flex items-center space-x-3">
               <button
                 onClick={() => navigate("/admin/analytics")}
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                className="px-5 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded text-sm font-bold transition-colors flex items-center space-x-2 shadow-sm"
               >
-                📊 Analíticas
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                <span>Panel Analítico</span>
               </button>
               <button
                 onClick={handleLogout}
-                className="bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                className="px-4 py-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 hover:border-red-200 rounded text-sm font-medium transition-colors shadow-sm"
               >
                 Salir
               </button>
@@ -393,6 +420,15 @@ const AdminDashboard = () => {
                                   </span>
                                   <span
                                     className={`px-2 py-1 rounded text-xs font-bold ${
+                                      concurso.tipo === 'extraordinario'
+                                        ? "bg-purple-100 text-purple-800"
+                                        : "bg-blue-100 text-blue-800"
+                                    }`}
+                                  >
+                                    {concurso.tipo === 'extraordinario' ? 'Extraordinario' : 'Ordinario'}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-1 rounded text-xs font-bold ${
                                       concurso.activo
                                         ? "bg-green-100 text-green-800"
                                         : "bg-gray-200 text-gray-600"
@@ -407,6 +443,22 @@ const AdminDashboard = () => {
                               </div>
 
                               <div className="flex space-x-2">
+                                {concurso.activo && (
+                                  <button
+                                    onClick={() => handleCloseConcurso(concurso.id)}
+                                    className="px-3 py-1 rounded text-sm text-white bg-amber-500 hover:bg-amber-600 transition-colors"
+                                    title="Cerrar concurso manualmente"
+                                  >
+                                    Cerrar
+                                  </button>
+                                )}
+                                <button
+                                  onClick={() => navigate(`/admin/editar-concurso/${concurso.id}`)}
+                                  className="px-3 py-1 rounded text-sm text-white bg-blue-500 hover:bg-blue-600 transition-colors"
+                                  title="Editar concurso"
+                                >
+                                  Editar
+                                </button>
                                 {/* 2. BUTTON LOGIC: Disable if has postulations */}
                                 <button
                                   onClick={() =>
@@ -441,17 +493,71 @@ const AdminDashboard = () => {
               {/* POSTULACIONES TAB */}
               {activeTab === "postulaciones" && (
                 <div>
-                  <h2 className="text-2xl font-bold text-gray-800 mb-6">
+                  <h2 className="text-2xl font-bold text-gray-800 mb-4">
                     Postulaciones
                   </h2>
 
-                  {postulaciones.length === 0 ? (
+                  {/* Folio Search */}
+                  <div className="mb-6">
+                    <label className="block text-sm font-medium text-gray-700 mb-1">
+                      Buscar por N° Folio
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej: PO260001"
+                      value={folioFilter}
+                      onChange={(e) => setFolioFilter(e.target.value)}
+                      className="w-full md:w-1/3 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+
+                  {/* Status Filter Cards */}
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+                    {[
+                      { key: 'enviada', label: 'Sin Revisar', color: 'bg-yellow-100 border-yellow-400 text-yellow-800', activeColor: 'ring-2 ring-yellow-500' },
+                      { key: 'revisando', label: 'Revisando', color: 'bg-purple-100 border-purple-400 text-purple-800', activeColor: 'ring-2 ring-purple-500' },
+                      { key: 'completed', label: 'Completada', color: 'bg-green-100 border-green-400 text-green-800', activeColor: 'ring-2 ring-green-500' },
+                      { key: 'subsanacion', label: 'Subsanación', color: 'bg-orange-100 border-orange-400 text-orange-800', activeColor: 'ring-2 ring-orange-500' },
+                    ].map((card) => {
+                      const count = postulaciones.filter((p) => {
+                        if (card.key === 'completed') return p.estado === 'aprobada' || p.estado === 'rechazada';
+                        return p.estado === card.key;
+                      }).length;
+                      const isActive = statusFilter === card.key;
+                      return (
+                        <button
+                          key={card.key}
+                          onClick={() => setStatusFilter(isActive ? 'all' : card.key)}
+                          className={`border rounded-lg p-3 text-left transition-all cursor-pointer ${card.color} ${isActive ? card.activeColor : 'hover:opacity-80'}`}
+                        >
+                          <p className="text-2xl font-bold">{count}</p>
+                          <p className="text-xs font-semibold uppercase tracking-wide">{card.label}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {postulaciones.filter((p) => {
+                    const matchesStatus = statusFilter === 'all' || 
+                                         (statusFilter === 'completed' && (p.estado === 'aprobada' || p.estado === 'rechazada')) ||
+                                         p.estado === statusFilter;
+                    const matchesFolio = folioFilter.trim() === "" || 
+                                         (p.codigo_folio && p.codigo_folio.toLowerCase().includes(folioFilter.toLowerCase().trim()));
+                    return matchesStatus && matchesFolio;
+                  }).length === 0 ? (
                     <p className="text-center text-gray-500 py-8">
-                      No hay postulaciones para revisar
+                      No hay postulaciones {statusFilter !== 'all' ? 'con este filtro' : 'para revisar'}
                     </p>
                   ) : (
                     <div className="space-y-4">
-                      {postulaciones.map((postulacion) => (
+                      {postulaciones.filter((p) => {
+                        const matchesStatus = statusFilter === 'all' || 
+                                             (statusFilter === 'completed' && (p.estado === 'aprobada' || p.estado === 'rechazada')) ||
+                                             p.estado === statusFilter;
+                        const matchesFolio = folioFilter.trim() === "" || 
+                                             (p.codigo_folio && p.codigo_folio.toLowerCase().includes(folioFilter.toLowerCase().trim()));
+                        return matchesStatus && matchesFolio;
+                      }).map((postulacion) => (
                         <div
                           key={postulacion.id}
                           className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
@@ -463,7 +569,12 @@ const AdminDashboard = () => {
                                 {postulacion.concurso_nombre}
                               </h3>
                               <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                                <span>Postulación ID: {postulacion.id}</span>
+                                {postulacion.codigo_folio && (
+                                  <span className="font-mono bg-gray-100 px-2 py-0.5 rounded text-xs font-bold text-gray-700">
+                                    {postulacion.codigo_folio}
+                                  </span>
+                                )}
+                                <span>ID: {postulacion.id}</span>
                                 <span>
                                   Fecha:{" "}
                                   {new Date(

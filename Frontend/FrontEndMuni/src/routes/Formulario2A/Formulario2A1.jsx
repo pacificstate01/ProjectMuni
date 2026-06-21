@@ -2,7 +2,7 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection } from "../../components/forms";
-import { formatRut, formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone } from "../../utils/formHelpers";
+import { formatRut, formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A1 = () => {
   const navigate = useNavigate();
@@ -21,12 +21,18 @@ const Formulario2A1 = () => {
     concurso_id: concursoId,
     institucion: "",
     numero_decreto: "",
+    entidad_decreto: "",
+    entidad_decreto_otro: "",
     fecha_decreto: "",
+    rut_body: "",
+    rut_dv: "",
     rut: "",
     domicilio: "",
     telefono: "",
     correo: "",
+    correo_confirmacion: "",
     banco: "",
+    banco_otro: "",
     tipo_cuenta: "",
     numero_cuenta: "",
     objetivos: "",
@@ -34,7 +40,9 @@ const Formulario2A1 = () => {
     certificado_fecha: "",
     certificado_institucion: "",
     directiva: [
-      { cargo: "", nombre: "", cedula: "", telefono: "" }
+      { cargo: "Presidente", nombre: "", cedula: "", telefono: "" },
+      { cargo: "Tesorero", nombre: "", cedula: "", telefono: "" },
+      { cargo: "Secretario", nombre: "", cedula: "", telefono: "" },
     ],
     ...existingData.formData
   });
@@ -76,10 +84,27 @@ const Formulario2A1 = () => {
   }, [localFormData, errors]);
 
   const handleRutChange = (value) => {
-    const formatted = formatRut(value);
-    const updatedData = { ...localFormData, rut: formatted };
+    // Strip everything except digits
+    let clean = value.replace(/[^0-9]/g, '');
+    if (clean.length > 8) clean = clean.slice(0, 8);
+    
+    // Format body with dots
+    let formattedBody = '';
+    const reversed = clean.split('').reverse();
+    reversed.forEach((char, i) => {
+      if (i > 0 && i % 3 === 0) formattedBody = '.' + formattedBody;
+      formattedBody = char + formattedBody;
+    });
+    
+    // Auto-calculate verification digit
+    const dv = clean.length >= 7 ? calculateRutVerificationDigit(clean) : '';
+    const fullRut = dv ? `${formattedBody}-${dv}` : formattedBody;
+    
+    const updatedData = { ...localFormData, rut_body: formattedBody, rut_dv: dv, rut: fullRut };
     setLocalFormData(updatedData);
-    updateStepFormData('form2A', 'paso1', 'rut', formatted);
+    updateStepFormData('form2A', 'paso1', 'rut_body', formattedBody);
+    updateStepFormData('form2A', 'paso1', 'rut_dv', dv);
+    updateStepFormData('form2A', 'paso1', 'rut', fullRut);
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
   };
 
@@ -97,12 +122,11 @@ const Formulario2A1 = () => {
       ? value
       : sanitizeText(value);
     
-    const updatedData = {
-      ...localFormData,
+    setLocalFormData(prev => ({
+      ...prev,
       [field]: sanitizedValue
-    };
+    }));
     
-    setLocalFormData(updatedData);
     updateStepFormData('form2A', 'paso1', field, sanitizedValue);
     
     if (errors[field]) {
@@ -204,15 +228,13 @@ const Formulario2A1 = () => {
   const validateForm = () => {
     const newErrors = {};
 
-    
     if (!concursoId) {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
 
-    
     const requiredFields = [
-      'institucion', 'numero_decreto', 'fecha_decreto', 'rut', 
-      'domicilio', 'telefono', 'correo', 'banco', 'tipo_cuenta',
+      'institucion', 'numero_decreto', 'entidad_decreto', 'fecha_decreto', 'rut', 
+      'domicilio', 'telefono', 'correo', 'correo_confirmacion', 'banco', 'tipo_cuenta',
       'numero_cuenta', 'objetivos', 'certificado_numero', 'certificado_fecha', 
       'certificado_institucion'
     ];
@@ -223,9 +245,20 @@ const Formulario2A1 = () => {
       }
     });
 
+    // Entidad decreto "Otro" validation
+    if (localFormData.entidad_decreto === 'Otro' && !localFormData.entidad_decreto_otro?.trim()) {
+      newErrors.entidad_decreto_otro = "Indique la entidad";
+    }
+
     // Email validation
     if (localFormData.correo && !isValidEmail(localFormData.correo)) {
       newErrors.correo = "Ingrese un correo electrónico válido";
+    }
+
+    // Email confirmation must match
+    if (localFormData.correo && localFormData.correo_confirmacion && 
+        localFormData.correo !== localFormData.correo_confirmacion) {
+      newErrors.correo_confirmacion = "Los correos electrónicos no coinciden";
     }
 
     // RUT validation 
@@ -238,8 +271,22 @@ const Formulario2A1 = () => {
       newErrors.telefono = "Ingrese un número de teléfono válido";
     }
 
-    // Directiva validation
-    // Bug 4.2 fix: Directiva validation with indexed error keys
+    // Banco "Otro" validation
+    if (localFormData.banco === 'OT' && !localFormData.banco_otro?.trim()) {
+      newErrors.banco_otro = "Indique el banco o institución";
+    }
+
+    // Certificate date: cannot be older than 6 months (180 days)
+    if (localFormData.certificado_fecha) {
+      const certDate = new Date(localFormData.certificado_fecha);
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setDate(sixMonthsAgo.getDate() - 180);
+      if (certDate < sixMonthsAgo) {
+        newErrors.certificado_fecha = "El certificado no puede tener más de 6 meses de antigüedad (180 días corridos)";
+      }
+    }
+
+    // Directiva validation — first 3 mandatory
     localFormData.directiva.forEach((row, index) => {
       if (!row.cargo.trim()) {
         newErrors[`directiva_${index}_cargo`] = "El cargo es obligatorio";
@@ -256,7 +303,6 @@ const Formulario2A1 = () => {
     });
 
     setErrors(newErrors);
-    
     const isValid = Object.keys(newErrors).length === 0;
     return isValid;
   };
@@ -273,6 +319,7 @@ const Formulario2A1 = () => {
             name="institucion"
             value={localFormData.institucion}
             onChange={(e) => handleInputChange("institucion", e.target.value)}
+            placeholder="Ej: Club Deportivo Los Andes"
             error={getError("institucion")}
             required
           />
@@ -281,37 +328,104 @@ const Formulario2A1 = () => {
             name="numero_decreto"
             value={localFormData.numero_decreto}
             onChange={(e) => handleInputChange("numero_decreto", e.target.value)}
+            placeholder="Ej: 12345"
+            maxLength={15}
             error={getError("numero_decreto")}
             required
           />
         </div>
 
-        <FormInput
-          label="2.1 Fecha del Decreto o Resolución que otorga la Personalidad Jurídica:"
-          name="fecha_decreto"
-          type="date"
-          value={localFormData.fecha_decreto}
-          onChange={(e) => handleInputChange("fecha_decreto", e.target.value)}
-          error={getError("fecha_decreto")}
-          required
-        />
+        {/* Entidad que otorga el decreto */}
+        <div className="space-y-2 mt-4">
+          <label className="block text-sm font-medium text-gray-700">
+            2.1 Entidad que otorga el decreto: *
+          </label>
+          <div className="flex flex-wrap gap-4">
+            {["Registro Civil", "IND", "Conadi", "Otro"].map((opt) => (
+              <label key={opt} className="flex items-center space-x-2 cursor-pointer">
+                <input
+                  type="radio"
+                  name="entidad_decreto"
+                  checked={localFormData.entidad_decreto === opt}
+                  onChange={() => {
+                    handleInputChange("entidad_decreto", opt);
+                    if (opt !== "Otro") handleInputChange("entidad_decreto_otro", "");
+                  }}
+                  className="w-4 h-4 text-blue-600 focus:ring-blue-500"
+                />
+                <span className="text-sm text-gray-700">{opt === "Otro" ? "Otro (indique)" : opt}</span>
+              </label>
+            ))}
+          </div>
+          {localFormData.entidad_decreto === "Otro" && (
+            <input
+              type="text"
+              value={localFormData.entidad_decreto_otro}
+              onChange={(e) => handleInputChange("entidad_decreto_otro", e.target.value)}
+              placeholder="Indique la entidad..."
+              className={`mt-2 w-full max-w-sm px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                getError("entidad_decreto_otro") ? "border-red-500" : "border-gray-300"
+              }`}
+              style={{ color: "#000" }}
+            />
+          )}
+          {getError("entidad_decreto") && (
+            <p className="text-red-500 text-xs mt-1">{getError("entidad_decreto")}</p>
+          )}
+          {getError("entidad_decreto_otro") && (
+            <p className="text-red-500 text-xs mt-1">{getError("entidad_decreto_otro")}</p>
+          )}
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="mt-4">
           <FormInput
-            label="3. RUT"
-            name="rut"
-            value={localFormData.rut}
-            onChange={(e) => handleRutChange(e.target.value)}
-            placeholder="12.345.678-9"
-            maxLength={12}
-            error={getError("rut")}
+            label="2.2 Fecha del Decreto o Resolución:"
+            name="fecha_decreto"
+            type="date"
+            value={localFormData.fecha_decreto}
+            onChange={(e) => handleInputChange("fecha_decreto", e.target.value)}
+            error={getError("fecha_decreto")}
             required
           />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+          {/* RUT with auto-verification digit */}
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700">3. RUT *</label>
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                value={localFormData.rut_body || ""}
+                onChange={(e) => handleRutChange(e.target.value)}
+                placeholder="12.345.678"
+                maxLength={10}
+                className={`flex-1 px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                  getError("rut") ? "border-red-500" : "border-gray-300"
+                }`}
+                style={{ color: "#000" }}
+              />
+              <span className="text-lg font-bold text-gray-500">-</span>
+              <input
+                type="text"
+                value={localFormData.rut_dv || ""}
+                readOnly
+                className="w-12 px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-center font-bold"
+                style={{ color: "#000" }}
+                placeholder="DV"
+              />
+            </div>
+            {getError("rut") && (
+              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
+            )}
+            <p className="text-xs text-gray-500">El dígito verificador se calcula automáticamente</p>
+          </div>
           <FormInput
             label="4. Domicilio"
             name="domicilio"
             value={localFormData.domicilio}
             onChange={(e) => handleInputChange("domicilio", e.target.value)}
+            placeholder="Ej: Av. Comandante San Martín 0145"
             error={getError("domicilio")}
             required
           />
@@ -331,9 +445,25 @@ const Formulario2A1 = () => {
             type="email"
             value={localFormData.correo}
             onChange={(e) => handleInputChange("correo", e.target.value)}
+            placeholder="ejemplo@institucion.cl"
             error={getError("correo")}
             required
           />
+          <FormInput
+            label="7.1 Confirmar Correo Electrónico"
+            name="correo_confirmacion"
+            type="email"
+            value={localFormData.correo_confirmacion}
+            onChange={(e) => handleInputChange("correo_confirmacion", e.target.value)}
+            placeholder="Reingrese su correo electrónico"
+            error={getError("correo_confirmacion")}
+            required
+          />
+          <div className="md:col-span-3 bg-amber-50 border border-amber-300 rounded-lg p-3">
+            <p className="text-amber-800 text-sm font-medium">
+              ⚠️ Información importante: Recibirá su comprobante de postulación al correo electrónico ingresado. Asegúrese de que sea correcto.
+            </p>
+          </div>
 
           <div className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
@@ -343,7 +473,10 @@ const Formulario2A1 = () => {
               <div className="max-w-sm">
                 <select 
                   value={localFormData.banco}
-                  onChange={(e) => handleInputChange("banco", e.target.value)}
+                  onChange={(e) => {
+                    handleInputChange("banco", e.target.value);
+                    if (e.target.value !== "OT") handleInputChange("banco_otro", "");
+                  }}
                   className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                     getError("banco") ? "border-red-500" : "border-gray-300"
                   }`}
@@ -354,9 +487,34 @@ const Formulario2A1 = () => {
                   <option value="BC">Banco de Chile</option>
                   <option value="SA">Banco Santander</option>
                   <option value="BCI">Banco de Créditos e Inversiones (BCI)</option>
+                  <option value="IT">Banco Itaú</option>
+                  <option value="SB">Banco Scotiabank</option>
+                  <option value="SE">Banco Security</option>
+                  <option value="BF">Banco Falabella</option>
+                  <option value="BR">Banco Ripley</option>
+                  <option value="CO">Banco Consorcio</option>
+                  <option value="CP">Coopeuch</option>
+                  <option value="OT">Otro (indique)</option>
                 </select>
                 {getError("banco") && (
                   <p className="text-red-500 text-xs mt-1">{getError("banco")}</p>
+                )}
+                {localFormData.banco === "OT" && (
+                  <div className="mt-2">
+                    <input
+                      type="text"
+                      value={localFormData.banco_otro}
+                      onChange={(e) => handleInputChange("banco_otro", e.target.value)}
+                      placeholder="Indique el banco o institución..."
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
+                        getError("banco_otro") ? "border-red-500" : "border-gray-300"
+                      }`}
+                      style={{ color: "#000" }}
+                    />
+                    {getError("banco_otro") && (
+                      <p className="text-red-500 text-xs mt-1">{getError("banco_otro")}</p>
+                    )}
+                  </div>
                 )}
               </div>
             </div>
@@ -484,17 +642,24 @@ const Formulario2A1 = () => {
               </thead>
               <tbody>
                 {localFormData.directiva.map((row, index) => (
-                  <tr key={index}>
+                  <tr key={index} className={index < 3 ? "bg-blue-50/30" : ""}>
                     <td className="border border-gray-300 p-0">
-                      <input
-                        type="text"
-                        value={row.cargo}
-                        onChange={(e) => updateRow(index, "cargo", e.target.value)}
-                        className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
-                          (getError(`directiva_${index}_cargo`)) ? "bg-red-50" : ""
-                        }`}
-                        style={{ color: "#000" }}
-                      />
+                      {index < 3 ? (
+                        <div className="px-3 py-2 text-gray-700 font-medium bg-gray-50">
+                          {row.cargo}
+                        </div>
+                      ) : (
+                        <input
+                          type="text"
+                          value={row.cargo}
+                          onChange={(e) => updateRow(index, "cargo", e.target.value)}
+                          className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                            (getError(`directiva_${index}_cargo`)) ? "bg-red-50" : ""
+                          }`}
+                          placeholder="Ingrese cargo"
+                          style={{ color: "#000" }}
+                        />
+                      )}
                     </td>
                     <td className="border border-gray-300 p-0">
                       <input
@@ -530,7 +695,7 @@ const Formulario2A1 = () => {
                       />
                     </td>
                     <td className="border border-gray-300 p-2 text-center">
-                      {localFormData.directiva.length > 1 && (
+                      {index >= 3 && (
                         <button
                           type="button"
                           onClick={() => removeRow(index)}
@@ -557,15 +722,16 @@ const Formulario2A1 = () => {
 
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            11. Indicar N°, fecha e institución que emite certificado de vigencia: *
+            11. Indicar N° de folio del certificado de vigencia: *
           </label>
+          <p className="text-xs text-gray-500 italic mb-2">El certificado no puede tener más de 6 meses de antigüedad (180 días corridos)</p>
           <div className="grid grid-cols-3 flex-row gap-4">
             <div>
               <input
                 type="text"
                 value={localFormData.certificado_numero}
                 onChange={(e) => handleInputChange("certificado_numero", e.target.value)}
-                placeholder="Número"
+                placeholder="Ej: 00123456"
                 className={`placeholder-gray-400 w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                   getError("certificado_numero") ? "border-red-500" : "border-gray-300"
                 }`}
@@ -594,7 +760,7 @@ const Formulario2A1 = () => {
                 type="text"
                 value={localFormData.certificado_institucion}
                 onChange={(e) => handleInputChange("certificado_institucion", e.target.value)}
-                placeholder="Institución"
+                placeholder="Ej: Registro Civil"
                 className={`placeholder-gray-400 w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${
                   getError("certificado_institucion") ? "border-red-500" : "border-gray-300"
                 }`}

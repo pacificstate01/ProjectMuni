@@ -25,10 +25,6 @@ const MainMenu = () => {
     }
   };
 
-  const isInspector = user?.is_inspector || user?.role === 'inspector';
-  const canCreateAdmins = user?.can_create_admins;
-  const isMasterAdmin = user?.is_superuser;
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4 transition-colors">
       {/* Header */}
@@ -43,16 +39,10 @@ const MainMenu = () => {
               />
               <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
               <h1 className="text-2xl font-bold">
-                {isInspector ? 'Panel de Inspección' : 'Sistema de Subvenciones Municipales'}
+                Sistema de Subvenciones Municipales
               </h1>
             </div>
             <div className="flex items-center gap-4">
-              {/* Role badge */}
-              {isInspector && (
-                <span className="bg-yellow-500 text-white px-3 py-1 rounded-full text-sm font-medium">
-                  {canCreateAdmins ? 'Inspector-Jefe' : 'Inspector'}
-                </span>
-              )}
               <button
                 onClick={handleSalir}
                 className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg flex items-center transition-colors"
@@ -69,7 +59,7 @@ const MainMenu = () => {
       <div className="max-w-6xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden mb-8 transition-colors">
         <div className="p-6 md:p-8">
           <h2 className="text-3xl font-bold text-gray-800 mb-6 text-center">
-            {isInspector ? 'Panel de Control' : 'Inicio'}
+            Inicio
           </h2>
 
           {/* Welcome message */}
@@ -78,64 +68,12 @@ const MainMenu = () => {
               Bienvenido, {getDisplayName()}
             </p>
             <p className="text-gray-600 max-w-2xl mx-auto leading-relaxed">
-              {isInspector
-                ? 'Gestione las postulaciones, usuarios y configuraciones del sistema.'
-                : 'Complete sus datos personales y revise los concursos disponibles.'
-              }
+              Complete sus datos personales y revise los concursos disponibles.
             </p>
           </div>
 
-          {/* Menu Grid - Dynamic based on role */}
-          <div className={`grid grid-cols-1 ${isInspector ? 'md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl' : 'md:grid-cols-2 gap-8 lg:gap-16 max-w-4xl'} mx-auto`}>
-
-            {/* INSPECTOR-ONLY FEATURES */}
-            {isInspector && (
-              <>
-                {/* Analytics Dashboard */}
-                <div
-                  onClick={handleNavigation('/admin/analytics')}
-                  className="bg-gradient-to-br from-green-50 to-green-100 p-6 rounded-xl border border-green-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
-                >
-                  <div className="flex flex-col items-center text-center">
-                    <div className="mb-4">
-                      <div className="h-16 w-16 bg-green-500 rounded-full flex items-center justify-center">
-                        <span className="text-white text-2xl">📊</span>
-                      </div>
-                    </div>
-                    <h3 className="text-xl font-bold text-gray-800 mb-3">
-                      Reportes y Analíticas
-                    </h3>
-                    <p className="text-gray-600 text-sm leading-relaxed">
-                      Vea estadísticas, gráficos y exporte reportes del sistema
-                    </p>
-                  </div>
-                </div>
-
-                {/* Crear Inspectores (Only for admins who can create admins) */}
-                {canCreateAdmins && (
-                  <div
-                    onClick={handleNavigation('/crear-inspector')}
-                    className="bg-gradient-to-br from-purple-50 to-purple-100 p-6 rounded-xl border border-purple-200 hover:shadow-lg transition-all cursor-pointer hover:scale-[1.02] group"
-                  >
-                    <div className="flex flex-col items-center text-center">
-                      <div className="mb-4">
-                        <div className="h-16 w-16 bg-purple-500 rounded-full flex items-center justify-center">
-                          <span className="text-white text-2xl">👤</span>
-                        </div>
-                      </div>
-                      <h3 className="text-xl font-bold text-gray-800 mb-3">
-                        Crear Inspector
-                      </h3>
-                      <p className="text-gray-600 text-sm leading-relaxed">
-                        Cree nuevos inspectores para el sistema
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* REGULAR USER FEATURES (shown to all users) */}
+          {/* Menu Grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 lg:gap-16 max-w-4xl mx-auto">
 
             {/* Concursos Disponibles */}
             <div
@@ -154,7 +92,7 @@ const MainMenu = () => {
                   Concursos Disponibles
                 </h3>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  {isInspector ? 'Revise concursos activos' : 'Busque la convocatoria a la que desea postular'}
+                  Busque la convocatoria a la que desea postular
                 </p>
               </div>
             </div>

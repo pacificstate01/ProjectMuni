@@ -1,15 +1,13 @@
 from django.db import models
 from django.conf import settings
 from backend.models import Concurso,Postulacion  
-from django.db.models.signals import post_save
-from django.dispatch import receiver
 from django.utils import timezone
 
 class Form2ASubmission(models.Model):
     ESTADOS = (
         ('borrador', 'Borrador'),
         ('enviada', 'Enviada'),
-        ('en_revision', 'En Revisión'),
+        ('revisando', 'En Revisión'),
         ('subsanacion', 'Periodo de Subsanación'),
         ('aprobada', 'Aprobada'),
         ('rechazada', 'Rechazada'),
@@ -60,7 +58,7 @@ class Form2BSubmission(models.Model):
     ESTADOS = (
         ('borrador', 'Borrador'),
         ('enviada', 'Enviada'),
-        ('en_revision', 'En Revisión'),
+        ('revisando', 'En Revisión'),
         ('subsanacion', 'Periodo de Subsanación'),
         ('aprobada', 'Aprobada'),
         ('rechazada', 'Rechazada'),

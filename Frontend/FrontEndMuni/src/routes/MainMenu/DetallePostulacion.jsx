@@ -249,7 +249,7 @@ const DetallePostulacion = () => {
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
             <button onClick={() => navigate(-1)} className="text-blue-600 hover:text-blue-800 mb-4 flex items-center text-sm font-medium transition-colors">← Volver</button>
             <h1 className="text-2xl font-bold text-gray-900">{concurso?.nombre}</h1>
-            <p className="text-gray-500 text-sm mt-1">{concurso?.fondo} • ID: {concursoId}</p>
+            <p className="text-gray-500 text-sm mt-1">ID Concurso: {concursoId}</p>
         </div>
 
         {/* Content */}

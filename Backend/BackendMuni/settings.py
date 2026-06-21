@@ -168,3 +168,6 @@ MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 DATA_UPLOAD_MAX_MEMORY_SIZE = 52428800  # 50 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Output emails to console instead of trying to send them via SMTP (prevents Connection Refused errors)
+EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'

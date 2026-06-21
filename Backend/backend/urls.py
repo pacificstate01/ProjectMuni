@@ -8,6 +8,7 @@ from .analytics import (
     timeline,
     form_insights,
     export_csv,
+    export_excel,
 )
 
 router = DefaultRouter()
@@ -25,4 +26,5 @@ urlpatterns = [
     path('analytics/timeline/', timeline, name='analytics-timeline'),
     path('analytics/form-insights/', form_insights, name='analytics-form-insights'),
     path('analytics/export/csv/', export_csv, name='analytics-export-csv'),
+    path('analytics/export/excel/', export_excel, name='analytics-export-excel'),
 ]

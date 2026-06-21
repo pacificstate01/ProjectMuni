@@ -4,8 +4,8 @@ from .models import Concurso, Postulacion
 
 @admin.register(Concurso)
 class ConcursoAdmin(admin.ModelAdmin):
-    list_display = ('nombre', 'fondo', 'estado', 'fecha_apertura', 'fecha_cierre', 'creado_por', 'total_postulaciones')
-    list_filter = ('estado', 'fondo', 'fecha_creacion')
+    list_display = ('nombre', 'tipo', 'estado', 'fecha_apertura', 'fecha_cierre', 'creado_por', 'total_postulaciones')
+    list_filter = ('estado', 'tipo', 'fecha_creacion')
     search_fields = ('nombre', 'descripcion', 'creado_por__email')
     date_hierarchy = 'fecha_creacion'
     readonly_fields = ('fecha_creacion', 'fecha_actualizacion', 'total_postulaciones')

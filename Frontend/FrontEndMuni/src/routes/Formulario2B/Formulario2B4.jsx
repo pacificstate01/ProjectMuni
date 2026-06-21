@@ -10,7 +10,7 @@ const Formulario2B4 = () => {
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
     organizacionSinSede: '',
-    criterioSeleccionado: '',
+    criteriosSeleccionados: [],
     definicionDiagnostico: '',
     accionesInclusion: { accion1: '', accion2: '' },
     accionGenero: '',
@@ -64,69 +64,52 @@ const Formulario2B4 = () => {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
  
-    if (localFormData.organizacionSinSede.trim().length > 1000) {
+    if (localFormData.organizacionSinSede && localFormData.organizacionSinSede.trim().length > 1000) {
       newErrors.organizacionSinSede = 'La descripción no puede exceder los 1000 caracteres';
     }
 
-  
-    if (!localFormData.criterioSeleccionado) {
-      newErrors.criterioSeleccionado = 'Debe seleccionar al menos un criterio de selección';
+    const selected = localFormData.criteriosSeleccionados || [];
+    
+    // At least 1 criterion required
+    if (selected.length === 0) {
+      newErrors.criteriosSeleccionados = 'Debe seleccionar al menos un criterio de selección';
     }
 
- 
-    if (localFormData.criterioSeleccionado === 'originalidad') {
-      if (!localFormData.definicionDiagnostico.trim()) {
-        newErrors.definicionDiagnostico = 'La definición del diagnóstico es obligatoria para el criterio de originalidad';
-      } else if (localFormData.definicionDiagnostico.trim().length < 30) {
-        newErrors.definicionDiagnostico = 'La definición debe tener al menos 30 caracteres';
-      } else if (localFormData.definicionDiagnostico.trim().length > 2000) {
-        newErrors.definicionDiagnostico = 'La definición no puede exceder los 2000 caracteres';
-      }
-    }
+    // If 2+ criteria selected, EACH must have justification
+    const needsJustification = selected.length >= 2;
 
-    if (localFormData.criterioSeleccionado === 'inclusion') {
-      if (!localFormData.accionesInclusion.accion1.trim()) {
-        newErrors.accionInclusion1 = 'La primera acción de inclusión es obligatoria';
-      } else if (localFormData.accionesInclusion.accion1.trim().length < 20) {
-        newErrors.accionInclusion1 = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesInclusion.accion1.trim().length > 2000) {
-        newErrors.accionInclusion1 = 'La acción no puede exceder los 2000 caracteres';
+    if (needsJustification || selected.length === 1) {
+      // Validate each selected criterion's fields
+      if (selected.includes('originalidad') && needsJustification) {
+        if (!localFormData.definicionDiagnostico?.trim()) {
+          newErrors.definicionDiagnostico = 'Justificación requerida al seleccionar múltiples criterios';
+        } else if (localFormData.definicionDiagnostico.trim().length < 30) {
+          newErrors.definicionDiagnostico = 'La definición debe tener al menos 30 caracteres';
+        }
       }
 
-      if (!localFormData.accionesInclusion.accion2.trim()) {
-        newErrors.accionInclusion2 = 'La segunda acción de inclusión es obligatoria';
-      } else if (localFormData.accionesInclusion.accion2.trim().length < 20) {
-        newErrors.accionInclusion2 = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesInclusion.accion2.trim().length > 2000) {
-        newErrors.accionInclusion2 = 'La acción no puede exceder los 2000 caracteres';
-      }
-    }
-
-    if (localFormData.criterioSeleccionado === 'genero') {
-      if (!localFormData.accionGenero.trim()) {
-        newErrors.accionGenero = 'La acción con enfoque de género es obligatoria';
-      } else if (localFormData.accionGenero.trim().length < 20) {
-        newErrors.accionGenero = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionGenero.trim().length > 2000) {
-        newErrors.accionGenero = 'La acción no puede exceder los 2000 caracteres';
-      }
-    }
-
-    if (localFormData.criterioSeleccionado === 'ambiental') {
-      if (!localFormData.accionesAmbiental.medida.trim()) {
-        newErrors.medidaAmbiental = 'La medida de reducción de impacto ambiental es obligatoria';
-      } else if (localFormData.accionesAmbiental.medida.trim().length < 20) {
-        newErrors.medidaAmbiental = 'La medida debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesAmbiental.medida.trim().length > 2000) {
-        newErrors.medidaAmbiental = 'La medida no puede exceder los 2000 caracteres';
+      if (selected.includes('inclusion') && needsJustification) {
+        if (!localFormData.accionesInclusion?.accion1?.trim()) {
+          newErrors.accionInclusion1 = 'Justificación requerida al seleccionar múltiples criterios';
+        } else if (localFormData.accionesInclusion.accion1.trim().length < 20) {
+          newErrors.accionInclusion1 = 'La acción debe tener al menos 20 caracteres';
+        }
       }
 
-      if (!localFormData.accionesAmbiental.accion.trim()) {
-        newErrors.accionAmbiental = 'La acción de promoción ambiental es obligatoria';
-      } else if (localFormData.accionesAmbiental.accion.trim().length < 20) {
-        newErrors.accionAmbiental = 'La acción debe tener al menos 20 caracteres';
-      } else if (localFormData.accionesAmbiental.accion.trim().length > 2000) {
-        newErrors.accionAmbiental = 'La acción no puede exceder los 2000 caracteres';
+      if (selected.includes('genero') && needsJustification) {
+        if (!localFormData.accionGenero?.trim()) {
+          newErrors.accionGenero = 'Justificación requerida al seleccionar múltiples criterios';
+        } else if (localFormData.accionGenero.trim().length < 20) {
+          newErrors.accionGenero = 'La acción debe tener al menos 20 caracteres';
+        }
+      }
+
+      if (selected.includes('ambiental') && needsJustification) {
+        if (!localFormData.accionesAmbiental?.medida?.trim()) {
+          newErrors.medidaAmbiental = 'Justificación requerida al seleccionar múltiples criterios';
+        } else if (localFormData.accionesAmbiental.medida.trim().length < 20) {
+          newErrors.medidaAmbiental = 'La medida debe tener al menos 20 caracteres';
+        }
       }
     }
 
@@ -184,19 +167,29 @@ const Formulario2B4 = () => {
   };
 
   const handleCriterioChange = (criterio) => {
+    const current = localFormData.criteriosSeleccionados || [];
+    let updated;
+    
+    if (current.includes(criterio)) {
+      // Remove if already selected
+      updated = current.filter(c => c !== criterio);
+    } else {
+      // Add to selection
+      updated = [...current, criterio];
+    }
+    
     const newFormData = {
       ...localFormData,
-      criterioSeleccionado: criterio
+      criteriosSeleccionados: updated
     };
     
     setLocalFormData(newFormData);
-    updateStepFormData('form2B', 'paso4', 'criterioSeleccionado', criterio);
+    updateStepFormData('form2B', 'paso4', 'criteriosSeleccionados', updated);
 
-   
-    if (errors.criterioSeleccionado) {
+    if (errors.criteriosSeleccionados) {
       setErrors(prev => ({
         ...prev,
-        criterioSeleccionado: ''
+        criteriosSeleccionados: ''
       }));
     }
   };
@@ -256,22 +249,26 @@ const Formulario2B4 = () => {
               SELECCIONE ENTRE LOS SIGUIENTES CRITERIOS, AQUEL QUE SEA MÁS PERTINENTE EN RELACIÓN AL OBJETIVO Y DESARROLLO DEL PROYECTO:
             </p>
 
-            {getError('criterioSeleccionado') && (
+            {getError('criteriosSeleccionados') && (
               <div className="bg-red-50 border border-red-200 rounded-md p-3">
-                <span className="text-red-600 text-sm font-medium">{getError('criterioSeleccionado')}</span>
+                <span className="text-red-600 text-sm font-medium">{getError('criteriosSeleccionados')}</span>
               </div>
             )}
 
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+              <p className="text-sm text-blue-800">
+                <strong>Nota:</strong> Puede seleccionar más de un criterio. Si selecciona 2 o más criterios, deberá justificar cada uno de ellos.
+              </p>
+            </div>
+
             {/* Originalidad e innovación */}
-            <div className="border border-gray-200 rounded-lg p-4">
+            <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('originalidad') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
                 <input
-                  type="radio"
-                  name="criterio"
-                  value="originalidad"
-                  checked={localFormData.criterioSeleccionado === 'originalidad'}
+                  type="checkbox"
+                  checked={(localFormData.criteriosSeleccionados || []).includes('originalidad')}
                   onChange={() => handleCriterioChange('originalidad')}
-                  className="mt-1 text-blue-600 focus:ring-blue-500"
+                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
                 />
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Originalidad e innovación</span>
@@ -284,10 +281,10 @@ const Formulario2B4 = () => {
                     <p>• ¿Se aplica en la solución las mejores prácticas de gestión social y tecnológica existentes en el ámbito abordado?</p>
                   </div>
                   
-                  {localFormData.criterioSeleccionado === 'originalidad' && (
+                  {(localFormData.criteriosSeleccionados || []).includes('originalidad') && (
                     <div className="mt-4">
                       <label className="block text-sm font-bold text-gray-700 mb-2">
-                        Definición del diagnóstico:
+                        Definición del diagnóstico: {(localFormData.criteriosSeleccionados || []).length >= 2 ? '*' : '(opcional)'}
                       </label>
                       <textarea
                         rows={4}
@@ -313,15 +310,13 @@ const Formulario2B4 = () => {
             </div>
 
             {/* Inclusión */}
-            <div className="border border-gray-200 rounded-lg p-4">
+            <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('inclusion') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
                 <input
-                  type="radio"
-                  name="criterio"
-                  value="inclusion"
-                  checked={localFormData.criterioSeleccionado === 'inclusion'}
+                  type="checkbox"
+                  checked={(localFormData.criteriosSeleccionados || []).includes('inclusion')}
                   onChange={() => handleCriterioChange('inclusion')}
-                  className="mt-1 text-blue-600 focus:ring-blue-500"
+                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
                 />
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Inclusión</span>
@@ -329,7 +324,7 @@ const Formulario2B4 = () => {
                     Presentar al menos dos acciones que fomenten la promoción de la inclusión social y equidad social, orientadas a la disminución de barreras, brechas o inequidades sociales respecto de las comunidades y/o personas que presenten diferentes condiciones de vulnerabilidad tanto económica como social; por ejemplo: personas en situación de discapacidad, pueblos indígenas, comunidades afrodescendientes, personas de la diversidad sexual, entre otros.
                   </p>
                   
-                  {localFormData.criterioSeleccionado === 'inclusion' && (
+                  {(localFormData.criteriosSeleccionados || []).includes('inclusion') && (
                     <div className="mt-4 space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -381,16 +376,14 @@ const Formulario2B4 = () => {
               </label>
             </div>
 
-            {/* Enfoque de género */}
-            <div className="border border-gray-200 rounded-lg p-4">
+            {/* Género */}
+            <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('genero') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
                 <input
-                  type="radio"
-                  name="criterio"
-                  value="genero"
-                  checked={localFormData.criterioSeleccionado === 'genero'}
+                  type="checkbox"
+                  checked={(localFormData.criteriosSeleccionados || []).includes('genero')}
                   onChange={() => handleCriterioChange('genero')}
-                  className="mt-1 text-blue-600 focus:ring-blue-500"
+                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
                 />
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Enfoque de género</span>
@@ -398,7 +391,7 @@ const Formulario2B4 = () => {
                     Presentar al menos una acción concreta que asegure que hombres y mujeres tengan las mismas oportunidades en el proyecto y/o proponer medidas efectivas para disminuir inequidades (discriminación, injusticias, desigualdades), brechas (la forma de cuantificar las inequidades, injusticia o discriminación), o barreras (todos aquellos obstáculos que se enfrentan para resolver las inequidades detectadas) si existieran, y concientizar con la comunidad trabajada.
                   </p>
                   
-                  {localFormData.criterioSeleccionado === 'genero' && (
+                  {(localFormData.criteriosSeleccionados || []).includes('genero') && (
                     <div className="mt-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Acción con enfoque de género:
@@ -426,16 +419,14 @@ const Formulario2B4 = () => {
               </label>
             </div>
 
-            {/* Impacto ambiental */}
-            <div className="border border-gray-200 rounded-lg p-4">
+            {/* Ambiental */}
+            <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('ambiental') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
                 <input
-                  type="radio"
-                  name="criterio"
-                  value="ambiental"
-                  checked={localFormData.criterioSeleccionado === 'ambiental'}
+                  type="checkbox"
+                  checked={(localFormData.criteriosSeleccionados || []).includes('ambiental')}
                   onChange={() => handleCriterioChange('ambiental')}
-                  className="mt-1 text-blue-600 focus:ring-blue-500"
+                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
                 />
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Impacto ambiental</span>
@@ -443,7 +434,7 @@ const Formulario2B4 = () => {
                     Presentar al menos una medida de reducción del impacto ambiental que genere el proyecto y una respectiva acción concreta de promoción de actitudes del cuidado hacia el medio ambiente (por ejemplo, acciones de educación ambiental, uso eficiente y optimización del agua, las energías sustentables y/o prácticas de conservación y valorización del patrimonio natural).
                   </p>
                   
-                  {localFormData.criterioSeleccionado === 'ambiental' && (
+                  {(localFormData.criteriosSeleccionados || []).includes('ambiental') && (
                     <div className="mt-4 space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">

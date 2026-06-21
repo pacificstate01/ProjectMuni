@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import api from "../../services/api";
-import { formsAPI } from "../../services/api";
+import api, { formsAPI, postulacionAPI } from "../../services/api";
 
 const ListaPostulaciones = () => {
   const currentYear = new Date().getFullYear();
@@ -19,12 +18,11 @@ const ListaPostulaciones = () => {
 
   const [filters, setFilters] = useState({
     year: "",
-    fondo: "",
-    linea: "",
-    modalidad: "",
-    estado: "",
+    tipo: "",
     searchText: "",
   });
+
+  const [postulacionFolioFilter, setPostulacionFolioFilter] = useState("");
 
   useEffect(() => {
     if (activeTab === "concursos") {
@@ -179,7 +177,6 @@ const ListaPostulaciones = () => {
         }
       });
 
-      // --- DEFINING concursoIds HERE ---
       const concursoIds = Object.keys(formsByConcurso);
 
       if (concursoIds.length === 0) {
@@ -195,16 +192,27 @@ const ListaPostulaciones = () => {
         })
       );
 
+      let postulacionesMap = {};
+      try {
+        const postRes = await postulacionAPI.getMyPostulaciones();
+        const postList = postRes.data?.results || postRes.data || [];
+        if (Array.isArray(postList)) {
+          postList.forEach((p) => {
+            postulacionesMap[String(p.concurso)] = p.codigo_folio || null;
+          });
+        }
+      } catch (e) {
+        console.warn("Could not fetch postulaciones for folio codes:", e);
+      }
+
       const concursoResponses = await Promise.all(concursoPromises);
 
-      // --- NOW WE CAN USE concursoIds ---
       const result = concursoIds.map((id, index) => {
         const concursoInfo = concursoResponses[index]?.data;
         const formsForConcurso = formsByConcurso[id];
 
         const estado = calculateOverallStatus(formsForConcurso);
 
-        // Define completed states for the check
         const terminalStates = [
           "enviada",
           "aprobada",
@@ -220,7 +228,6 @@ const ListaPostulaciones = () => {
           form2b: formsForConcurso.form2b,
           form2a_count: formsForConcurso.form2a.length,
           form2b_count: formsForConcurso.form2b.length,
-          // FIX: Check against terminal states
           form2a_completado: formsForConcurso.form2a.some((f) =>
             terminalStates.includes(f.estado)
           ),
@@ -241,6 +248,7 @@ const ListaPostulaciones = () => {
           ),
           total_forms:
             formsForConcurso.form2a.length + formsForConcurso.form2b.length,
+          codigo_folio: postulacionesMap[String(id)] || null,
         };
       });
 
@@ -262,14 +270,11 @@ const ListaPostulaciones = () => {
   };
 
   const calculateOverallStatus = (forms) => {
-    // 1. Priority: Check for Correction (Subsanacion)
     const hasSubsanacion =
       forms.form2a.some((f) => f.estado === "subsanacion") ||
       forms.form2b.some((f) => f.estado === "subsanacion");
     if (hasSubsanacion) return "subsanacion";
 
-    // 2. Priority: Check for Final Decisions (Approved/Rejected)
-    // If the backend set forms to 'aprobada', we return 'aprobada'
     const isApproved =
       forms.form2a.some((f) => ["aprobada", "adjudicada"].includes(f.estado)) ||
       forms.form2b.some((f) => ["aprobada", "adjudicada"].includes(f.estado));
@@ -280,8 +285,6 @@ const ListaPostulaciones = () => {
       forms.form2b.some((f) => f.estado === "rechazada");
     if (isRejected) return "rechazada";
 
-    // 3. Priority: Check if Sent (Enviada)
-    // We consider it "Enviada" if both forms are in any finished state (enviada, aprobada, etc.)
     const terminalStates = ["enviada", "aprobada", "adjudicada", "rechazada"];
     const form2aReady = forms.form2a.some((f) =>
       terminalStates.includes(f.estado)
@@ -292,14 +295,12 @@ const ListaPostulaciones = () => {
 
     if (form2aReady && form2bReady) return "enviada";
 
-    // 4. Default: Drafts or In Process
     const hasAnyBorrador =
       forms.form2a.some((f) => f.estado === "borrador") ||
       forms.form2b.some((f) => f.estado === "borrador");
 
     if (hasAnyBorrador) return "borrador";
 
-    // If we have forms but none of the above matches, it's just started
     if (forms.form2a.length > 0 || forms.form2b.length > 0) return "en_proceso";
 
     return "no_iniciada";
@@ -308,9 +309,16 @@ const ListaPostulaciones = () => {
   const applyFilters = () => {
     let filtered = [...concursos];
 
-    if (filters.fondo) {
+    if (filters.year) {
+      filtered = filtered.filter((concurso) => {
+        const year = new Date(concurso.fecha_apertura || concurso.fecha_creacion).getFullYear().toString();
+        return year === filters.year;
+      });
+    }
+
+    if (filters.tipo) {
       filtered = filtered.filter(
-        (concurso) => concurso.fondo && concurso.fondo.includes(filters.fondo)
+        (concurso) => concurso.tipo === filters.tipo
       );
     }
 
@@ -346,10 +354,6 @@ const ListaPostulaciones = () => {
   const hasFormsStarted = (concursoId) => {
     return concursosConFormularios.includes(concursoId.toString());
   };
-
-  const fondosUnicos = [
-    ...new Set(concursos.map((c) => c.fondo).filter(Boolean)),
-  ];
 
   const StatusBadge = ({ estado }) => {
     const config = {
@@ -486,51 +490,18 @@ const ListaPostulaciones = () => {
 
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Fondo
+                    Tipo de Concurso
                   </label>
                   <select
-                    value={filters.fondo}
+                    value={filters.tipo}
                     onChange={(e) =>
-                      handleFilterChange("fondo", e.target.value)
+                      handleFilterChange("tipo", e.target.value)
                     }
                     className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   >
-                    <option value="">Todos los fondos</option>
-                    {fondosUnicos.map((fondo) => (
-                      <option key={fondo} value={fondo}>
-                        {fondo}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Línea
-                  </label>
-                  <select
-                    value={filters.linea}
-                    onChange={(e) =>
-                      handleFilterChange("linea", e.target.value)
-                    }
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="">Selección...</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Modalidad
-                  </label>
-                  <select
-                    value={filters.modalidad}
-                    onChange={(e) =>
-                      handleFilterChange("modalidad", e.target.value)
-                    }
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  >
-                    <option value="">Selección...</option>
+                    <option value="">Todos</option>
+                    <option value="ordinario">Ordinario</option>
+                    <option value="extraordinario">Extraordinario</option>
                   </select>
                 </div>
               </div>
@@ -555,7 +526,7 @@ const ListaPostulaciones = () => {
                   onClick={() =>
                     setFilters({
                       year: "",
-                      fondo: "",
+                      tipo: "",
                       linea: "",
                       modalidad: "",
                       estado: "",
@@ -598,7 +569,7 @@ const ListaPostulaciones = () => {
                           Nombre Concurso
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Fondo
+                          Tipo
                         </th>
                         <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                           Fecha Apertura
@@ -647,8 +618,8 @@ const ListaPostulaciones = () => {
                                 </div>
                               </td>
                               <td className="px-6 py-4">
-                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                  {concurso.fondo}
+                                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${concurso.tipo === 'extraordinario' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+                                  {concurso.tipo === 'extraordinario' ? 'Extraordinario' : 'Ordinario'}
                                 </span>
                               </td>
                               <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
@@ -775,6 +746,20 @@ const ListaPostulaciones = () => {
               </p>
             </div>
 
+            {/* Folio Filter for Mis Postulaciones */}
+            <div className="mb-6">
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Buscar por N° Folio
+              </label>
+              <input
+                type="text"
+                value={postulacionFolioFilter}
+                onChange={(e) => setPostulacionFolioFilter(e.target.value)}
+                className="w-full md:w-1/3 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="Ej: PO260001"
+              />
+            </div>
+
             {loading && (
               <div className="text-center py-8">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
@@ -805,7 +790,7 @@ const ListaPostulaciones = () => {
                         Concurso
                       </th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Fondo
+                        Folio
                       </th>
                       <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Estado
@@ -830,7 +815,10 @@ const ListaPostulaciones = () => {
                         </td>
                       </tr>
                     ) : (
-                      misPostulaciones.map((item) => {
+                      misPostulaciones.filter(item => 
+                        postulacionFolioFilter.trim() === "" || 
+                        (item.codigo_folio && item.codigo_folio.toLowerCase().includes(postulacionFolioFilter.toLowerCase().trim()))
+                      ).map((item) => {
                         const totalBorradores =
                           (item.form2a_borrador
                             ? item.form2a.filter((f) => f.estado === "borrador")
@@ -858,9 +846,9 @@ const ListaPostulaciones = () => {
                               </div>
                             </td>
                             <td className="px-6 py-4">
-                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                {item.concurso_info?.fondo || "N/A"}
-                              </span>
+                                <span className="font-mono bg-gray-100 px-2 py-1 rounded text-xs font-bold text-gray-700">
+                                  {item.codigo_folio || "Pendiente"}
+                                </span>
                             </td>
                             <td className="px-6 py-4">
                               <StatusBadge estado={item.estado} />

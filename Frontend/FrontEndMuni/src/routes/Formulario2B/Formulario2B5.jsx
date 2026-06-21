@@ -367,46 +367,88 @@ const Formulario2B5 = () => {
                         )}
                       </td>
                       <td className="border border-gray-300 px-4 py-2">
-                        <input
-                          type="date"
-                          value={actividad.fechaInicio}
-                          onChange={(e) =>
-                            handleActividadChange(
-                              index,
-                              "fechaInicio",
-                              e.target.value,
-                            )
-                          }
-                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
-                            getError("fechaInicio", index) ? "bg-red-50" : ""
-                          }`}
-                          style={{ color: "#000" }}
-                        />
-                        {getError("fechaInicio", index) && (
+                        <div className="flex gap-2">
+                          <select
+                            value={actividad.fechaInicio?.split('-')[1] || ''}
+                            onChange={(e) => {
+                              const year = actividad.fechaInicio?.split('-')[0] || '';
+                              const val = year && e.target.value ? `${year}-${e.target.value}` : '';
+                              handleActividadChange(index, 'fechaInicio', val);
+                            }}
+                            className={`flex-1 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                              getError('fechaInicio', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
+                            }`}
+                            style={{ color: '#000' }}
+                          >
+                            <option value="">Mes</option>
+                            {['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'].map((m, i) => (
+                              <option key={i} value={String(i+1).padStart(2,'0')}>{m}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={actividad.fechaInicio?.split('-')[0] || ''}
+                            onChange={(e) => {
+                              const month = actividad.fechaInicio?.split('-')[1] || '';
+                              const val = e.target.value && month ? `${e.target.value}-${month}` : '';
+                              handleActividadChange(index, 'fechaInicio', val);
+                            }}
+                            className={`w-24 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                              getError('fechaInicio', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
+                            }`}
+                            style={{ color: '#000' }}
+                          >
+                            <option value="">Año</option>
+                            {[new Date().getFullYear(), new Date().getFullYear() + 1].map(y => (
+                              <option key={y} value={y}>{y}</option>
+                            ))}
+                          </select>
+                        </div>
+                        {getError('fechaInicio', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {getError("fechaInicio", index)}
+                            {getError('fechaInicio', index)}
                           </div>
                         )}
                       </td>
                       <td className="border border-gray-300 px-4 py-2">
-                        <input
-                          type="date"
-                          value={actividad.fechaTermino}
-                          onChange={(e) =>
-                            handleActividadChange(
-                              index,
-                              "fechaTermino",
-                              e.target.value,
-                            )
-                          }
-                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
-                            getError("fechaTermino", index) ? "bg-red-50" : ""
-                          }`}
-                          style={{ color: "#000" }}
-                        />
-                        {getError("fechaTermino", index) && (
+                        <div className="flex gap-2">
+                          <select
+                            value={actividad.fechaTermino?.split('-')[1] || ''}
+                            onChange={(e) => {
+                              const year = actividad.fechaTermino?.split('-')[0] || '';
+                              const val = year && e.target.value ? `${year}-${e.target.value}` : '';
+                              handleActividadChange(index, 'fechaTermino', val);
+                            }}
+                            className={`flex-1 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                              getError('fechaTermino', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
+                            }`}
+                            style={{ color: '#000' }}
+                          >
+                            <option value="">Mes</option>
+                            {['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'].map((m, i) => (
+                              <option key={i} value={String(i+1).padStart(2,'0')}>{m}</option>
+                            ))}
+                          </select>
+                          <select
+                            value={actividad.fechaTermino?.split('-')[0] || ''}
+                            onChange={(e) => {
+                              const month = actividad.fechaTermino?.split('-')[1] || '';
+                              const val = e.target.value && month ? `${e.target.value}-${month}` : '';
+                              handleActividadChange(index, 'fechaTermino', val);
+                            }}
+                            className={`w-24 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+                              getError('fechaTermino', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
+                            }`}
+                            style={{ color: '#000' }}
+                          >
+                            <option value="">Año</option>
+                            {[new Date().getFullYear(), new Date().getFullYear() + 1].map(y => (
+                              <option key={y} value={y}>{y}</option>
+                            ))}
+                          </select>
+                        </div>
+                        {getError('fechaTermino', index) && (
                           <div className="text-red-500 text-xs mt-1">
-                            {getError("fechaTermino", index)}
+                            {getError('fechaTermino', index)}
                           </div>
                         )}
                       </td>

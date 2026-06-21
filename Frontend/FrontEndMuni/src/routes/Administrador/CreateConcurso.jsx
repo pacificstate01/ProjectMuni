@@ -9,9 +9,9 @@ const CreateConcurso = () => {
     const [formData, setFormData] = useState({
         nombre: "",
         descripcion: "",
-        fondo: "",
-        fecha_apertura: new Date().toISOString().split('T')[0], // Today
-        fecha_cierre: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 90 days from now
+        tipo: "ordinario",
+        fecha_apertura: new Date().toISOString().split('T')[0],
+        fecha_cierre: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
         estado: "activo"  
     });
     
@@ -32,7 +32,6 @@ const CreateConcurso = () => {
         try {
             const dataToSend = {
                 ...formData,
-                fondo: formData.fondo || "No Especificado",
                 fecha_apertura: new Date(formData.fecha_apertura).toISOString(),
                 fecha_cierre: new Date(formData.fecha_cierre).toISOString()
             };
@@ -126,27 +125,40 @@ const CreateConcurso = () => {
                             />
                         </div>
 
-                        {/* Fondo */}
-                        <div className="hidden">
+                        {/* Tipo de Concurso */}
+                        <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Fondo *
+                                Tipo de Concurso *
                             </label>
-                            <select
-                                name="fondo"
-                                value={formData.fondo}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                                disabled={loading}
-                            >
-                                <option value="">Seleccione un fondo...</option>
-                                <option value="Fondo Nacional de Desarrollo Cultural">Fondo Nacional de Desarrollo Cultural</option>
-                                <option value="Fondo de Fomento del Arte en la Educación">Fondo de Fomento del Arte en la Educación</option>
-                                <option value="Fondo del Libro y la Lectura">Fondo del Libro y la Lectura</option>
-                                <option value="Fondo de la Música Nacional">Fondo de la Música Nacional</option>
-                                <option value="Fondo Audiovisual">Fondo Audiovisual</option>
-                                <option value="Fondo para el Desarrollo Cultural">Fondo para el Desarrollo Cultural</option>
-                            </select>
+                            <div className="flex gap-6">
+                                <label className="flex items-center space-x-2 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        name="tipo"
+                                        value="ordinario"
+                                        checked={formData.tipo === 'ordinario'}
+                                        onChange={handleInputChange}
+                                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
+                                        disabled={loading}
+                                    />
+                                    <span className="text-sm text-gray-700">Ordinario</span>
+                                </label>
+                                <label className="flex items-center space-x-2 cursor-pointer">
+                                    <input
+                                        type="radio"
+                                        name="tipo"
+                                        value="extraordinario"
+                                        checked={formData.tipo === 'extraordinario'}
+                                        onChange={handleInputChange}
+                                        className="w-4 h-4 text-blue-600 focus:ring-blue-500"
+                                        disabled={loading}
+                                    />
+                                    <span className="text-sm text-gray-700">Extraordinario</span>
+                                </label>
+                            </div>
                         </div>
+
+
 
                         {/* Fecha de Apertura */}
                         <div>

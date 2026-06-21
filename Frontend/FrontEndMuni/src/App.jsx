@@ -48,12 +48,23 @@ import AdminDashboard from "./routes/Administrador/AdminDashboard.jsx";
 import CreateConcurso from "./routes/Administrador/CreateConcurso.jsx"
 import RevisarPostulacion from "./routes/Administrador/RevisarPostulacion.jsx"; 
 import AnalyticsDashboard from "./routes/Administrador/AnalyticsDashboard.jsx";
+import EditConcurso from "./routes/Administrador/EditConcurso.jsx";
 
 const ProtectedAdminRoute = () => {
   const adminToken = localStorage.getItem("admin_access_token");
   const adminUser = localStorage.getItem("admin_user");
 
   if (!adminToken || !adminUser) {
+    return <Navigate to="/admin" replace />;
+  }
+
+  // Verify stored user has admin privileges
+  try {
+    const userData = JSON.parse(adminUser);
+    if (!userData.is_inspector && !userData.is_superuser) {
+      return <Navigate to="/admin" replace />;
+    }
+  } catch (e) {
     return <Navigate to="/admin" replace />;
   }
 
@@ -120,6 +131,7 @@ function App() {
               <Route path="/admin/dashboard" element={<AdminDashboard />} />
               <Route path="/crear-inspector" element={<CreateInspectorForm />} />
               <Route path="/admin/crear-concurso" element={< CreateConcurso />}/>
+              <Route path="/admin/editar-concurso/:id" element={<EditConcurso />} />
               <Route path="/admin/revisar-postulacion/:id" element={<RevisarPostulacion />} />
               <Route path="/admin/analytics" element={<AnalyticsDashboard />} />
             </Route>

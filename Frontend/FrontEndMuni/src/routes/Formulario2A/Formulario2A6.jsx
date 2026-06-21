@@ -14,6 +14,8 @@ const Formulario2A6 = () => {
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId, 
     no_residente: dbData?.no_residente ?? false,
+    comuna_actual: "",
+    domicilio_actual: "",
     documentos: {}, 
     fecha_presentacion: { dia: '', mes: '', año: '' },
     representante_legal: '',
@@ -91,7 +93,8 @@ const Formulario2A6 = () => {
     
   
 
-    const requiredDocs = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
+    const requiredDocs = [1, 2, 3, 4, 5, 8, 13, 14];
+    // Removed: 6 (constancia publicación - now optional), 9 (cotizaciones - moved to F2B), 11 (informe comisión - removed)
     
     requiredDocs.forEach(docNumber => {
       const fieldName = `doc${docNumber}`;
@@ -181,6 +184,37 @@ const Formulario2A6 = () => {
             />
             <span className="text-gray-700">No tiene domicilio en la comuna</span>
           </label>
+
+          {/* Conditional address fields for non-residents */}
+          {localFormData.no_residente === true && (
+            <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
+              <p className="text-sm font-medium text-gray-700">Indique la ubicación actual de la institución:</p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm text-gray-600 mb-1">Comuna actual</label>
+                  <input
+                    type="text"
+                    value={localFormData.comuna_actual || ""}
+                    onChange={(e) => handleTextChange("comuna_actual", e.target.value)}
+                    placeholder="Ej: Putre"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    style={{ color: "#000" }}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-600 mb-1">Domicilio actual</label>
+                  <input
+                    type="text"
+                    value={localFormData.domicilio_actual || ""}
+                    onChange={(e) => handleTextChange("domicilio_actual", e.target.value)}
+                    placeholder="Ej: Calle Baquedano 123"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    style={{ color: "#000" }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -204,14 +238,10 @@ const Formulario2A6 = () => {
               <FileUploadWithLabel docNumber={14} label="4. Certificado que acredite que tanto la Personalidad Jurídica..." />
               <FileUploadWithLabel docNumber={4} label="5. Certificado de inscripción en el Registro de Personas Jurídicas..." />
               <FileUploadWithLabel docNumber={5} label="6. Documento que acredite haber presentado rendiciones..." />
-              <FileUploadWithLabel docNumber={6} label="7. Constancia de publicación en un sitio electrónico..." />
+              <FileUploadWithLabel docNumber={6} label="7. Constancia de publicación en un sitio electrónico... (Solo aplica para instituciones con antigüedad)" isOptional={true} />
               <FileUploadWithLabel docNumber={7} label="8. Copia de instrumento bancario o financiero..." />
               <FileUploadWithLabel docNumber={8} label="9. Copia de los Estatutos de la organización..." />
-              <FileUploadWithLabel docNumber={9} label="10. Tres (3) cotizaciones por ítem de gastos..." />
-              <FileUploadWithLabel docNumber={10} label="11. Listado de los beneficiarios directos..." />
-              <FileUploadWithLabel docNumber={11} label="12. Informes de la Comisión Técnica." />
-              <FileUploadWithLabel docNumber={12} label="13. Memoria del proyecto o programa." isOptional={true} />
-              <FileUploadWithLabel docNumber={13} label="14. Antecedentes varios según estime la organización." />
+              <FileUploadWithLabel docNumber={13} label="10. Antecedentes varios según estime la organización." />
             </tbody>
           </table>
         </div>

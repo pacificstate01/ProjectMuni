@@ -1,0 +1,13 @@
+{
+  "pythonPath": "/usr/bin/python3.13",
+  "pythonVersion": "3.13",
+  "extraPaths": [
+    "/home/pacificstate/Documents/ProjectMuni/Backend/venv/lib/python3.13/site-packages",
+    "/home/pacificstate/Documents/ProjectMuni/Backend"
+  ],
+  "executionEnvironments": [
+    {
+      "root": "Backend"
+    }
+  ]
+}

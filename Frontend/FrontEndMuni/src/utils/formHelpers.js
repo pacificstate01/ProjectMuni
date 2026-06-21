@@ -89,3 +89,28 @@ export const isValidRut = (rut) => {
 export const isValidPhone = (phone) => {
   return /^\+?[\d\s-]{9,}$/.test(phone);
 };
+
+/**
+ * Calculate the Chilean RUT verification digit using the módulo 11 algorithm.
+ * @param {string} rutBody - The RUT body (only numbers, no dots or dash)
+ * @returns {string} The verification digit ('0'–'9' or 'K')
+ */
+export const calculateRutVerificationDigit = (rutBody) => {
+  const cleanBody = rutBody.replace(/\D/g, '');
+  if (!cleanBody || cleanBody.length === 0) return '';
+  
+  let sum = 0;
+  let multiplier = 2;
+  
+  // Iterate from right to left
+  for (let i = cleanBody.length - 1; i >= 0; i--) {
+    sum += parseInt(cleanBody[i]) * multiplier;
+    multiplier = multiplier === 7 ? 2 : multiplier + 1;
+  }
+  
+  const remainder = 11 - (sum % 11);
+  
+  if (remainder === 11) return '0';
+  if (remainder === 10) return 'K';
+  return String(remainder);
+};

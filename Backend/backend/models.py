@@ -12,9 +12,15 @@ class Concurso(models.Model):
         ('cancelado', 'Cancelado'),
     ]
     
+    TIPOS_CONCURSO = [
+        ('ordinario', 'Ordinario'),
+        ('extraordinario', 'Extraordinario'),
+    ]
+    
     nombre = models.CharField(max_length=200)
     descripcion = models.TextField()
-    fondo = models.CharField(max_length=100)
+    fondo = models.CharField(max_length=100, blank=True, default="")
+    tipo = models.CharField(max_length=20, choices=TIPOS_CONCURSO, default='ordinario')
     fecha_apertura = models.DateTimeField(default=timezone.now)
     fecha_cierre = models.DateTimeField(default=timezone.now)
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
@@ -31,7 +37,7 @@ class Concurso(models.Model):
             raise ValidationError({'fecha_cierre': 'La fecha de cierre debe ser posterior a la fecha de apertura.'})
     
     def __str__(self):
-        return self.nombre
+        return f"{self.nombre} ({self.get_tipo_display()})"
     
     @property
     def activo(self):
@@ -72,6 +78,11 @@ class Postulacion(models.Model):
         default='borrador'
     )
     
+    # FOLIO CODE — auto-generated on submission
+    # Format: {PO|PE}{YY}{NNNN} — e.g. PO260001
+    # Uses global continuous increment per type+year to avoid gaps
+    codigo_folio = models.CharField(max_length=20, unique=True, blank=True, null=True)
+    
     # FORMS STATUS 
     form2a_completado = models.BooleanField(default=False)
     form2b_completado = models.BooleanField(default=False)
@@ -94,7 +105,51 @@ class Postulacion(models.Model):
         unique_together = ['concurso', 'usuario']  # One user can only apply once per concurso
     
     def __str__(self):
-        return f"Postulación de {self.usuario.email} a {self.concurso.nombre}"
+        folio = f" [{self.codigo_folio}]" if self.codigo_folio else ""
+        return f"Postulación de {self.usuario.email} a {self.concurso.nombre}{folio}"
+    
+    @staticmethod
+    def generate_folio(concurso):
+        """
+        Generates a unique folio code for a postulación.
+        Format: {TYPE_PREFIX}{YY}{NNNN}
+        - PO = Ordinario, PE = Extraordinario
+        - YY = last 2 digits of current year
+        - NNNN = zero-padded sequential number (global per type+year)
+        
+        Uses global continuous increment per type+year. Never resets within
+        the same year to avoid duplicates and database conflicts.
+        
+        IMPORTANT: Must be called inside a transaction.atomic() block —
+        select_for_update() locks matching rows to prevent concurrent
+        submissions from generating duplicate folio codes.
+        """
+        now = timezone.now()
+        year_suffix = now.strftime('%y')  # e.g. '26'
+        
+        # Determine prefix from concurso type
+        tipo_prefix = 'PO' if concurso.tipo == 'ordinario' else 'PE'
+        
+        # Find the highest existing folio for this type+year
+        # select_for_update() locks these rows to prevent race conditions
+        prefix_pattern = f"{tipo_prefix}{year_suffix}"
+        last_folio = (
+            Postulacion.objects
+            .select_for_update()
+            .filter(codigo_folio__startswith=prefix_pattern)
+            .order_by('-codigo_folio')
+            .values_list('codigo_folio', flat=True)
+            .first()
+        )
+        
+        if last_folio:
+            # Extract the numeric suffix and increment
+            numeric_part = last_folio[len(prefix_pattern):]
+            next_number = int(numeric_part) + 1
+        else:
+            next_number = 1
+        
+        return f"{prefix_pattern}{next_number:04d}"
     
     @property
     def completa(self):

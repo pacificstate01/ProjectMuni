@@ -75,6 +75,14 @@ const Formulario2B7 = () => {
   });
   const [errors, setErrors] = useState({});
 
+  // Per-category cotizaciones state
+  const MAX_COTIZACIONES_PER_CAT = 5;
+  const [cotizaciones, setCotizaciones] = useState(() => {
+    // Load from context if available
+    const saved = existingFormData?.cotizaciones || {};
+    return saved;
+  });
+
 
   //Si/no conditional 
   const [incluyeServicios, setIncluyeServicios] = useState(
@@ -252,6 +260,19 @@ const handleServiciosChange = (value) => {
       newErrors.presupuesto = "Debe ingresar al menos un ítem en el presupuesto";
     }
 
+    // Cotizaciones validation: non-empty categories need >= 2 cotizaciones
+    localFormData.presupuesto.forEach((categoria, catIdx) => {
+      const hasItems = categoria.items.some(item =>
+        item.detalle.trim() || item.cantidad.trim() || item.precioUnitario.trim()
+      );
+      if (hasItems) {
+        const catFiles = cotizaciones[catIdx] || [];
+        if (catFiles.length < 2) {
+          newErrors[`cotizaciones_${catIdx}`] = `Debe adjuntar al menos 2 cotizaciones para "${categoria.categoria}"`;
+        }
+      }
+    });
+
     // Bug 1.5 fix: Budget mismatch must block submission
     if (budgetError) {
       newErrors.budgetMismatch = budgetError;
@@ -388,6 +409,68 @@ const handleServiciosChange = (value) => {
     });
     setLocalFormData({ ...localFormData, presupuesto: nuevoPresupuesto });
     updateStepFormData("form2B", "paso7", "presupuesto", nuevoPresupuesto);
+  };
+
+  // --- COTIZACIONES FILE HANDLERS ---
+  const handleCotizacionUpload = (categoriaIndex, files) => {
+    const currentFiles = cotizaciones[categoriaIndex] || [];
+    const newFiles = Array.from(files);
+    const totalFiles = currentFiles.length + newFiles.length;
+
+    if (totalFiles > MAX_COTIZACIONES_PER_CAT) {
+      alert(`Máximo ${MAX_COTIZACIONES_PER_CAT} cotizaciones por categoría. Actualmente: ${currentFiles.length}`);
+      return;
+    }
+
+    for (const file of newFiles) {
+      if (file.size > MAX_FILE_SIZE) {
+        alert(`El archivo ${file.name} excede 10MB`);
+        return;
+      }
+    }
+
+    const updatedFiles = [...currentFiles, ...newFiles];
+    const updatedCotizaciones = { ...cotizaciones, [categoriaIndex]: updatedFiles };
+    setCotizaciones(updatedCotizaciones);
+
+    // Sync to context
+    updateStepFormData("form2B", "paso7", "cotizaciones", 
+      Object.fromEntries(Object.entries(updatedCotizaciones).map(([k, v]) => [k, v.map(f => f instanceof File ? f.name : f)]))
+    );
+    newFiles.forEach((file, i) => {
+      updateStepFile("form2B", "paso7", `cotizacion_cat${categoriaIndex}_file${currentFiles.length + i}`, file);
+    });
+
+    // Clear error
+    if (errors[`cotizaciones_${categoriaIndex}`]) {
+      setErrors(prev => ({ ...prev, [`cotizaciones_${categoriaIndex}`]: "" }));
+    }
+  };
+
+  const removeCotizacion = (categoriaIndex, fileIndex) => {
+    const currentFiles = cotizaciones[categoriaIndex] || [];
+    const removed = currentFiles[fileIndex];
+    if (removed instanceof File) {
+      updateStepFile("form2B", "paso7", `cotizacion_cat${categoriaIndex}_file${fileIndex}`, null);
+    }
+
+    const updatedFiles = currentFiles.filter((_, i) => i !== fileIndex);
+    const updatedCotizaciones = { ...cotizaciones, [categoriaIndex]: updatedFiles };
+    setCotizaciones(updatedCotizaciones);
+
+    // Re-index
+    updatedFiles.forEach((file, i) => {
+      if (file instanceof File) {
+        updateStepFile("form2B", "paso7", `cotizacion_cat${categoriaIndex}_file${i}`, file);
+      }
+    });
+    for (let i = updatedFiles.length; i < currentFiles.length; i++) {
+      updateStepFile("form2B", "paso7", `cotizacion_cat${categoriaIndex}_file${i}`, null);
+    }
+
+    updateStepFormData("form2B", "paso7", "cotizaciones",
+      Object.fromEntries(Object.entries(updatedCotizaciones).map(([k, v]) => [k, v.map(f => f instanceof File ? f.name : f)]))
+    );
   };
 
   const eliminarItem = (categoriaIndex, itemIndex) => {
@@ -905,6 +988,57 @@ const handleServiciosChange = (value) => {
                           </tbody>
                         </table>
                       </div>
+
+                      {/* Per-category cotizaciones upload */}
+                      {(() => {
+                        const hasItems = categoria.items.some(item =>
+                          item.detalle.trim() || item.cantidad.trim() || item.precioUnitario.trim()
+                        );
+                        if (!hasItems) return null;
+                        const catFiles = cotizaciones[categoriaIndex] || [];
+                        const isFull = catFiles.length >= MAX_COTIZACIONES_PER_CAT;
+                        return (
+                          <div className="px-6 py-4 bg-gray-50 border-t border-gray-200">
+                            <label className="block text-sm font-medium text-gray-700 mb-2">
+                              📎 Cotizaciones para {categoria.categoria} (mín. 2, máx. {MAX_COTIZACIONES_PER_CAT})
+                            </label>
+                            <input
+                              type="file"
+                              multiple
+                              onChange={(e) => {
+                                if (e.target.files.length > 0) {
+                                  handleCotizacionUpload(categoriaIndex, e.target.files);
+                                  e.target.value = '';
+                                }
+                              }}
+                              disabled={isFull}
+                              className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                            />
+                            {catFiles.length > 0 && (
+                              <div className="mt-2 space-y-1">
+                                {catFiles.map((file, idx) => (
+                                  <div key={idx} className="flex justify-between items-center bg-white p-2 rounded border border-gray-200">
+                                    <span className="text-sm text-gray-600 truncate">{file.name || file}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => removeCotizacion(categoriaIndex, idx)}
+                                      className="text-red-500 hover:text-red-700 text-sm ml-2"
+                                    >
+                                      Eliminar
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <p className="text-xs text-gray-500 mt-1">
+                              {catFiles.length} de {MAX_COTIZACIONES_PER_CAT} archivos
+                            </p>
+                            {errors[`cotizaciones_${categoriaIndex}`] && (
+                              <p className="text-red-500 text-xs mt-1">{errors[`cotizaciones_${categoriaIndex}`]}</p>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 ))}

@@ -10,7 +10,7 @@ const Formulario2B2 = () => {
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
     objetivoGeneral: '',
-    objetivosEspecificos: ['', '', ''], 
+    objetivosEspecificos: [''], 
     ...existingData.formData 
   });
   
@@ -133,8 +133,21 @@ const Formulario2B2 = () => {
   };
 
   const characterCounts = {
-    objetivoGeneral: localFormData.objetivoGeneral.length,
-    objetivosEspecificos: localFormData.objetivosEspecificos.map(obj => obj.length)
+    objetivoGeneral: localFormData.objetivoGeneral?.length || 0,
+    objetivosEspecificos: (localFormData.objetivosEspecificos || ['']).map(obj => obj?.length || 0)
+  };
+
+  const addObjetivo = () => {
+    const newObjetivos = [...(localFormData.objetivosEspecificos || ['']), ''];
+    setLocalFormData(prev => ({ ...prev, objetivosEspecificos: newObjetivos }));
+    updateStepFormData('form2B', 'paso2', 'objetivosEspecificos', newObjetivos);
+  };
+
+  const removeObjetivo = (index) => {
+    if ((localFormData.objetivosEspecificos || []).length <= 1) return;
+    const newObjetivos = localFormData.objetivosEspecificos.filter((_, i) => i !== index);
+    setLocalFormData(prev => ({ ...prev, objetivosEspecificos: newObjetivos }));
+    updateStepFormData('form2B', 'paso2', 'objetivosEspecificos', newObjetivos);
   };
 
   const getError = (field) => errors[field];
@@ -198,77 +211,47 @@ const Formulario2B2 = () => {
                 Es necesario que cada objetivo específico enunciado tenga asociada una acción en la sección Actividades.
               </p>
               
-              {/* Objective 1 */}
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Objetivo Específico 1:
-                </label>
-                <textarea
-                  rows={3}
-                  value={localFormData.objetivosEspecificos[0]}
-                  onChange={(e) => handleInputChange('objetivosEspecificos', e.target.value, 0)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
-                    getError('objetivoEspecifico_0') ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                  placeholder="Describa el primer objetivo específico..."
-                  maxLength={300}
-                  style={{ color: "#000" }}
-                />
-                <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{getError('objetivoEspecifico_0')}</span>
-                  <span className="text-gray-500 text-sm">
-                    {characterCounts.objetivosEspecificos[0]}/300 caracteres
-                  </span>
+              {(localFormData.objetivosEspecificos || ['']).map((obj, index) => (
+                <div key={index} className="mb-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <label className="block text-sm font-medium text-gray-700">
+                      Objetivo Específico {index + 1}: {index === 0 ? '*' : ''}
+                    </label>
+                    {index > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => removeObjetivo(index)}
+                        className="text-red-600 hover:text-red-800 text-sm font-medium"
+                      >
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={obj}
+                    onChange={(e) => handleInputChange('objetivosEspecificos', e.target.value, index)}
+                    className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical ${
+                      getError(`objetivoEspecifico_${index}`) ? 'border-red-500' : 'border-gray-300'
+                    }`}
+                    placeholder={`Describa el objetivo específico ${index + 1}...`}
+                    maxLength={300}
+                    style={{ color: "#000" }}
+                  />
+                  <div className="flex justify-between mt-1">
+                    <span className="text-red-500 text-sm">{getError(`objetivoEspecifico_${index}`)}</span>
+                    <span className="text-gray-500 text-sm">{obj?.length || 0}/300 caracteres</span>
+                  </div>
                 </div>
-              </div>
+              ))}
 
-              {/* Objective 2 */}
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Objetivo Específico 2:
-                </label>
-                <textarea
-                  rows={3}
-                  value={localFormData.objetivosEspecificos[1]}
-                  onChange={(e) => handleInputChange('objetivosEspecificos', e.target.value, 1)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
-                    getError('objetivoEspecifico_1') ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                  placeholder="Describa el segundo objetivo específico..."
-                  maxLength={300}
-                  style={{ color: "#000" }}
-                />
-                <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{getError('objetivoEspecifico_1')}</span>
-                  <span className="text-gray-500 text-sm">
-                    {characterCounts.objetivosEspecificos[1]}/300 caracteres
-                  </span>
-                </div>
-              </div>
-
-              {/* Objective 3 */}
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Objetivo Específico 3:
-                </label>
-                <textarea
-                  rows={3}
-                  value={localFormData.objetivosEspecificos[2]}
-                  onChange={(e) => handleInputChange('objetivosEspecificos', e.target.value, 2)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
-                    getError('objetivoEspecifico_2') ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                  placeholder="Describa el tercer objetivo específico..."
-                  maxLength={300}
-                  style={{ color: "#000" }}
-                />
-                <div className="flex justify-between mt-1">
-                  <span className="text-red-500 text-sm">{getError('objetivoEspecifico_2')}</span>
-                  <span className="text-gray-500 text-sm">
-                    {characterCounts.objetivosEspecificos[2]}/300 caracteres
-                  </span>
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={addObjetivo}
+                className="text-green-700 hover:text-white border border-green-700 hover:bg-green-800 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5"
+              >
+                + Agregar Objetivo Específico
+              </button>
             </div>
           </div>
         </div>

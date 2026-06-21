@@ -29,8 +29,8 @@ def _is_admin(user):
     return (
         user.is_superuser
         or user.is_staff
-        or getattr(user, 'is_inspector', False)
-        or getattr(user, 'can_create_admins', False)
+        or user.is_inspector
+        or user.can_create_admins
     )
 
 
@@ -78,14 +78,26 @@ def analytics_dashboard(request):
     concursos_activos = Concurso.objects.filter(estado='activo').count()
     concursos_total = Concurso.objects.count()
 
+    borrador = Postulacion.objects.filter(estado='borrador').count()
+    revisando = Postulacion.objects.filter(estado='revisando').count()
+
+    # Percentages for all states
+    def pct(n): return round((n / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
+
     return Response({
         'total_postulaciones': total_postulaciones,
         'aprobadas': aprobadas,
         'rechazadas': rechazadas,
         'enviadas_pendientes': enviadas,
         'en_subsanacion': subsanacion,
-        'tasa_aprobacion': tasa_aprobacion,
-        'tasa_rechazo': tasa_rechazo,
+        'borrador': borrador,
+        'revisando': revisando,
+        'tasa_aprobacion': pct(aprobadas),
+        'tasa_rechazo': pct(rechazadas),
+        'tasa_enviadas': pct(enviadas),
+        'tasa_subsanacion': pct(subsanacion),
+        'tasa_borrador': pct(borrador),
+        'tasa_revisando': pct(revisando),
         'promedio_revision_dias': avg_review_days,
         'usuarios_activos_30d': active_users,
         'total_usuarios': User.objects.count(),
@@ -340,4 +352,128 @@ def export_csv(request):
         ])
 
     logger.info(f"CSV export: {queryset.count()} postulaciones exported by {request.user.email}")
+    return response
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def export_excel(request):
+    """
+    Export postulaciones as an Excel (XLSX) file with styled headers.
+    Optional query params: ?concurso=ID&estado=STATUS&fecha_desde=YYYY-MM-DD&fecha_hasta=YYYY-MM-DD
+    """
+    if not _is_admin(request.user):
+        return Response({'error': 'No autorizado'}, status=403)
+
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    except ImportError:
+        return Response({'error': 'openpyxl no instalado'}, status=500)
+
+    queryset = Postulacion.objects.select_related('usuario', 'concurso').all()
+
+    # Multi-filter support
+    concurso_id = request.query_params.get('concurso')
+    estado = request.query_params.get('estado')
+    fecha_desde = request.query_params.get('fecha_desde')
+    fecha_hasta = request.query_params.get('fecha_hasta')
+
+    if concurso_id:
+        queryset = queryset.filter(concurso_id=concurso_id)
+    if estado:
+        queryset = queryset.filter(estado=estado)
+    if fecha_desde:
+        queryset = queryset.filter(fecha_creacion__date__gte=fecha_desde)
+    if fecha_hasta:
+        queryset = queryset.filter(fecha_creacion__date__lte=fecha_hasta)
+
+    queryset = queryset.order_by('-fecha_creacion')
+
+    # Create workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Postulaciones"
+
+    # Header styling
+    header_font = Font(name='Calibri', bold=True, color='FFFFFF', size=11)
+    header_fill = PatternFill(start_color='1F4E79', end_color='1F4E79', fill_type='solid')
+    header_alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
+    thin_border = Border(
+        left=Side(style='thin'),
+        right=Side(style='thin'),
+        top=Side(style='thin'),
+        bottom=Side(style='thin')
+    )
+
+    headers = [
+        'ID', 'Folio', 'Concurso', 'Tipo Concurso', 'Email Usuario',
+        'Nombre Usuario', 'Estado', 'Form 2A', 'Form 2B',
+        'Fecha Creación', 'Fecha Envío', 'Comentarios Admin'
+    ]
+
+    for col_num, header in enumerate(headers, 1):
+        cell = ws.cell(row=1, column=col_num, value=header)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = header_alignment
+        cell.border = thin_border
+
+    # Data rows
+    data_alignment = Alignment(vertical='center', wrap_text=True)
+    for row_num, p in enumerate(queryset, 2):
+        nombre = ''
+        if p.usuario:
+            nombre = f"{p.usuario.primer_nombre or ''} {p.usuario.primer_apellido or ''}".strip()
+            if not nombre:
+                nombre = p.usuario.email
+
+        row_data = [
+            p.id,
+            getattr(p, 'codigo_folio', '') or '',
+            p.concurso.nombre if p.concurso else '',
+            getattr(p.concurso, 'tipo', '') if p.concurso else '',
+            p.usuario.email if p.usuario else '',
+            nombre,
+            p.get_estado_display() if hasattr(p, 'get_estado_display') else p.estado,
+            'Sí' if p.form2a_completado else 'No',
+            'Sí' if p.form2b_completado else 'No',
+            p.fecha_creacion.strftime('%Y-%m-%d %H:%M') if p.fecha_creacion else '',
+            p.fecha_envio.strftime('%Y-%m-%d %H:%M') if p.fecha_envio else '',
+            p.comentarios_admin or ''
+        ]
+
+        for col_num, value in enumerate(row_data, 1):
+            cell = ws.cell(row=row_num, column=col_num, value=value)
+            cell.alignment = data_alignment
+            cell.border = thin_border
+
+    # Auto-width columns
+    for col in ws.columns:
+        max_length = 0
+        col_letter = col[0].column_letter
+        for cell in col:
+            try:
+                if cell.value:
+                    max_length = max(max_length, len(str(cell.value)))
+            except Exception:
+                pass
+        ws.column_dimensions[col_letter].width = min(max_length + 4, 40)
+
+    # Freeze header row
+    ws.freeze_panes = 'A2'
+
+    # Build response
+    from io import BytesIO
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+
+    response = HttpResponse(
+        output.getvalue(),
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = 'attachment; filename="postulaciones_reporte.xlsx"'
+
+    logger.info(f"Excel export: {queryset.count()} postulaciones exported by {request.user.email}")
     return response

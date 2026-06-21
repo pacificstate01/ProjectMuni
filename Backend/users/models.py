@@ -28,6 +28,7 @@ class CustomUser(AbstractUser):
     email = models.EmailField(unique=True)
     is_inspector = models.BooleanField(default=False)
     can_create_admins = models.BooleanField(default=False)
+    must_change_password = models.BooleanField(default=False)
     created_by = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True)
 
     def __str__(self):

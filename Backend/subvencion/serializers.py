@@ -1,3 +1,4 @@
+import typing
 from rest_framework import serializers
 from .models import Form2ASubmission, Form2BSubmission
 from backend.models import Concurso  
@@ -8,7 +9,8 @@ class UpsertFormSerializerMixin:
     Shared create-or-update logic for Form2A/Form2B serializers.
     Subclasses must define `form_model` pointing to their model class.
     """
-    form_model = None  # Override in subclass
+    form_model: typing.Any = None  # Override in subclass
+    context: dict  # Type hint for the IDE/Pyright
 
     def create(self, validated_data):
         request = self.context.get('request')
@@ -46,7 +48,7 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     user_name = serializers.CharField(source='user.get_full_name', read_only=True)
     
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
-    concurso_fondo = serializers.CharField(source='concurso.fondo', read_only=True)
+
     concurso_estado = serializers.CharField(source='concurso.estado', read_only=True)
     concurso_fecha_cierre = serializers.DateTimeField(source='concurso.fecha_cierre', read_only=True)
 
@@ -75,7 +77,7 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     user_name = serializers.CharField(source='user.get_full_name', read_only=True)
     
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
-    concurso_fondo = serializers.CharField(source='concurso.fondo', read_only=True)
+
     concurso_estado = serializers.CharField(source='concurso.estado', read_only=True)
     concurso_fecha_cierre = serializers.DateTimeField(source='concurso.fecha_cierre', read_only=True)
 

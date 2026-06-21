@@ -11,7 +11,10 @@ const Formulario2B1 = () => {
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
     titulo: '',
-    descripcionProblema: '',
+    pregunta1: '',
+    pregunta2: '',
+    pregunta3: '',
+    pregunta4: '',
     informacionRelevante: '',
     ...existingData.formData 
   });
@@ -70,17 +73,25 @@ const Formulario2B1 = () => {
       newErrors.titulo = 'El título no puede exceder los 200 caracteres';
     }
 
-    // Validate descripción del problema
-    if (!localFormData.descripcionProblema.trim()) {
-      newErrors.descripcionProblema = 'La descripción del problema es obligatoria';
-    } else if (localFormData.descripcionProblema.trim().length < 50) {
-      newErrors.descripcionProblema = 'La descripción debe tener al menos 50 caracteres';
-    } else if (localFormData.descripcionProblema.trim().length > 2000) {
-      newErrors.descripcionProblema = 'La descripción no puede exceder los 2000 caracteres';
-    }
+    // Validate each question field
+    const questionFields = [
+      { key: 'pregunta1', label: 'Pregunta 1', min: 30, max: 500 },
+      { key: 'pregunta2', label: 'Pregunta 2', min: 30, max: 500 },
+      { key: 'pregunta3', label: 'Pregunta 3', min: 30, max: 500 },
+      { key: 'pregunta4', label: 'Pregunta 4', min: 30, max: 500 },
+    ];
+    questionFields.forEach(({ key, label, min, max }) => {
+      if (!localFormData[key]?.trim()) {
+        newErrors[key] = `${label} es obligatoria`;
+      } else if (localFormData[key].trim().length < min) {
+        newErrors[key] = `Debe tener al menos ${min} caracteres`;
+      } else if (localFormData[key].trim().length > max) {
+        newErrors[key] = `No puede exceder los ${max} caracteres`;
+      }
+    });
 
     // Validate información relevante (optional but with length limits)
-    if (localFormData.informacionRelevante.trim().length > 1500) {
+    if (localFormData.informacionRelevante?.trim().length > 1500) {
       newErrors.informacionRelevante = 'La información relevante no puede exceder los 1500 caracteres';
     }
 
@@ -110,9 +121,12 @@ const Formulario2B1 = () => {
 
  
   const characterCounts = {
-    titulo: localFormData.titulo.length,
-    descripcionProblema: localFormData.descripcionProblema.length,
-    informacionRelevante: localFormData.informacionRelevante.length
+    titulo: localFormData.titulo?.length || 0,
+    pregunta1: localFormData.pregunta1?.length || 0,
+    pregunta2: localFormData.pregunta2?.length || 0,
+    pregunta3: localFormData.pregunta3?.length || 0,
+    pregunta4: localFormData.pregunta4?.length || 0,
+    informacionRelevante: localFormData.informacionRelevante?.length || 0
   };
 
   const getError = (field) => errors[field];
@@ -153,32 +167,97 @@ const Formulario2B1 = () => {
             </div>
 
             {/* 2. DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA */}
-            <div>
-              <label className="block text-sm font-bold text-gray-700 mb-2">
+            <div className="space-y-4">
+              <h4 className="text-sm font-bold text-gray-700">
                 2. DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA:
-              </label>
-              <p className="text-sm text-gray-600 mb-3 italic">
-                ¿Cuál es o son los problemas que busca resolver a través de su proyecto? 
-                ¿De qué forma el problema afecta al público objetivo? 
-                ¿Por qué resulta importante ejecutar el proyecto para abordar el problema? 
-                ¿Qué ocurre si no se implementa?
-              </p>
-              <textarea
-                rows={6}
-                value={localFormData.descripcionProblema}
-                onChange={(e) => handleInputChange('descripcionProblema', e.target.value)}
-                className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical mb-4 ${
-                  getError('descripcionProblema') ? 'border-red-500' : 'border-gray-300'
-                }`}
-                placeholder="Describa el problema, su impacto en el público objetivo, la importancia de ejecutar el proyecto y las consecuencias de no implementarlo..."
-                maxLength={2000}
-                style={{ color: "#000" }}
-              />
-              <div className="flex justify-between mt-1">
-                <span className="text-red-500 text-sm">{getError('descripcionProblema')}</span>
-                <span className="text-gray-500 text-sm">
-                  {characterCounts.descripcionProblema}/2000 caracteres
-                </span>
+              </h4>
+              
+              {/* Question 1 */}
+              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  ¿Cuál es o son los problemas que busca resolver a través de su proyecto? *
+                </label>
+                <textarea
+                  rows={3}
+                  value={localFormData.pregunta1}
+                  onChange={(e) => handleInputChange('pregunta1', e.target.value)}
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical ${
+                    getError('pregunta1') ? 'border-red-500' : 'border-gray-300'
+                  }`}
+                  placeholder="Describa los problemas que busca resolver..."
+                  maxLength={500}
+                  style={{ color: "#000" }}
+                />
+                <div className="flex justify-between mt-1">
+                  <span className="text-red-500 text-sm">{getError('pregunta1')}</span>
+                  <span className="text-gray-500 text-sm">{characterCounts.pregunta1}/500</span>
+                </div>
+              </div>
+
+              {/* Question 2 */}
+              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  ¿De qué forma el problema afecta al público objetivo? *
+                </label>
+                <textarea
+                  rows={3}
+                  value={localFormData.pregunta2}
+                  onChange={(e) => handleInputChange('pregunta2', e.target.value)}
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical ${
+                    getError('pregunta2') ? 'border-red-500' : 'border-gray-300'
+                  }`}
+                  placeholder="Explique cómo afecta al público objetivo..."
+                  maxLength={500}
+                  style={{ color: "#000" }}
+                />
+                <div className="flex justify-between mt-1">
+                  <span className="text-red-500 text-sm">{getError('pregunta2')}</span>
+                  <span className="text-gray-500 text-sm">{characterCounts.pregunta2}/500</span>
+                </div>
+              </div>
+
+              {/* Question 3 */}
+              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  ¿Por qué resulta importante ejecutar el proyecto para abordar el problema? *
+                </label>
+                <textarea
+                  rows={3}
+                  value={localFormData.pregunta3}
+                  onChange={(e) => handleInputChange('pregunta3', e.target.value)}
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical ${
+                    getError('pregunta3') ? 'border-red-500' : 'border-gray-300'
+                  }`}
+                  placeholder="Justifique la importancia del proyecto..."
+                  maxLength={500}
+                  style={{ color: "#000" }}
+                />
+                <div className="flex justify-between mt-1">
+                  <span className="text-red-500 text-sm">{getError('pregunta3')}</span>
+                  <span className="text-gray-500 text-sm">{characterCounts.pregunta3}/500</span>
+                </div>
+              </div>
+
+              {/* Question 4 */}
+              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  ¿Qué ocurre si no se implementa? *
+                </label>
+                <textarea
+                  rows={3}
+                  value={localFormData.pregunta4}
+                  onChange={(e) => handleInputChange('pregunta4', e.target.value)}
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical ${
+                    getError('pregunta4') ? 'border-red-500' : 'border-gray-300'
+                  }`}
+                  placeholder="Describa las consecuencias de no implementar el proyecto..."
+                  maxLength={500}
+                  style={{ color: "#000" }}
+                />
+                <div className="flex justify-between mt-1">
+                  <span className="text-red-500 text-sm">{getError('pregunta4')}</span>
+                  <span className="text-gray-500 text-sm">{characterCounts.pregunta4}/500</span>
+                </div>
               </div>
               
               {/* Additional information section */}
@@ -190,10 +269,10 @@ const Formulario2B1 = () => {
                   rows={4}
                   value={localFormData.informacionRelevante}
                   onChange={(e) => handleInputChange('informacionRelevante', e.target.value)}
-                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-vertical ${
+                  className={`w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical ${
                     getError('informacionRelevante') ? 'border-red-500' : 'border-gray-300'
                   }`}
-                  placeholder="Incluya informes, estudios, estadísticas, experiencia de la organización u otra información relevante que respalde la comprensión del problema..."
+                  placeholder="Incluya informes, estudios, estadísticas u otra información relevante..."
                   maxLength={1500}
                   style={{ color: "#000" }}
                 />

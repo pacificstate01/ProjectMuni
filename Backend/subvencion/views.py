@@ -15,7 +15,7 @@ class Form2AViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        if user.is_superuser or user.is_staff or (hasattr(user, 'can_create_admins') and user.can_create_admins):
+        if user.is_superuser or user.is_staff or user.can_create_admins:
             queryset = Form2ASubmission.objects.all()
         else:
             queryset = Form2ASubmission.objects.filter(user=user)
@@ -92,7 +92,7 @@ class Form2BViewSet(viewsets.ModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        if user.is_superuser or user.is_staff or (hasattr(user, 'can_create_admins') and user.can_create_admins):
+        if user.is_superuser or user.is_staff or user.can_create_admins:
             queryset = Form2BSubmission.objects.all()
         else:
             queryset = Form2BSubmission.objects.filter(user=user)

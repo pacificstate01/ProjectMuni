@@ -46,12 +46,8 @@ const Form2BLayout = () => {
         console.log("🔍 Checking for saved drafts/corrections (Form 2B)...");
         const response = await formsAPI.getForm2BDrafts(concursoId);
 
-        let data2B = null;
-        if (Array.isArray(response.data)) {
-          data2B = response.data[0];
-        } else {
-          data2B = response.data;
-        }
+        const resData2B = response.data.results || response.data;
+        let data2B = Array.isArray(resData2B) ? resData2B[0] : resData2B;
 
         if (data2B) {
           if (data2B.estado === "borrador" || data2B.estado === "subsanacion") {
@@ -77,12 +73,8 @@ const Form2BLayout = () => {
         console.log("Calling getForm2ADraft with concursoId:", concursoId);
         const response2A = await formsAPI.getForm2ADrafts(concursoId);
         console.log("Response:", response2A);
-        let data2A = null;
-        if (Array.isArray(response2A.data)) {
-          data2A = response2A.data[0];
-        } else {
-          data2A = response2A.data;
-        }
+        const resData2A = response2A.data.results || response2A.data;
+        let data2A = Array.isArray(resData2A) ? resData2A[0] : resData2A;
         if (data2A) {
           ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(
             (step) => {

@@ -7,7 +7,7 @@ User = get_user_model()
 class ConcursoSerializer(serializers.ModelSerializer):
     creado_por_nombre = serializers.SerializerMethodField()
     activo = serializers.BooleanField(read_only=True)
-    total_postulaciones = serializers.IntegerField(read_only=True)
+    total_postulaciones = serializers.SerializerMethodField()
     
     class Meta:
         model = Concurso
@@ -15,7 +15,7 @@ class ConcursoSerializer(serializers.ModelSerializer):
             'id',
             'nombre',
             'descripcion',
-            'fondo',
+            'tipo',
             'fecha_apertura',
             'fecha_cierre',
             'estado',
@@ -26,6 +26,12 @@ class ConcursoSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['creado_por', 'fecha_creacion', 'fecha_actualizacion']
     
+    def get_total_postulaciones(self, obj):
+        # Use the annotation if available (from get_queryset), otherwise fall back to the model property
+        if hasattr(obj, '_total_postulaciones'):
+            return obj._total_postulaciones
+        return obj.postulaciones.count() if hasattr(obj, 'postulaciones') else 0
+
     def get_creado_por_nombre(self, obj):
         if obj.creado_por:
             return f"{obj.creado_por.primer_nombre} {obj.creado_por.primer_apellido}"
@@ -42,7 +48,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
     usuario_email = serializers.EmailField(source='usuario.email', read_only=True)
     usuario_nombre = serializers.SerializerMethodField()
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
-    concurso_fondo = serializers.CharField(source='concurso.fondo', read_only=True)
+
     completa = serializers.BooleanField(read_only=True)
     puede_enviar = serializers.BooleanField(read_only=True)
     
@@ -64,6 +70,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'concurso',
             'usuario',
             'estado',
+            'codigo_folio',
             'form2a_completado',
             'form2b_completado',
             'form2a_fecha_completado',
@@ -74,7 +81,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'usuario_email',
             'usuario_nombre',
             'concurso_nombre',
-            'concurso_fondo',
+
             'completa',
             'puede_enviar',
             'form2a_id', 

@@ -44,9 +44,8 @@ const Form2ALayout = () => {
       try {
         console.log("Checking for saved drafts/corrections (Form 2A)...");
         const response = await formsAPI.getForm2ADrafts(concursoId);
-        let data = Array.isArray(response.data)
-          ? response.data[0]
-          : response.data;
+        const resData = response.data.results || response.data;
+        let data = Array.isArray(resData) ? resData[0] : resData;
 
         if (
           data &&
@@ -189,13 +188,21 @@ const Form2ALayout = () => {
       const response = await formsAPI.submitForm2A(submissionData);
 
       if (response.status === 201 || response.status === 200) {
-        await Swal.fire({
-          title: "¡Formulario enviado!",
-          text: "El formulario ha sido enviado correctamente.",
+        const result = await Swal.fire({
+          title: "¡Formulario 2A enviado!",
+          text: "El formulario ha sido enviado correctamente. ¿Desea continuar con el Formulario 2B?",
           icon: "success",
+          showCancelButton: true,
+          confirmButtonText: "Continuar a Formulario 2B",
+          cancelButtonText: "Volver a Postulaciones",
           confirmButtonColor: "#3085d6",
+          cancelButtonColor: "#6B7280",
         });
-        navigate("/postulaciones/");
+        if (result.isConfirmed) {
+          navigate(`/form2b/${concursoId}/paso1`);
+        } else {
+          navigate("/postulaciones/");
+        }
       }
     } catch (error) {
       await Swal.fire({

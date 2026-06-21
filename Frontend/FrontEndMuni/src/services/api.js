@@ -264,6 +264,12 @@ export const analyticsAPI = {
       responseType: "blob",
     });
   },
+  exportExcel: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/export/excel/?${query}`, {
+      responseType: "blob",
+    });
+  },
 };
 
 export default api;
