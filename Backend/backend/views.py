@@ -28,6 +28,20 @@ class ConcursoViewSet(viewsets.ModelViewSet):
     search_fields = ['nombre', 'descripcion']
     ordering_fields = ['fecha_creacion', 'fecha_apertura', 'fecha_cierre']
     
+    def get_permissions(self):
+        """Restrict write actions to admin/inspector users."""
+        if self.action in ['create', 'update', 'partial_update', 'destroy']:
+            return [IsAuthenticated(), permissions.IsAdminUser()]
+        return [IsAuthenticated()]
+    
+    def check_object_permissions(self, request, obj):
+        """Additional check: only superusers, inspectors, or jefes can modify concursos."""
+        super().check_object_permissions(request, obj)
+        if self.action in ['update', 'partial_update', 'destroy']:
+            user = request.user
+            if not (user.is_superuser or user.is_inspector or user.can_create_admins):
+                raise permissions.PermissionDenied('No tiene permisos para modificar concursos.')
+
     def get_queryset(self):
         user = self.request.user
         base = Concurso.objects.annotate(
@@ -312,10 +326,15 @@ def admin_stats(request):
     if not (user.is_superuser or user.is_inspector or user.can_create_admins):
         return Response({'error': 'No autorizado'}, status=403)
     
+    from django.db.models import Q
+    postulacion_stats = Postulacion.objects.aggregate(
+        total=Count('id'),
+        pendientes=Count('id', filter=Q(estado='enviada')),
+    )
     stats = {
         'totalConcursos': Concurso.objects.count(),
-        'totalPostulaciones': Postulacion.objects.count(),
-        'postulacionesPendientes': Postulacion.objects.filter(estado='enviada').count(),
+        'totalPostulaciones': postulacion_stats['total'],
+        'postulacionesPendientes': postulacion_stats['pendientes'],
         'totalUsuarios': User.objects.count()
     }
     return Response(stats)

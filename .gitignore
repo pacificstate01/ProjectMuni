@@ -4,3 +4,7 @@ Backend/venv/
 *.sqlite3
 Backend/users/management/
 Backend/media/
+node_modules/
+dist/
+__pycache__/
+*.pyc

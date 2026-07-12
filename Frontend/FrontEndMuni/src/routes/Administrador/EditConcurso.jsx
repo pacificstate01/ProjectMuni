@@ -177,7 +177,7 @@ const EditConcurso = () => {
                                         checked={formData.tipo === 'ordinario'}
                                         onChange={handleInputChange}
                                         className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                                        disabled={saving}
+                                        disabled={saving || formData.estado !== 'borrador'}
                                     />
                                     <span className="text-sm text-gray-700">Ordinario</span>
                                 </label>
@@ -189,11 +189,16 @@ const EditConcurso = () => {
                                         checked={formData.tipo === 'extraordinario'}
                                         onChange={handleInputChange}
                                         className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                                        disabled={saving}
+                                        disabled={saving || formData.estado !== 'borrador'}
                                     />
                                     <span className="text-sm text-gray-700">Extraordinario</span>
                                 </label>
                             </div>
+                            {formData.estado !== 'borrador' && (
+                                <p className="text-xs text-amber-600 mt-1">
+                                    El tipo de concurso solo se puede modificar cuando está en estado "Borrador".
+                                </p>
+                            )}
                         </div>
 
                         {/* Estado */}

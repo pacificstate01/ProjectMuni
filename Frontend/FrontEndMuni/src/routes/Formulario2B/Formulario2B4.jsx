@@ -20,7 +20,6 @@ const Formulario2B4 = () => {
 
   useEffect(() => {
       if (concursoId) {
-        console.log("Concurso ID in Formulario2B4:", concursoId);
         setLocalFormData(prev => ({
           ...prev,
           concurso_id: concursoId
@@ -80,33 +79,33 @@ const Formulario2B4 = () => {
 
     if (needsJustification || selected.length === 1) {
       // Validate each selected criterion's fields
-      if (selected.includes('originalidad') && needsJustification) {
+      if (selected.includes('originalidad')) {
         if (!localFormData.definicionDiagnostico?.trim()) {
-          newErrors.definicionDiagnostico = 'Justificación requerida al seleccionar múltiples criterios';
+          newErrors.definicionDiagnostico = 'La justificación es obligatoria';
         } else if (localFormData.definicionDiagnostico.trim().length < 30) {
           newErrors.definicionDiagnostico = 'La definición debe tener al menos 30 caracteres';
         }
       }
 
-      if (selected.includes('inclusion') && needsJustification) {
+      if (selected.includes('inclusion')) {
         if (!localFormData.accionesInclusion?.accion1?.trim()) {
-          newErrors.accionInclusion1 = 'Justificación requerida al seleccionar múltiples criterios';
+          newErrors.accionInclusion1 = 'La justificación es obligatoria';
         } else if (localFormData.accionesInclusion.accion1.trim().length < 20) {
           newErrors.accionInclusion1 = 'La acción debe tener al menos 20 caracteres';
         }
       }
 
-      if (selected.includes('genero') && needsJustification) {
+      if (selected.includes('genero')) {
         if (!localFormData.accionGenero?.trim()) {
-          newErrors.accionGenero = 'Justificación requerida al seleccionar múltiples criterios';
+          newErrors.accionGenero = 'La justificación es obligatoria';
         } else if (localFormData.accionGenero.trim().length < 20) {
           newErrors.accionGenero = 'La acción debe tener al menos 20 caracteres';
         }
       }
 
-      if (selected.includes('ambiental') && needsJustification) {
+      if (selected.includes('ambiental')) {
         if (!localFormData.accionesAmbiental?.medida?.trim()) {
-          newErrors.medidaAmbiental = 'Justificación requerida al seleccionar múltiples criterios';
+          newErrors.medidaAmbiental = 'La justificación es obligatoria';
         } else if (localFormData.accionesAmbiental.medida.trim().length < 20) {
           newErrors.medidaAmbiental = 'La medida debe tener al menos 20 caracteres';
         }
@@ -257,7 +256,7 @@ const Formulario2B4 = () => {
 
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
               <p className="text-sm text-blue-800">
-                <strong>Nota:</strong> Puede seleccionar más de un criterio. Si selecciona 2 o más criterios, deberá justificar cada uno de ellos.
+                <strong>Nota:</strong> Puede seleccionar más de un criterio. Deberá justificar cada uno de los criterios seleccionados.
               </p>
             </div>
 
@@ -284,7 +283,7 @@ const Formulario2B4 = () => {
                   {(localFormData.criteriosSeleccionados || []).includes('originalidad') && (
                     <div className="mt-4">
                       <label className="block text-sm font-bold text-gray-700 mb-2">
-                        Definición del diagnóstico: {(localFormData.criteriosSeleccionados || []).length >= 2 ? '*' : '(opcional)'}
+                        Definición del diagnóstico: *
                       </label>
                       <textarea
                         rows={4}

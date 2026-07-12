@@ -12,6 +12,15 @@ class UpsertFormSerializerMixin:
     form_model: typing.Any = None  # Override in subclass
     context: dict  # Type hint for the IDE/Pyright
 
+    def get_user_name(self, obj):
+        """Build full name from CustomUser's primer_nombre/primer_apellido fields."""
+        if obj.user:
+            nombre = obj.user.primer_nombre or ''
+            apellido = obj.user.primer_apellido or ''
+            full = f"{nombre} {apellido}".strip()
+            return full if full else obj.user.email
+        return 'Usuario Desconocido'
+
     def create(self, validated_data):
         request = self.context.get('request')
 
@@ -45,7 +54,7 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     form_model = Form2ASubmission
 
     user_email = serializers.EmailField(source='user.email', read_only=True)
-    user_name = serializers.CharField(source='user.get_full_name', read_only=True)
+    user_name = serializers.SerializerMethodField()
     
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
 
@@ -74,7 +83,7 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     form_model = Form2BSubmission
 
     user_email = serializers.EmailField(source='user.email', read_only=True)
-    user_name = serializers.CharField(source='user.get_full_name', read_only=True)
+    user_name = serializers.SerializerMethodField()
     
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
 

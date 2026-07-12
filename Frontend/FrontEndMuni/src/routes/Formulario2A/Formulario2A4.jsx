@@ -31,7 +31,6 @@ const Formulario2A4 = () => {
   });
   useEffect(() => {
     if (concursoId) {
-      console.log("Concurso ID:", concursoId);
       setLocalFormData(prev => ({
         ...prev,
         concurso_id: concursoId
@@ -64,15 +63,29 @@ const Formulario2A4 = () => {
     };
   }, [localFormData, errors]);
 
+  const formatCurrency = (val) => {
+    if (val === undefined || val === null) return "";
+    const digits = val.toString().replace(/\D/g, "");
+    if (!digits) return "";
+    return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  };
+
+  const parseCurrency = (val) => {
+    if (!val) return 0;
+    return parseInt(val.toString().replace(/\./g, ""), 10) || 0;
+  };
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    if (value === "" || /^\d*$/.test(value)) {
+    const rawValue = value.replace(/\./g, "");
+    if (rawValue === "" || /^\d*$/.test(rawValue)) {
+      const formatted = name === 'monto_total' ? formatCurrency(rawValue) : rawValue;
       const newFormData = {
         ...localFormData,
-        [name]: value,
+        [name]: formatted,
       };
       setLocalFormData(newFormData);
-      updateStepFormData('form2A', 'paso4', name, value);
+      updateStepFormData('form2A', 'paso4', name, formatted);
 
       if (errors[name]) {
         setErrors(prev => ({ ...prev, [name]: "" }));
@@ -80,13 +93,14 @@ const Formulario2A4 = () => {
     }
   };
 
-
   const handleProgramaCajaChange = (e) => {
     const { name, value } = e.target;
-    if (value === "" || /^\d*$/.test(value)) {
+    const rawValue = value.replace(/\./g, "");
+    if (rawValue === "" || /^\d*$/.test(rawValue)) {
+      const formatted = formatCurrency(rawValue);
       const newProgramaCaja = {
         ...localFormData.programa_caja,
-        [name]: value,
+        [name]: formatted,
       };
       const activeCount = countActiveMonths(newProgramaCaja)
       if (activeCount <= 6) {
@@ -125,7 +139,7 @@ const Formulario2A4 = () => {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
     // Required field validation
-    if (!localFormData.monto_total.trim()) {
+    if (!localFormData.monto_total.toString().trim()) {
       newErrors.monto_total = "Monto total requerido";
     }
 
@@ -137,12 +151,11 @@ const Formulario2A4 = () => {
     }
 
     const totalProgramaCaja = calculateTotal();
-    const montoTotal = parseFloat(localFormData.monto_total) || 0;
+    const montoTotal = parseCurrency(localFormData.monto_total);
 
     if (totalProgramaCaja !== montoTotal) {
       newErrors.programa_caja = "El total del programa de caja debe coincidir con el monto total solicitado";
     }
-
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -151,8 +164,8 @@ const Formulario2A4 = () => {
     const values = Object.values(programaCajaObject)
     let count = 0
     values.forEach(element => {
-      let index = parseFloat(element)
-      if (!isNaN(index) && index > 0) {
+      let val = parseCurrency(element);
+      if (val > 0) {
         count = count + 1
       }
     });
@@ -160,7 +173,7 @@ const Formulario2A4 = () => {
   }
   const calculateTotal = () => {
     const values = Object.values(localFormData.programa_caja);
-    return values.reduce((total, value) => total + (parseFloat(value) || 0), 0);
+    return values.reduce((total, value) => total + parseCurrency(value), 0);
   };
 
   const getError = (field) => errors[field];
@@ -261,7 +274,7 @@ const Formulario2A4 = () => {
             <div className="flex justify-between items-center border-t border-gray-400 pt-2 font-bold mt-2">
               <span className="text-gray-700">Total anual</span>
               <div className="w-32 h-6 px-2 border border-gray-300 rounded bg-gray-200 flex items-center justify-end text-sm font-normal">
-                ${calculateTotal().toLocaleString()}
+                ${formatCurrency(calculateTotal())}
               </div>
             </div>
             <div className="flex justify-between items-center border-t border-gray-400 pt-2 font-bold mt-2">

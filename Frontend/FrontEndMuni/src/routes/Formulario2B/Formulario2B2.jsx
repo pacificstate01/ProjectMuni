@@ -16,7 +16,6 @@ const Formulario2B2 = () => {
   
   useEffect(() => {
       if (concursoId) {
-        console.log("Concurso ID in Formulario2B2:", concursoId);
         setLocalFormData(prev => ({
           ...prev,
           concurso_id: concursoId
@@ -69,12 +68,17 @@ const Formulario2B2 = () => {
     }
 
     // Validate objetivos específicos
-    let hasAtLeastOneSpecificObjective = false;
-    
+    const obj0 = localFormData.objetivosEspecificos[0] || '';
+    if (!obj0.trim()) {
+      newErrors.objetivoEspecifico_0 = 'El primer objetivo específico es obligatorio';
+    } else if (obj0.trim().length < 15) {
+      newErrors.objetivoEspecifico_0 = 'El objetivo específico debe tener al menos 15 caracteres';
+    } else if (obj0.trim().length > 300) {
+      newErrors.objetivoEspecifico_0 = 'El objetivo específico no puede exceder los 300 caracteres';
+    }
+
     localFormData.objetivosEspecificos.forEach((obj, index) => {
-      if (obj.trim()) {
-        hasAtLeastOneSpecificObjective = true;
-        
+      if (index > 0 && obj.trim()) {
         if (obj.trim().length < 15) {
           newErrors[`objetivoEspecifico_${index}`] = 'El objetivo específico debe tener al menos 15 caracteres';
         } else if (obj.trim().length > 300) {
@@ -82,10 +86,6 @@ const Formulario2B2 = () => {
         }
       }
     });
-
-    if (!hasAtLeastOneSpecificObjective) {
-      newErrors.objetivoEspecifico_0 = 'Debe completar al menos un objetivo específico';
-    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;

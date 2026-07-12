@@ -19,7 +19,6 @@ const Formulario2B6 = () => {
 
   useEffect(() => {
           if (concursoId) {
-            console.log("Concurso ID in Formulario2B6:", concursoId);
             setLocalFormData(prev => ({
               ...prev,
               concurso_id: concursoId
@@ -83,13 +82,9 @@ const Formulario2B6 = () => {
         }
 
         // Validate nivel de éxito
-        if (!resultado.nivelExito.trim()) {
+        if (!resultado.nivelExito.toString().trim()) {
           newErrors[`nivelExito_${index}`] = 'El nivel de éxito es obligatorio';
           hasCompleteResults = false;
-        } else if (resultado.nivelExito.trim().length < 5) {
-          newErrors[`nivelExito_${index}`] = 'El nivel de éxito debe tener al menos 5 caracteres';
-        } else if (resultado.nivelExito.trim().length > 200) {
-          newErrors[`nivelExito_${index}`] = 'El nivel de éxito no puede exceder los 200 caracteres';
         }
 
         // Validate medios de verificación
@@ -117,9 +112,16 @@ const Formulario2B6 = () => {
   const handleResultadoChange = (index, field, value) => {
     const nuevosResultados = [...localFormData.resultados];
     
+    let processedValue = value;
+    if (field === 'nivelExito') {
+      processedValue = value.replace(/[^0-9]/g, '');
+    } else {
+      processedValue = validateText(value);
+    }
+
     nuevosResultados[index] = {
       ...nuevosResultados[index],
-      [field]: validateText(value)
+      [field]: processedValue
     };
     
     const newFormData = {
@@ -250,15 +252,16 @@ const Formulario2B6 = () => {
                         </div>
                       </td>
                       <td className="border border-gray-300 px-4 py-3">
-                        <textarea
+                        <input
+                          type="text"
+                          inputMode="numeric"
                           value={resultado.nivelExito}
                           onChange={(e) => handleResultadoChange(index, 'nivelExito', e.target.value)}
-                          className={`w-full border-0 focus:ring-0 focus:outline-none resize-none ${
+                          className={`w-full border-0 focus:ring-0 focus:outline-none ${
                             getError('nivelExito', index) ? 'bg-red-50' : ''
                           }`}
-                          rows="3"
-                          placeholder="Meta cuantificable..."
-                          maxLength={200}
+                          placeholder="Meta (ej: 100)"
+                          maxLength={10}
                           style={{ color: "#000" }}
                         />
                         {getError('nivelExito', index) && (
@@ -266,9 +269,6 @@ const Formulario2B6 = () => {
                             {getError('nivelExito', index)}
                           </div>
                         )}
-                        <div className="text-right text-xs text-gray-500 mt-1">
-                          {getCharacterCount(index, 'nivelExito')}/200
-                        </div>
                       </td>
                       <td className="border border-gray-300 px-4 py-3">
                         <textarea

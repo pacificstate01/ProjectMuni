@@ -51,7 +51,6 @@ const PostularMainPage = () => {
         setExistingPostulacion(found);
       }
     } catch (error) {
-      console.log("No existing postulation found.");
     }
   };
 

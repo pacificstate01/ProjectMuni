@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import api, { formsAPI, postulacionAPI } from "../../services/api";
+import api, { postulacionAPI } from "../../services/api";
 
 const ListaPostulaciones = () => {
   const currentYear = new Date().getFullYear();
@@ -19,7 +19,6 @@ const ListaPostulaciones = () => {
   const [filters, setFilters] = useState({
     year: "",
     tipo: "",
-    searchText: "",
   });
 
   const [postulacionFolioFilter, setPostulacionFolioFilter] = useState("");
@@ -52,7 +51,6 @@ const ListaPostulaciones = () => {
       } else if (response.data && Array.isArray(response.data.results)) {
         concursosList = response.data.results;
       } else if (response.data && typeof response.data === "object") {
-        console.warn("Unexpected response format:", response.data);
         concursosList = [];
       }
 
@@ -186,8 +184,7 @@ const ListaPostulaciones = () => {
       }
 
       const concursoPromises = concursoIds.map((id) =>
-        api.get(`/concursos/${id}/`).catch((err) => {
-          console.warn(`Could not fetch concurso ${id}:`, err);
+        api.get(`/concursos/${id}/`).catch(() => {
           return { data: null };
         })
       );
@@ -201,8 +198,8 @@ const ListaPostulaciones = () => {
             postulacionesMap[String(p.concurso)] = p.codigo_folio || null;
           });
         }
-      } catch (e) {
-        console.warn("Could not fetch postulaciones for folio codes:", e);
+      } catch {
+        // Ignorar error
       }
 
       const concursoResponses = await Promise.all(concursoPromises);
@@ -319,16 +316,6 @@ const ListaPostulaciones = () => {
     if (filters.tipo) {
       filtered = filtered.filter(
         (concurso) => concurso.tipo === filters.tipo
-      );
-    }
-
-    if (filters.searchText) {
-      const searchLower = filters.searchText.toLowerCase();
-      filtered = filtered.filter(
-        (concurso) =>
-          concurso.nombre.toLowerCase().includes(searchLower) ||
-          (concurso.descripcion &&
-            concurso.descripcion.toLowerCase().includes(searchLower))
       );
     }
 
@@ -505,32 +492,12 @@ const ListaPostulaciones = () => {
                   </select>
                 </div>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Buscar por nombre o descripción
-                </label>
-                <input
-                  type="text"
-                  placeholder="Buscar concurso..."
-                  value={filters.searchText}
-                  onChange={(e) =>
-                    handleFilterChange("searchText", e.target.value)
-                  }
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                />
-              </div>
-
               <div className="mt-4 flex justify-end">
                 <button
                   onClick={() =>
                     setFilters({
                       year: "",
                       tipo: "",
-                      linea: "",
-                      modalidad: "",
-                      estado: "",
-                      searchText: "",
                     })
                   }
                   className="text-sm text-gray-600 hover:text-gray-800 underline"
@@ -819,16 +786,6 @@ const ListaPostulaciones = () => {
                         postulacionFolioFilter.trim() === "" || 
                         (item.codigo_folio && item.codigo_folio.toLowerCase().includes(postulacionFolioFilter.toLowerCase().trim()))
                       ).map((item) => {
-                        const totalBorradores =
-                          (item.form2a_borrador
-                            ? item.form2a.filter((f) => f.estado === "borrador")
-                              .length
-                            : 0) +
-                          (item.form2b_borrador
-                            ? item.form2b.filter((f) => f.estado === "borrador")
-                              .length
-                            : 0);
-
                         return (
                           <tr
                             key={item.concurso_id}
@@ -902,12 +859,7 @@ const ListaPostulaciones = () => {
                                         ? "Continuar"
                                         : "Completar"}
                                   </button>
-                                ) : [
-                                  "enviada",
-                                  "aprobada",
-                                  "adjudicada",
-                                  "rechazada",
-                                ].includes(item.estado) ? (
+                                ) : ["enviada", "aprobada", "adjudicada", "rechazada", "revisando"].includes(item.estado) ? (
                                   <button
                                     onClick={() =>
                                       navigate(

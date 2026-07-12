@@ -29,7 +29,6 @@ const Formulario2A5 = () => {
   });
   useEffect(() => {
     if (concursoId) {
-      console.log("Concurso ID:", concursoId);
       setLocalFormData((prev) => ({
         ...prev,
         concurso_id: concursoId,
@@ -174,25 +173,6 @@ const Formulario2A5 = () => {
         value === false
           ? []
           : [
-              {
-                year: "",
-                project: "",
-                financing: "",
-                amount: "",
-                delivery_date: "",
-                submission_date: "",
-                website: "",
-              },
-            ],
-    }));
-    updateStepFormData("form2A", "paso5", "haParticipado", value);
-    updateStepFormData(
-      "form2A",
-      "paso5",
-      "historial_proyectos",
-      value === false
-        ? []
-        : [
             {
               year: "",
               project: "",
@@ -203,6 +183,25 @@ const Formulario2A5 = () => {
               website: "",
             },
           ],
+    }));
+    updateStepFormData("form2A", "paso5", "haParticipado", value);
+    updateStepFormData(
+      "form2A",
+      "paso5",
+      "historial_proyectos",
+      value === false
+        ? []
+        : [
+          {
+            year: "",
+            project: "",
+            financing: "",
+            amount: "",
+            delivery_date: "",
+            submission_date: "",
+            website: "",
+          },
+        ],
     );
     if (selectedOption !== value) {
       setSelectedOption(value);
@@ -410,11 +409,10 @@ const Formulario2A5 = () => {
             {/* SI Button */}
             <button
               onClick={() => handleHaparticipadoChange(true)}
-              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
-                selectedOption === true
-                  ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
-                  : "bg-green-500 text-white hover:bg-yellow-600" // Not selected: normal
-              }`}
+              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${selectedOption === true
+                ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
+                : "bg-green-500 text-white hover:bg-yellow-600" // Not selected: normal
+                }`}
               disabled={selectedOption === true} // Disable if this is the selected one
             >
               Si
@@ -423,11 +421,10 @@ const Formulario2A5 = () => {
             {/* NO Button */}
             <button
               onClick={() => handleHaparticipadoChange(false)}
-              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
-                selectedOption === false
-                  ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
-                  : "bg-red-500 text-white hover:bg-blue-600" // Not selected: normal
-              }`}
+              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${selectedOption === false
+                ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
+                : "bg-red-500 text-white hover:bg-blue-600" // Not selected: normal
+                }`}
               disabled={selectedOption === false} // Disable if this is the selected one
             >
               No
@@ -488,6 +485,7 @@ const Formulario2A5 = () => {
                   <th
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
                     rowSpan={2}
+
                   >
                     FECHA DE ENTREGA DEL APORTE *
                   </th>
@@ -513,11 +511,10 @@ const Formulario2A5 = () => {
                     {/* Year */}
                     <td className="border border-gray-300 p-1 align-top">
                       <div
-                        className={`flex items-center justify-center bg-white border border-transparent rounded focus-within:ring-2 ${
-                          getError("year", index)
-                            ? "ring-red-500"
-                            : "focus-within:ring-blue-500"
-                        }`}
+                        className={`flex items-center justify-center bg-white border border-transparent rounded focus-within:ring-2 ${getError("year", index)
+                          ? "ring-red-500"
+                          : "focus-within:ring-blue-500"
+                          }`}
                       >
                         <span className="text-gray-500 font-mono pl-2">20</span>
                         <input
@@ -602,11 +599,10 @@ const Formulario2A5 = () => {
                     {/* Delivery Date */}
                     <td className="border border-gray-300 p-1 align-top">
                       <div
-                        className={`bg-white border border-transparent rounded focus-within:ring-2 ${
-                          getError("delivery_date", index)
-                            ? "ring-red-500"
-                            : "focus-within:ring-blue-500"
-                        }`}
+                        className={`bg-white border border-transparent rounded focus-within:ring-2 ${getError("delivery_date", index)
+                          ? "ring-red-500"
+                          : "focus-within:ring-blue-500"
+                          }`}
                       >
                         <input
                           type="date"
@@ -635,11 +631,10 @@ const Formulario2A5 = () => {
                     {/* Submission Date */}
                     <td className="border border-gray-300 p-1 align-top">
                       <div
-                        className={`bg-white border border-transparent rounded focus-within:ring-2 ${
-                          getError("submission_date", index)
-                            ? "ring-red-500"
-                            : "focus-within:ring-blue-500"
-                        }`}
+                        className={`bg-white border border-transparent rounded focus-within:ring-2 ${getError("submission_date", index)
+                          ? "ring-red-500"
+                          : "focus-within:ring-blue-500"
+                          }`}
                       >
                         <input
                           type="date"

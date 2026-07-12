@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import Swal from 'sweetalert2';
+import { calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const CreateInspectorForm = () => {
   const navigate = useNavigate();
@@ -22,8 +23,6 @@ const CreateInspectorForm = () => {
 
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
 
-
-
   const isSuperAdmin = adminUser?.is_superuser;
 
   const handleInputChange = (e) => {
@@ -32,17 +31,16 @@ const CreateInspectorForm = () => {
     if (name === 'rut') {
       const rutValue = value.replace(/\D/g, '').slice(0, 8);
       const formatted = rutValue.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      const dv = calculateRutVerificationDigit(rutValue);
       setFormData((prev) => ({
         ...prev,
         [name]: formatted,
+        rut_verificador: dv
       }));
     }
     else if (name === 'rut_verificador') {
-      const dvValue = value.replace(/[^0-9kK]/g, '').slice(0, 1).toUpperCase();
-      setFormData((prev) => ({
-        ...prev,
-        [name]: dvValue,
-      }));
+      // DV is auto-calculated, ignore manual input
+      return;
     }
     else {
       setFormData((prev) => ({
@@ -180,10 +178,8 @@ const CreateInspectorForm = () => {
       inspectorData.rut_completo = `${cleanRut}${formData.rut_verificador}`;
       inspectorData.rut = cleanRut;
 
-      console.log("Sending inspector data:", inspectorData);
 
       const response = await adminAPI.createInspector(inspectorData);
-      console.log("Response:", response);
 
 
       if (response.data && response.data.message) {
@@ -360,14 +356,13 @@ const CreateInspectorForm = () => {
                   type="text"
                   name="rut_verificador"
                   value={formData.rut_verificador}
-                  onChange={handleInputChange}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="K"
+                  readOnly
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none bg-gray-100 cursor-not-allowed"
+                  placeholder="-"
                   maxLength="1"
                   required
-                  disabled={loading || successMessage}
                 />
-                <p className="text-xs text-gray-500 mt-1">0-9 o K</p>
+                <p className="text-xs text-gray-500 mt-1">Auto-calculado</p>
               </div>
             </div>
 

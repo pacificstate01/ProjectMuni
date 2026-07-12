@@ -164,6 +164,8 @@ export const adminAPI = {
   // Form detail views for admin review
   getForm2ADetail: (id) => adminApi.get(`/subvencion/form2a/${id}/`),
   getForm2BDetail: (id) => adminApi.get(`/subvencion/form2b/${id}/`),
+  
+  changePassword: (passwordData) => adminApi.post("/auth/user/change-password/", passwordData),
 };
 // Regular user API - uses api instance
 export const authAPI = {

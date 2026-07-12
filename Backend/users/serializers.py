@@ -32,6 +32,15 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         )
         extra_kwargs = {
             'email': {'required': True},
+            # username is auto-generated in create(), so don't require it at input
+            # and override the default English unique error message
+            'username': {
+                'required': False,
+                'validators': [],
+            },
+            'rut_completo': {
+                'validators': [],
+            },
         }
 
     def validate(self, attrs):
@@ -54,7 +63,20 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             if not attrs.get('passport'):
                 raise serializers.ValidationError({"passport": "Pasaporte requerido"})
             attrs['rut_completo'] = attrs['passport']
-        
+
+        # --- Early duplicate checks with user-friendly Spanish messages ---
+        rut_completo = attrs.get('rut_completo')
+        if rut_completo and CustomUser.objects.filter(rut_completo=rut_completo).exists():
+            id_label = "RUT" if identification_type == 'rut' else "Pasaporte"
+            raise serializers.ValidationError({
+                "rut": f"Ya existe un usuario registrado con este {id_label}."
+            })
+
+        email = attrs.get('email', '').lower()
+        if email and CustomUser.objects.filter(email=email).exists():
+            raise serializers.ValidationError({
+                "email": "Ya existe un usuario registrado con este correo electrónico."
+            })
       
         person_type = attrs.get('person_type')
         
@@ -82,16 +104,12 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         return attrs
 
     def create(self, validated_data):
-        
-    
         password = validated_data.pop('contraseña')
         validated_data.pop('repetir_contraseña')
         
-   
         if not validated_data.get('username'):
             validated_data['username'] = validated_data.get('rut_completo', validated_data['email'])
         
-    
         user = CustomUser.objects.create_user(
             password=password,
             **validated_data
@@ -105,7 +123,7 @@ class UserSerializer(serializers.ModelSerializer):
             'id', 'username', 'email',
             'identification_type', 'rut', 'rut_verificador', 'rut_completo', 'passport',
             'person_type', 'primer_nombre', 'segundo_nombre',
-            'primer_apellido', 'segundo_apellido', 'razon_social','is_active', 'can_create_admins','is_inspector','is_superuser'
+            'primer_apellido', 'segundo_apellido', 'razon_social','is_active', 'can_create_admins','is_inspector','is_superuser', 'must_change_password'
         )
         read_only_fields = (
             'id', 'username', 'identification_type', 'person_type', 

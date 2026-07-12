@@ -18,7 +18,6 @@ const Formulario2B3 = () => {
 
   useEffect(() => {
     if (concursoId) {
-      console.log("Concurso ID in Formulario2B3:", concursoId);
       setLocalFormData(prev => ({
         ...prev,
         concurso_id: concursoId

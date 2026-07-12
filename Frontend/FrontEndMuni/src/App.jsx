@@ -5,6 +5,7 @@ import {
   Route,
   Navigate,
   Outlet,
+  useLocation,
 } from "react-router-dom";
 import { AuthProvider } from "./context/authContext.jsx";
 import { FormProvider } from "./context/numero_context";
@@ -49,8 +50,10 @@ import CreateConcurso from "./routes/Administrador/CreateConcurso.jsx"
 import RevisarPostulacion from "./routes/Administrador/RevisarPostulacion.jsx"; 
 import AnalyticsDashboard from "./routes/Administrador/AnalyticsDashboard.jsx";
 import EditConcurso from "./routes/Administrador/EditConcurso.jsx";
+import ChangePasswordPage from "./routes/Administrador/ChangePasswordPage.jsx";
 
 const ProtectedAdminRoute = () => {
+  const location = useLocation();
   const adminToken = localStorage.getItem("admin_access_token");
   const adminUser = localStorage.getItem("admin_user");
 
@@ -64,13 +67,21 @@ const ProtectedAdminRoute = () => {
     if (!userData.is_inspector && !userData.is_superuser) {
       return <Navigate to="/admin" replace />;
     }
+    
+    // Check if password change is required
+    const currentPath = location.pathname;
+    if (userData.must_change_password && currentPath !== "/admin/change-password") {
+      return <Navigate to="/admin/change-password" replace />;
+    }
   } catch (e) {
     return <Navigate to="/admin" replace />;
   }
 
   // Check if token is expired by decoding the JWT payload
   try {
-    const payload = JSON.parse(atob(adminToken.split('.')[1]));
+    const base64Url = adminToken.split('.')[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(base64));
     if (payload.exp && payload.exp * 1000 < Date.now()) {
       localStorage.removeItem("admin_access_token");
       localStorage.removeItem("admin_refresh_token");
@@ -134,7 +145,10 @@ function App() {
               <Route path="/admin/editar-concurso/:id" element={<EditConcurso />} />
               <Route path="/admin/revisar-postulacion/:id" element={<RevisarPostulacion />} />
               <Route path="/admin/analytics" element={<AnalyticsDashboard />} />
+              <Route path="/admin/change-password" element={<ChangePasswordPage />} />
             </Route>
+            {/* 404 catch-all — redirect unknown paths to login */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
           </ErrorBoundary>
         </BrowserRouter>

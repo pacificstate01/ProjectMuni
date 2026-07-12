@@ -126,13 +126,14 @@ class Postulacion(models.Model):
         """
         now = timezone.now()
         year_suffix = now.strftime('%y')  # e.g. '26'
+        month_suffix = now.strftime('%m') # e.g. '03'
         
         # Determine prefix from concurso type
         tipo_prefix = 'PO' if concurso.tipo == 'ordinario' else 'PE'
         
-        # Find the highest existing folio for this type+year
+        # Find the highest existing folio for this type+year+month
         # select_for_update() locks these rows to prevent race conditions
-        prefix_pattern = f"{tipo_prefix}{year_suffix}"
+        prefix_pattern = f"{tipo_prefix}{year_suffix}{month_suffix}"
         last_folio = (
             Postulacion.objects
             .select_for_update()
@@ -149,7 +150,9 @@ class Postulacion(models.Model):
         else:
             next_number = 1
         
-        return f"{prefix_pattern}{next_number:04d}"
+        # Return with variable length padding (minimum 3 digits per user example '105')
+        # If it reaches 1000+, it will automatically use 4+ digits
+        return f"{prefix_pattern}{next_number:03d}"
     
     @property
     def completa(self):

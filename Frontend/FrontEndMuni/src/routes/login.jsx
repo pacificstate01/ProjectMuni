@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import Swal from 'sweetalert2';
+import { formatRut } from "../utils/formHelpers";
 
 const Login = () => {
   const [userrut, setUserrut] = useState("");
@@ -23,14 +24,8 @@ const Login = () => {
     setShowPassword(!showPassword);
   };
 
-  const formatRut = (rut) => {
-    let cleaned = rut.replace(/[^0-9kK]/g, "");
-    if (cleaned.length === 0) return "";
-    let dv = cleaned.slice(-1);
-    let body = cleaned.slice(0, -1);
-    body = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return cleaned.length > 1 ? `${body}-${dv}` : cleaned;
-  };
+
+
 
   const handleLogin = async (e) => {
     e.preventDefault();

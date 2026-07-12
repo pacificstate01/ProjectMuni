@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import Swal from 'sweetalert2';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
+import { formatRut } from '../../utils/formHelpers';
+
 const Admin = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
@@ -12,15 +14,6 @@ const Admin = () => {
   });
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-
-  const formatRut = (rut) => {
-    let cleaned = rut.replace(/[^0-9kK]/g, "");
-    if (cleaned.length === 0) return "";
-    let dv = cleaned.slice(-1);
-    let body = cleaned.slice(0, -1);
-    body = body.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-    return cleaned.length > 1 ? `${body}-${dv}` : cleaned;
-  };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -53,7 +46,7 @@ const Admin = () => {
 
       const response = await adminAPI.login(submitData);
 
-      const { user, access, refresh, is_super_admin, must_change_password } = response.data;
+      const { user, access, refresh, is_super_admin } = response.data;
 
       localStorage.setItem('admin_access_token', access);
       localStorage.setItem('admin_refresh_token', refresh);
@@ -62,58 +55,6 @@ const Admin = () => {
         is_super_admin,
         loginTime: new Date().toISOString()
       }));
-
-      // Force password change for first-time logins
-      if (must_change_password) {
-        const { value: passwords } = await Swal.fire({
-          title: 'Cambio de Contraseña Obligatorio',
-          html: `
-            <p class="text-sm text-gray-600 mb-4">Es su primer inicio de sesión. Debe cambiar su contraseña antes de continuar.</p>
-            <input id="swal-new-password" type="password" class="swal2-input" placeholder="Nueva contraseña (mín. 8 caracteres)">
-            <input id="swal-confirm-password" type="password" class="swal2-input" placeholder="Confirmar nueva contraseña">
-          `,
-          focusConfirm: false,
-          allowOutsideClick: false,
-          allowEscapeKey: false,
-          showCancelButton: false,
-          confirmButtonText: 'Cambiar Contraseña',
-          confirmButtonColor: '#3085d6',
-          preConfirm: () => {
-            const newPassword = document.getElementById('swal-new-password').value;
-            const confirmPassword = document.getElementById('swal-confirm-password').value;
-            if (!newPassword || newPassword.length < 8) {
-              Swal.showValidationMessage('La contraseña debe tener al menos 8 caracteres');
-              return false;
-            }
-            if (newPassword !== confirmPassword) {
-              Swal.showValidationMessage('Las contraseñas no coinciden');
-              return false;
-            }
-            return { new_password: newPassword };
-          }
-        });
-
-        if (passwords) {
-          try {
-            await adminAPI.changePassword(passwords);
-            await Swal.fire({
-              title: '¡Contraseña Actualizada!',
-              text: 'Su contraseña ha sido cambiada exitosamente.',
-              icon: 'success',
-              confirmButtonColor: '#3085d6',
-            });
-          } catch (pwErr) {
-            console.error('Password change error:', pwErr);
-            Swal.fire({
-              title: 'Error',
-              text: 'No se pudo cambiar la contraseña. Intente nuevamente.',
-              icon: 'error',
-              confirmButtonColor: '#d33',
-            });
-            return;
-          }
-        }
-      }
 
       navigate('/admin/dashboard');
 

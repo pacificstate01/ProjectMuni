@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
 import { FormInput, FormSection } from "../../components/forms";
-import { formatRut, formatPhone, isValidEmail, isValidRut } from "../../utils/formHelpers";
+import { formatRut, formatPhone, isValidEmail, isValidRut, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A2 = () => {
   const navigate = useNavigate();
@@ -21,6 +21,8 @@ const Formulario2A2 = () => {
     concurso_id: concursoId, 
     nombre: "", 
     rut: "", 
+    rut_body: "",
+    rut_dv: "",
     domicilio: "", 
     comuna: "Arica", 
     telefono: "", 
@@ -46,11 +48,28 @@ const Formulario2A2 = () => {
     }
   };
 
-  // Format RUT as user types
-  const handleRutChange = (e) => {
-    const formatted = formatRut(e.target.value);
-    setLocalFormData(prev => ({ ...prev, rut: formatted }));
-    updateStepFormData('form2A', 'paso2', 'rut', formatted);
+  // Format RUT body and auto-calculate DV
+  const handleRutChange = (value) => {
+    let clean = value.replace(/[^0-9]/g, '');
+    if (clean.length > 8) clean = clean.slice(0, 8);
+    
+    // Format body with dots
+    let formattedBody = '';
+    const reversed = clean.split('').reverse();
+    reversed.forEach((char, i) => {
+      if (i > 0 && i % 3 === 0) formattedBody = '.' + formattedBody;
+      formattedBody = char + formattedBody;
+    });
+
+    // Auto-calculate verification digit
+    const dv = clean.length >= 7 ? calculateRutVerificationDigit(clean) : '';
+    const fullRut = dv ? `${formattedBody}-${dv}` : formattedBody;
+
+    const updatedData = { ...localFormData, rut_body: formattedBody, rut_dv: dv, rut: fullRut };
+    setLocalFormData(updatedData);
+    updateStepFormData('form2A', 'paso2', 'rut_body', formattedBody);
+    updateStepFormData('form2A', 'paso2', 'rut_dv', dv);
+    updateStepFormData('form2A', 'paso2', 'rut', fullRut);
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
   };
 
@@ -146,16 +165,34 @@ const Formulario2A2 = () => {
             error={getError("nombre")}
             required
           />
-          <FormInput
-            label="2. RUT:"
-            name="rut"
-            value={localFormData.rut}
-            onChange={handleRutChange}
-            placeholder="12.345.678-9"
-            maxLength={12}
-            error={getError("rut")}
-            required
-          />
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700">2. RUT *</label>
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                value={localFormData.rut_body || ""}
+                onChange={(e) => handleRutChange(e.target.value)}
+                placeholder="12.345.678"
+                maxLength={10}
+                className={`flex-1 px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("rut") ? "border-red-500" : "border-gray-300"
+                  }`}
+                style={{ color: "#000" }}
+              />
+              <span className="text-lg font-bold text-gray-500">-</span>
+              <input
+                type="text"
+                value={localFormData.rut_dv || ""}
+                readOnly
+                className="w-12 px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-center font-bold"
+                style={{ color: "#000" }}
+                placeholder="DV"
+              />
+            </div>
+            {getError("rut") && (
+              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
+            )}
+            <p className="text-xs text-gray-500">El dígito verificador se calcula automáticamente</p>
+          </div>
         </div>
 
         {/* --- SMART FILE INPUT --- */}

@@ -26,6 +26,20 @@ class Form2AViewSet(viewsets.ModelViewSet):
         
         return queryset.order_by('-id')
 
+    def check_object_permissions(self, request, obj):
+        """Ensure regular users can only modify their own submissions."""
+        super().check_object_permissions(request, obj)
+        user = request.user
+        if not (user.is_superuser or user.is_staff or user.can_create_admins):
+            if obj.user != user:
+                raise PermissionDenied('No tiene permisos para modificar este formulario.')
+
+    def destroy(self, request, *args, **kwargs):
+        """Only admins can delete form submissions."""
+        if not (request.user.is_superuser or request.user.is_staff or request.user.can_create_admins):
+            raise PermissionDenied('No tiene permisos para eliminar formularios.')
+        return super().destroy(request, *args, **kwargs)
+
     # --- HELPER FUNCTION TO SAVE FILES (Reusable) ---
     def _handle_files(self, request, instance):
         if not request.FILES:
@@ -102,6 +116,20 @@ class Form2BViewSet(viewsets.ModelViewSet):
             queryset = queryset.filter(concurso_id=concurso_id)
         
         return queryset.order_by('-id')
+
+    def check_object_permissions(self, request, obj):
+        """Ensure regular users can only modify their own submissions."""
+        super().check_object_permissions(request, obj)
+        user = request.user
+        if not (user.is_superuser or user.is_staff or user.can_create_admins):
+            if obj.user != user:
+                raise PermissionDenied('No tiene permisos para modificar este formulario.')
+
+    def destroy(self, request, *args, **kwargs):
+        """Only admins can delete form submissions."""
+        if not (request.user.is_superuser or request.user.is_staff or request.user.can_create_admins):
+            raise PermissionDenied('No tiene permisos para eliminar formularios.')
+        return super().destroy(request, *args, **kwargs)
 
     # --- REUSABLE FILE HANDLER FOR FORM 2B ---
     def _handle_files(self, request, instance):

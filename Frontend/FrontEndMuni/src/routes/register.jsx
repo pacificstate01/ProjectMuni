@@ -30,23 +30,37 @@ const Registro = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
+  // Chilean RUT DV auto-calculation (Módulo 11)
+  const calcularDV = (rutBody) => {
+    if (!rutBody || rutBody.length < 7) return '';
+    const factors = [2, 3, 4, 5, 6, 7];
+    const digits = rutBody.split('').reverse();
+    let total = 0;
+    for (let i = 0; i < digits.length; i++) {
+      total += parseInt(digits[i]) * factors[i % 6];
+    }
+    const remainder = 11 - (total % 11);
+    if (remainder === 11) return '0';
+    if (remainder === 10) return 'K';
+    return String(remainder);
+  };
+
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
 
     if (name === "rut") {
       const onlyNumbers = value.replace(/\D/g, '').slice(0, 8);
       const formatted = onlyNumbers.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      const dv = calcularDV(onlyNumbers);
       setFormData(prev => ({
         ...prev,
-        [name]: formatted
+        [name]: formatted,
+        rutVerificador: dv
       }));
     }
     else if (name === "rutVerificador") {
-      const cleanValue = value.replace(/[^0-9Kk]/g, '').toUpperCase().slice(0, 1);
-      setFormData(prev => ({
-        ...prev,
-        [name]: cleanValue
-      }));
+      // DV is now auto-calculated, ignore manual input
+      return;
     }
     else {
       setFormData(prev => ({
@@ -178,7 +192,6 @@ const Registro = () => {
         });
         navigate('/');
       } else {
-        console.log("Backend error:", result.error);
         Swal.fire({
           title: "Error en el registro",
           text: result.error || "Hubo un problema al crear su cuenta.",
@@ -297,16 +310,15 @@ const Registro = () => {
                       type="text"
                       name="rutVerificador"
                       value={formData.rutVerificador}
-                      onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.rutVerificador ? 'border-red-500' : 'border-gray-300'
+                      readOnly
+                      className={`w-full px-3 py-2 border rounded-md focus:outline-none bg-gray-100 cursor-not-allowed ${errors.rutVerificador ? 'border-red-500' : 'border-gray-300'
                         }`}
-                      placeholder="K"
-                      disabled={loading}
+                      placeholder="-"
                       maxLength={1}
                     />
                     {errors.rutVerificador && <p className="text-red-500 text-xs mt-1">{errors.rutVerificador}</p>}
                     <p className="text-gray-500 text-xs mt-1">
-                      0-9 o K
+                      Auto-calculado
                     </p>
                   </div>
                 </div>

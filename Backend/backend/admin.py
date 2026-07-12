@@ -12,7 +12,7 @@ class ConcursoAdmin(admin.ModelAdmin):
     
     fieldsets = (
         ('Información Básica', {
-            'fields': ('nombre', 'descripcion', 'fondo', 'estado')
+            'fields': ('nombre', 'descripcion', 'fondo', 'tipo', 'estado')
         }),
         ('Fechas', {
             'fields': ('fecha_apertura', 'fecha_cierre')
@@ -24,18 +24,22 @@ class ConcursoAdmin(admin.ModelAdmin):
 
 @admin.register(Postulacion)
 class PostulacionAdmin(admin.ModelAdmin):
-    list_display = ('usuario', 'concurso', 'estado', 'completa', 'fecha_creacion')
+    list_display = ('usuario', 'concurso', 'codigo_folio', 'estado', 'completa', 'fecha_creacion')
     list_filter = ('estado', 'concurso', 'form2a_completado', 'form2b_completado')
-    search_fields = ('usuario__email', 'concurso__nombre')
-    readonly_fields = ('fecha_creacion', 'fecha_actualizacion', 'fecha_envio')
+    search_fields = ('usuario__email', 'concurso__nombre', 'codigo_folio')
+    readonly_fields = ('fecha_creacion', 'fecha_actualizacion', 'fecha_envio', 'codigo_folio')
     
     fieldsets = (
         ('Información Básica', {
-            'fields': ('concurso', 'usuario', 'estado')
+            'fields': ('concurso', 'usuario', 'estado', 'codigo_folio')
         }),
         ('Formularios', {
             'fields': ('form2a_completado', 'form2b_completado', 
             'form2a_fecha_completado', 'form2b_fecha_completado')
+        }),
+        ('Subsanación', {
+            'fields': ('comentarios_admin', 'fecha_subsanacion'),
+            'classes': ('collapse',),
         }),
         ('Auditoría', {
             'fields': ('fecha_creacion', 'fecha_actualizacion', 'fecha_envio')

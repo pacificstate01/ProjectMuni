@@ -40,7 +40,6 @@ const AdminDashboard = () => {
             }
             setConcursos(data);
           } catch (error) {
-            console.log("Concursos endpoint not available yet");
             setConcursos([]);
           }
           break;
@@ -72,7 +71,6 @@ const AdminDashboard = () => {
             const inspectorsData = response.data;
             setInspectors(Array.isArray(inspectorsData) ? inspectorsData : []);
           } catch (error) {
-            console.log("Inspectors endpoint error:", error);
             setInspectors([]);
           }
           break;
@@ -91,7 +89,6 @@ const AdminDashboard = () => {
           }
         );
       } catch (error) {
-        console.log("Stats endpoint not available yet");
         setStats({
           totalConcursos: 0,
           totalPostulaciones: 0,
@@ -135,22 +132,22 @@ const AdminDashboard = () => {
 
   const handleCloseConcurso = async (concursoId) => {
     const result = await Swal.fire({
-      title: '¿Cerrar Concurso?',
+      title: '¿Finalizar Concurso?',
       text: 'El concurso dejará de aceptar postulaciones. Esta acción se puede revertir editando el estado.',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#d97706',
       cancelButtonColor: '#6B7280',
-      confirmButtonText: 'Sí, cerrar',
+      confirmButtonText: 'Sí, finalizar',
       cancelButtonText: 'Cancelar',
     });
     if (result.isConfirmed) {
       try {
-        await adminAPI.updateConcurso(concursoId, { estado: 'cerrado', activo: false });
+        await adminAPI.updateConcurso(concursoId, { estado: 'finalizado', activo: false });
         setConcursos(concursos.map((c) =>
-          c.id === concursoId ? { ...c, estado: 'cerrado', activo: false } : c
+          c.id === concursoId ? { ...c, estado: 'finalizado', activo: false } : c
         ));
-        Swal.fire('Cerrado', 'El concurso ha sido cerrado exitosamente.', 'success');
+        Swal.fire('Finalizado', 'El concurso ha sido finalizado exitosamente.', 'success');
       } catch (error) {
         console.error("Error closing concurso:", error);
         Swal.fire('Error', 'No se pudo cerrar el concurso.', 'error');
@@ -447,9 +444,9 @@ const AdminDashboard = () => {
                                   <button
                                     onClick={() => handleCloseConcurso(concurso.id)}
                                     className="px-3 py-1 rounded text-sm text-white bg-amber-500 hover:bg-amber-600 transition-colors"
-                                    title="Cerrar concurso manualmente"
+                                    title="Finalizar concurso manualmente"
                                   >
-                                    Cerrar
+                                    Finalizar
                                   </button>
                                 )}
                                 <button

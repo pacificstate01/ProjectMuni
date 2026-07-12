@@ -311,12 +311,19 @@ def export_csv(request):
 
     # Optional filters
     concurso_id = request.query_params.get('concurso')
-    estado = request.query_params.get('estado')
+    estados_param = request.query_params.get('estados')
+    years_param = request.query_params.get('years')
 
     if concurso_id:
         queryset = queryset.filter(concurso_id=concurso_id)
-    if estado:
-        queryset = queryset.filter(estado=estado)
+    if estados_param:
+        estados_list = [e.strip() for e in estados_param.split(',') if e.strip()]
+        if estados_list:
+            queryset = queryset.filter(estado__in=estados_list)
+    if years_param:
+        years_list = [y.strip() for y in years_param.split(',') if y.strip()]
+        if years_list:
+            queryset = queryset.filter(fecha_creacion__year__in=years_list)
 
     queryset = queryset.order_by('-fecha_creacion')
 
@@ -375,14 +382,21 @@ def export_excel(request):
 
     # Multi-filter support
     concurso_id = request.query_params.get('concurso')
-    estado = request.query_params.get('estado')
+    estados_param = request.query_params.get('estados')
+    years_param = request.query_params.get('years')
     fecha_desde = request.query_params.get('fecha_desde')
     fecha_hasta = request.query_params.get('fecha_hasta')
 
     if concurso_id:
         queryset = queryset.filter(concurso_id=concurso_id)
-    if estado:
-        queryset = queryset.filter(estado=estado)
+    if estados_param:
+        estados_list = [e.strip() for e in estados_param.split(',') if e.strip()]
+        if estados_list:
+            queryset = queryset.filter(estado__in=estados_list)
+    if years_param:
+        years_list = [y.strip() for y in years_param.split(',') if y.strip()]
+        if years_list:
+            queryset = queryset.filter(fecha_creacion__year__in=years_list)
     if fecha_desde:
         queryset = queryset.filter(fecha_creacion__date__gte=fecha_desde)
     if fecha_hasta:

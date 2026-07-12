@@ -15,6 +15,7 @@ class ConcursoSerializer(serializers.ModelSerializer):
             'id',
             'nombre',
             'descripcion',
+            'fondo',
             'tipo',
             'fecha_apertura',
             'fecha_cierre',
@@ -26,6 +27,16 @@ class ConcursoSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ['creado_por', 'fecha_creacion', 'fecha_actualizacion']
     
+    def validate(self, attrs):
+        """Ensure fecha_cierre is after fecha_apertura (mirrors model clean())."""
+        fecha_cierre = attrs.get('fecha_cierre')
+        fecha_apertura = attrs.get('fecha_apertura')
+        if fecha_cierre and fecha_apertura and fecha_cierre <= fecha_apertura:
+            raise serializers.ValidationError({
+                'fecha_cierre': 'La fecha de cierre debe ser posterior a la fecha de apertura.'
+            })
+        return attrs
+
     def get_total_postulaciones(self, obj):
         # Use the annotation if available (from get_queryset), otherwise fall back to the model property
         if hasattr(obj, '_total_postulaciones'):

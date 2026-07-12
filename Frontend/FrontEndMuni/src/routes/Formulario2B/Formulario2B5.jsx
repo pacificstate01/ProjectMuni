@@ -35,7 +35,6 @@ const Formulario2B5 = () => {
 
   useEffect(() => {
     if (concursoId) {
-      console.log("Concurso ID in Formulario2B5:", concursoId);
       setLocalFormData((prev) => ({
         ...prev,
         concurso_id: concursoId,
@@ -100,18 +99,18 @@ const Formulario2B5 = () => {
         }
 
         // Validate fecha inicio
-        if (!actividad.fechaInicio) {
+        if (!actividad.fechaInicio || actividad.fechaInicio.length < 7 || actividad.fechaInicio.startsWith('-') || actividad.fechaInicio.endsWith('-')) {
           newErrors[`fechaInicio_${index}`] =
-            "La fecha de inicio es obligatoria";
+            "La fecha de inicio (mes y año) es obligatoria";
         }
 
         // Validate fecha término
-        if (!actividad.fechaTermino) {
+        if (!actividad.fechaTermino || actividad.fechaTermino.length < 7 || actividad.fechaTermino.startsWith('-') || actividad.fechaTermino.endsWith('-')) {
           newErrors[`fechaTermino_${index}`] =
-            "La fecha de término es obligatoria";
-        } else if (actividad.fechaInicio && actividad.fechaTermino) {
-          const inicio = new Date(actividad.fechaInicio);
-          const termino = new Date(actividad.fechaTermino);
+            "La fecha de término (mes y año) es obligatoria";
+        } else if (!newErrors[`fechaInicio_${index}`] && !newErrors[`fechaTermino_${index}`]) {
+          const inicio = new Date(actividad.fechaInicio + '-01');
+          const termino = new Date(actividad.fechaTermino + '-01');
           if (termino < inicio) {
             newErrors[`fechaTermino_${index}`] =
               "La fecha de término no puede ser anterior a la fecha de inicio";
@@ -372,8 +371,8 @@ const Formulario2B5 = () => {
                             value={actividad.fechaInicio?.split('-')[1] || ''}
                             onChange={(e) => {
                               const year = actividad.fechaInicio?.split('-')[0] || '';
-                              const val = year && e.target.value ? `${year}-${e.target.value}` : '';
-                              handleActividadChange(index, 'fechaInicio', val);
+                              const val = `${year}-${e.target.value}`;
+                              handleActividadChange(index, 'fechaInicio', val === '-' ? '' : val);
                             }}
                             className={`flex-1 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                               getError('fechaInicio', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
@@ -389,8 +388,8 @@ const Formulario2B5 = () => {
                             value={actividad.fechaInicio?.split('-')[0] || ''}
                             onChange={(e) => {
                               const month = actividad.fechaInicio?.split('-')[1] || '';
-                              const val = e.target.value && month ? `${e.target.value}-${month}` : '';
-                              handleActividadChange(index, 'fechaInicio', val);
+                              const val = `${e.target.value}-${month}`;
+                              handleActividadChange(index, 'fechaInicio', val === '-' ? '' : val);
                             }}
                             className={`w-24 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                               getError('fechaInicio', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
@@ -415,8 +414,8 @@ const Formulario2B5 = () => {
                             value={actividad.fechaTermino?.split('-')[1] || ''}
                             onChange={(e) => {
                               const year = actividad.fechaTermino?.split('-')[0] || '';
-                              const val = year && e.target.value ? `${year}-${e.target.value}` : '';
-                              handleActividadChange(index, 'fechaTermino', val);
+                              const val = `${year}-${e.target.value}`;
+                              handleActividadChange(index, 'fechaTermino', val === '-' ? '' : val);
                             }}
                             className={`flex-1 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                               getError('fechaTermino', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'
@@ -432,8 +431,8 @@ const Formulario2B5 = () => {
                             value={actividad.fechaTermino?.split('-')[0] || ''}
                             onChange={(e) => {
                               const month = actividad.fechaTermino?.split('-')[1] || '';
-                              const val = e.target.value && month ? `${e.target.value}-${month}` : '';
-                              handleActividadChange(index, 'fechaTermino', val);
+                              const val = `${e.target.value}-${month}`;
+                              handleActividadChange(index, 'fechaTermino', val === '-' ? '' : val);
                             }}
                             className={`w-24 border rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-500 ${
                               getError('fechaTermino', index) ? 'border-red-500 bg-red-50' : 'border-gray-300'

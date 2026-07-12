@@ -20,8 +20,6 @@ def register_user(request):
     serializer = UserRegistrationSerializer(data=request.data)
     if serializer.is_valid():
         # Validate password strength
-        from django.contrib.auth.password_validation import validate_password
-        from django.core.exceptions import ValidationError as DjangoValidationError
         try:
             validate_password(serializer.validated_data.get('contraseña', ''))
         except DjangoValidationError as e:
@@ -174,12 +172,12 @@ def admin_login(request):
     user = None
     if email:
         try:
-            user = CustomUser.objects.get(email=email)
+            user = CustomUser.objects.get(email__iexact=email)
         except CustomUser.DoesNotExist:
             pass
     elif rut:
         try:
-            user = CustomUser.objects.get(rut_completo=rut)
+            user = CustomUser.objects.get(rut_completo__iexact=rut)
         except CustomUser.DoesNotExist:
             pass
 

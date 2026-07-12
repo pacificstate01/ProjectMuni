@@ -35,15 +35,11 @@ const Form2BLayout = () => {
       const storedConcursoId = currentContextData.paso1?.formData?.concurso_id;
 
       if (storedConcursoId && String(storedConcursoId) !== String(concursoId)) {
-        console.warn(
-          "Data from a different contest detected! Wiping memory...",
-        );
         resetForm("form2B");
       }
 
       try {
         //FORM 2B DATA
-        console.log("🔍 Checking for saved drafts/corrections (Form 2B)...");
         const response = await formsAPI.getForm2BDrafts(concursoId);
 
         const resData2B = response.data.results || response.data;
@@ -69,10 +65,7 @@ const Form2BLayout = () => {
           }
         }
         // FORM 2A DATA, MOSTLY FOR FORM2A4 INTO 2B7
-        console.log("🔍 Checking for saved drafts/corrections (Form 2A)...");
-        console.log("Calling getForm2ADraft with concursoId:", concursoId);
         const response2A = await formsAPI.getForm2ADrafts(concursoId);
-        console.log("Response:", response2A);
         const resData2A = response2A.data.results || response2A.data;
         let data2A = Array.isArray(resData2A) ? resData2A[0] : resData2A;
         if (data2A) {

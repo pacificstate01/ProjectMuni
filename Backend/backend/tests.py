@@ -49,11 +49,13 @@ class PostulacionFolioTestCase(TestCase):
         )
         
         # Determine expected prefix
-        year_suffix = timezone.now().strftime('%y')
-        expected_prefix = f"PO{year_suffix}"
+        now = timezone.now()
+        year_suffix = now.strftime('%y')
+        month_suffix = now.strftime('%m')
+        expected_prefix = f"PO{year_suffix}{month_suffix}"
         
-        # Verify first code is 0001
-        self.assertEqual(postulacion1.codigo_folio, f"{expected_prefix}0001")
+        # Verify first code is 001
+        self.assertEqual(postulacion1.codigo_folio, f"{expected_prefix}001")
         
         # Create second user to allow a second postulacion to the same concurso
         user2 = User.objects.create_user(
@@ -69,8 +71,8 @@ class PostulacionFolioTestCase(TestCase):
             codigo_folio=folio2
         )
         
-        # Verify second code is 0002
-        self.assertEqual(postulacion2.codigo_folio, f"{expected_prefix}0002")
+        # Verify second code is 002
+        self.assertEqual(postulacion2.codigo_folio, f"{expected_prefix}002")
 
     def test_folio_generation_extraordinario(self):
         # Generate folio manually like the view does
@@ -83,11 +85,13 @@ class PostulacionFolioTestCase(TestCase):
         )
         
         # Determine expected prefix
-        year_suffix = timezone.now().strftime('%y')
-        expected_prefix = f"PE{year_suffix}"
+        now = timezone.now()
+        year_suffix = now.strftime('%y')
+        month_suffix = now.strftime('%m')
+        expected_prefix = f"PE{year_suffix}{month_suffix}"
         
-        # Verify first code is 0001
-        self.assertEqual(postulacion1.codigo_folio, f"{expected_prefix}0001")
+        # Verify first code is 001
+        self.assertEqual(postulacion1.codigo_folio, f"{expected_prefix}001")
         
         # Create second user
         user2 = User.objects.create_user(
@@ -103,5 +107,5 @@ class PostulacionFolioTestCase(TestCase):
             codigo_folio=folio2
         )
         
-        # Verify second code is 0002
-        self.assertEqual(postulacion2.codigo_folio, f"{expected_prefix}0002")
+        # Verify second code is 002
+        self.assertEqual(postulacion2.codigo_folio, f"{expected_prefix}002")

@@ -11,10 +11,15 @@ const Formulario2B7 = () => {
 
   const form2AData = getFormData("form2A");
   const existingBudget = form2AData?.paso4?.formData?.monto_total;
+  const safeParseInt = (val) => {
+    if (!val) return 0;
+    return parseInt(val.toString().replace(/\./g, ""), 10) || 0;
+  };
+
   const isBudgetReady = Boolean(
-    existingBudget && parseFloat(existingBudget) > 0,
+    existingBudget && safeParseInt(existingBudget) > 0,
   );
-  const montoSolicitado = Number(existingBudget) || 0;
+  const montoSolicitado = safeParseInt(existingBudget);
   const existingFormData = existingData.formData || {};
   const contextFiles = existingData.files || {};
   const [openCategories, setOpenCategories] = useState({});
@@ -260,15 +265,15 @@ const handleServiciosChange = (value) => {
       newErrors.presupuesto = "Debe ingresar al menos un ítem en el presupuesto";
     }
 
-    // Cotizaciones validation: non-empty categories need >= 2 cotizaciones
+    // Cotizaciones validation: non-empty categories need >= 1 cotizacion
     localFormData.presupuesto.forEach((categoria, catIdx) => {
       const hasItems = categoria.items.some(item =>
         item.detalle.trim() || item.cantidad.trim() || item.precioUnitario.trim()
       );
       if (hasItems) {
         const catFiles = cotizaciones[catIdx] || [];
-        if (catFiles.length < 2) {
-          newErrors[`cotizaciones_${catIdx}`] = `Debe adjuntar al menos 2 cotizaciones para "${categoria.categoria}"`;
+        if (catFiles.length < 1) {
+          newErrors[`cotizaciones_${catIdx}`] = `Debe adjuntar al menos 1 cotización para "${categoria.categoria}"`;
         }
       }
     });
@@ -676,8 +681,8 @@ const handleServiciosChange = (value) => {
                       />
                     </svg>
                     <div>
-                      <p className="text-yellow-800 font-semibold">
-                        Recordar: Debe presentar tres (3) cotizaciones.
+                      <p className="text-blue-800 text-sm">
+                        <strong>Recordar:</strong> Se sugiere presentar al menos dos (2) cotizaciones por cada ítem. Es obligatorio presentar al menos una (1).
                       </p>
                       <p className="text-yellow-700 mt-1">
                         ¿Cuál es el monto total del proyecto? ¿En qué se va a
@@ -960,10 +965,10 @@ const handleServiciosChange = (value) => {
                               </td>
                               <td className="px-6 py-4">
                                 $
-                                {calcularTotalCategoria(
+                                {formatCurrency(calcularTotalCategoria(
                                   categoriaIndex,
                                   "valorTotal",
-                                ).toLocaleString()}
+                                ))}
                               </td>
                               <td className="px-6 py-4">
                                 <button
@@ -1000,7 +1005,7 @@ const handleServiciosChange = (value) => {
                         return (
                           <div className="px-6 py-4 bg-gray-50 border-t border-gray-200">
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                              📎 Cotizaciones para {categoria.categoria} (mín. 2, máx. {MAX_COTIZACIONES_PER_CAT})
+                              📎 Cotizaciones para {categoria.categoria} (mín. 1, se sugieren 2, máx. {MAX_COTIZACIONES_PER_CAT})
                             </label>
                             <input
                               type="file"
@@ -1033,6 +1038,16 @@ const handleServiciosChange = (value) => {
                             <p className="text-xs text-gray-500 mt-1">
                               {catFiles.length} de {MAX_COTIZACIONES_PER_CAT} archivos
                             </p>
+                            {catFiles.length === 1 && (
+                              <div className="bg-yellow-50 border border-yellow-200 rounded p-2 mt-2">
+                                <p className="text-yellow-800 text-xs font-semibold flex items-center">
+                                  <svg className="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+                                  </svg>
+                                  Se sugiere adjuntar al menos 2 cotizaciones.
+                                </p>
+                              </div>
+                            )}
                             {errors[`cotizaciones_${categoriaIndex}`] && (
                               <p className="text-red-500 text-xs mt-1">{errors[`cotizaciones_${categoriaIndex}`]}</p>
                             )}
@@ -1053,7 +1068,7 @@ const handleServiciosChange = (value) => {
                       <div className="text-sm text-gray-600">
                         Valor Total:{" "}
                         <span className="font-bold text-lg text-gray-900">
-                          ${totalGeneral.toLocaleString()}
+                          ${formatCurrency(totalGeneral)}
                         </span>
                       </div>
                     </div>

@@ -27,7 +27,8 @@ const AnalyticsDashboard = () => {
   const [formInsights, setFormInsights] = useState(null);
   const [concursos, setConcursos] = useState([]);
   const [exportConcurso, setExportConcurso] = useState("");
-  const [exportEstado, setExportEstado] = useState("");
+  const [exportYears, setExportYears] = useState([]); // Array for multi-select
+  const [exportEstados, setExportEstados] = useState([]); // Array for multi-select
   const [exportFechaDesde, setExportFechaDesde] = useState("");
   const [exportFechaHasta, setExportFechaHasta] = useState("");
   const [exporting, setExporting] = useState(false);
@@ -68,7 +69,8 @@ const AnalyticsDashboard = () => {
     try {
       const params = {};
       if (exportConcurso) params.concurso = exportConcurso;
-      if (exportEstado) params.estado = exportEstado;
+      if (exportYears.length > 0) params.years = exportYears.join(",");
+      if (exportEstados.length > 0) params.estados = exportEstados.join(",");
       if (exportFechaDesde) params.fecha_desde = exportFechaDesde;
       if (exportFechaHasta) params.fecha_hasta = exportFechaHasta;
       const response = await analyticsAPI.exportCSV(params);
@@ -93,7 +95,8 @@ const AnalyticsDashboard = () => {
     try {
       const params = {};
       if (exportConcurso) params.concurso = exportConcurso;
-      if (exportEstado) params.estado = exportEstado;
+      if (exportYears.length > 0) params.years = exportYears.join(",");
+      if (exportEstados.length > 0) params.estados = exportEstados.join(",");
       if (exportFechaDesde) params.fecha_desde = exportFechaDesde;
       if (exportFechaHasta) params.fecha_hasta = exportFechaHasta;
       const response = await analyticsAPI.exportExcel(params);
@@ -121,6 +124,27 @@ const AnalyticsDashboard = () => {
     localStorage.removeItem("admin_user");
     navigate("/admin");
   };
+
+  const handleMultiSelectToggle = (value, state, setState) => {
+    if (state.includes(value)) {
+      setState(state.filter(item => item !== value));
+    } else {
+      setState([...state, value]);
+    }
+  };
+
+  // Generate an array of years from 2025 to current year + 2
+  const currentYear = new Date().getFullYear();
+  const availableYears = Array.from({ length: (currentYear + 2) - 2025 + 1 }, (_, i) => 2025 + i);
+
+  const ESTADOS_OPCIONES = [
+    { value: 'borrador', label: 'Borrador' },
+    { value: 'enviada', label: 'Enviada' },
+    { value: 'revisando', label: 'En Revisión' },
+    { value: 'aprobada', label: 'Aprobada' },
+    { value: 'rechazada', label: 'Rechazada' },
+    { value: 'subsanacion', label: 'Subsanación' },
+  ];
 
   const bankNames = { BE: "Banco Estado", BC: "Banco de Chile", SA: "Santander", BCI: "BCI" };
 
@@ -414,26 +438,45 @@ const AnalyticsDashboard = () => {
         {/* ── ROW 8: EXPORT ── */}
         <div className="bg-white border border-gray-200 rounded-lg p-5">
           <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Exportar Datos</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-4 items-start">
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Concurso</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Años</label>
+              <div className="border border-gray-300 rounded max-h-32 overflow-y-auto bg-white p-2 text-sm">
+                 {availableYears.map(year => (
+                    <label key={year} className="flex items-center space-x-2 py-1 cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        checked={exportYears.includes(year)}
+                        onChange={() => handleMultiSelectToggle(year, exportYears, setExportYears)}
+                        className="rounded text-blue-600 focus:ring-blue-500"
+                      />
+                      <span>{year}</span>
+                    </label>
+                 ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Estados</label>
+              <div className="border border-gray-300 rounded max-h-32 overflow-y-auto bg-white p-2 text-sm">
+                 {ESTADOS_OPCIONES.map(estado => (
+                    <label key={estado.value} className="flex items-center space-x-2 py-1 cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        checked={exportEstados.includes(estado.value)}
+                        onChange={() => handleMultiSelectToggle(estado.value, exportEstados, setExportEstados)}
+                        className="rounded text-blue-600 focus:ring-blue-500"
+                      />
+                      <span>{estado.label}</span>
+                    </label>
+                 ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Concurso Específico</label>
               <select value={exportConcurso} onChange={(e) => setExportConcurso(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded text-sm text-gray-900 focus:ring-1 focus:ring-gray-400">
                 <option value="">Todos</option>
                 {concursos.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Estado</label>
-              <select value={exportEstado} onChange={(e) => setExportEstado(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded text-sm text-gray-900 focus:ring-1 focus:ring-gray-400">
-                <option value="">Todos</option>
-                <option value="borrador">Borrador</option>
-                <option value="enviada">Enviada</option>
-                <option value="revisando">En Revisión</option>
-                <option value="aprobada">Aprobada</option>
-                <option value="rechazada">Rechazada</option>
-                <option value="subsanacion">Subsanación</option>
               </select>
             </div>
             <div>
