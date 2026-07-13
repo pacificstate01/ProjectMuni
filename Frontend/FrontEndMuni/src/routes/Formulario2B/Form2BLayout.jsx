@@ -169,6 +169,7 @@ const Form2BLayout = () => {
       title: "¡Formulario enviado!",
       text: "El formulario ha sido enviado correctamente.",
       icon: "success",
+      confirmButtonText: "Volver al Menú",
       confirmButtonColor: "#3085d6",
     });
 
@@ -220,7 +221,7 @@ const Form2BLayout = () => {
       const response = await formsAPI.submitForm2B(submissionData);
       if (response.status === 201 || response.status === 200) {
         await showSuccessAlert();
-        navigate(`/postulaciones`);
+        navigate(`/postulacionmenu/${concursoId}`);
       }
     } catch (error) {
       await showErrorAlert(error.response?.data?.detail || error.message);

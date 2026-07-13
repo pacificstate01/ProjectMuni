@@ -160,6 +160,21 @@ const PostularMainPage = () => {
       return formStatus === 'subsanacion';
   };
 
+  const isForm2BEnabled = formsStatus.form2A.hasEnviada;
+
+  const getBannerConfig = (estado) => {
+    switch(estado) {
+      case 'subsanacion': return { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-800', title: '⚠ Corrección Requerida' };
+      case 'rechazada': return { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-800', title: '❌ Postulación Rechazada' };
+      case 'aprobada': return { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-800', title: '✅ Postulación Aprobada' };
+      case 'revisando': return { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-800', title: '🔍 En Revisión' };
+      case 'enviada':
+      default: return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-800', title: 'ℹ Postulación Enviada' };
+    }
+  };
+
+  const bannerConfig = existingPostulacion ? getBannerConfig(existingPostulacion.estado) : null;
+
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -200,21 +215,31 @@ const PostularMainPage = () => {
         </div>
 
         {/* Status Banner */}
-        {existingPostulacion && (
-            <div className={`rounded-lg p-4 mb-8 text-center border shadow-sm ${existingPostulacion.estado === 'subsanacion' ? 'bg-orange-50 border-orange-200 text-orange-800' : 'bg-blue-50 border-blue-200 text-blue-800'}`}>
-                <h3 className="font-bold text-lg">
-                    {existingPostulacion.estado === 'subsanacion' ? '⚠ Corrección Requerida' : 'ℹ Postulación Enviada'}
+        {existingPostulacion && bannerConfig && (
+            <div className={`rounded-lg p-6 mb-8 text-center border shadow-sm ${bannerConfig.bg} ${bannerConfig.border} ${bannerConfig.text}`}>
+                <h3 className="font-bold text-xl mb-2">
+                    {bannerConfig.title}
                 </h3>
-                <p className="text-sm mt-1">
+                <p className="text-sm">
                     {existingPostulacion.estado === 'subsanacion' 
                         ? 'El administrador ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
                         : `Tu postulación fue enviada el ${formatDate(existingPostulacion.fecha_envio)}. Estado actual: ${existingPostulacion.estado.toUpperCase()}`
                     }
                 </p>
+                
+                {(existingPostulacion.estado === 'subsanacion' || existingPostulacion.estado === 'rechazada') && existingPostulacion.comentarios_admin && (
+                    <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
+                        <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del Inspector:</p>
+                        <p className="text-sm text-gray-800 whitespace-pre-wrap">{existingPostulacion.comentarios_admin}</p>
+                    </div>
+                )}
+
                 {existingPostulacion.estado === 'subsanacion' && (
-                    <button onClick={handleCrearPostulacionFinal} disabled={enviando} className="mt-3 bg-yellow-600 hover:bg-yellow-950 text-white font-bold py-2 px-6 rounded shadow">
-                        {enviando ? 'Enviando...' : 'Enviar Correcciones'}
-                    </button>
+                    <div className="mt-5">
+                        <button onClick={handleCrearPostulacionFinal} disabled={enviando} className="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-8 rounded-full shadow transition-transform hover:scale-105">
+                            {enviando ? 'Enviando...' : 'Volver a Enviar Postulación'}
+                        </button>
+                    </div>
                 )}
             </div>
         )}
@@ -234,7 +259,7 @@ const PostularMainPage = () => {
                 <p className="text-sm text-gray-600 mb-4">Formulario general de postulación.</p>
               </div>
 
-              {formsStatus.form2A.hasEnviada ? (
+              {formsStatus.form2A.hasEnviada || globalLock ? (
                 <div className="bg-green-50 border border-green-200 rounded p-4 text-center">
                     <span className="text-3xl block mb-2">✅</span>
                     <p className="text-green-800 font-bold">Listo</p>
@@ -271,10 +296,19 @@ const PostularMainPage = () => {
                 <p className="text-sm text-gray-600 mb-4">Proyecto de infraestructura.</p>
               </div>
 
-              {formsStatus.form2B.hasEnviada ? (
+              {formsStatus.form2B.hasEnviada || globalLock ? (
                 <div className="bg-green-50 border border-green-200 rounded p-4 text-center">
                     <span className="text-3xl block mb-2">✅</span>
                     <p className="text-green-800 font-bold">Listo</p>
+                </div>
+              ) : !isForm2BEnabled ? (
+                <div className="text-center">
+                  <div className="bg-orange-50 border border-orange-200 rounded p-3 mb-4 text-orange-800 text-sm">
+                    ⚠️ Debe completar y enviar el Formulario F-2.A antes de comenzar este anexo.
+                  </div>
+                  <button disabled className="w-full bg-gray-300 text-gray-500 font-bold py-2 px-4 rounded cursor-not-allowed">
+                    Comenzar Formulario
+                  </button>
                 </div>
               ) : formsStatus.form2B.hasDraft ? (
                 <div>
@@ -302,7 +336,7 @@ const PostularMainPage = () => {
         </div>
 
         {/* Detail Button */}
-        {(formsStatus.form2A.hasEnviada || formsStatus.form2B.hasEnviada) && (
+        {(formsStatus.form2A.hasEnviada || formsStatus.form2B.hasEnviada || globalLock) && (
             <div className="flex justify-center mb-8">
                 <button onClick={() => navigate(`/detalle-postulacion/${concursoId}`)} className="flex items-center gap-2 text-blue-600 bg-white border border-blue-200 px-6 py-3 rounded-full shadow-sm hover:bg-blue-50 transition-all font-medium">
                     <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>

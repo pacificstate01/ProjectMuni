@@ -185,12 +185,12 @@ const Form2ALayout = () => {
       if (response.status === 201 || response.status === 200) {
         await Swal.fire({
           title: "¡Formulario 2A enviado!",
-          text: "El formulario ha sido enviado correctamente. Será redirigido al Formulario 2B.",
+          text: "El formulario ha sido enviado correctamente.",
           icon: "success",
-          confirmButtonText: "Continuar a Formulario 2B",
+          confirmButtonText: "Volver al Menú",
           confirmButtonColor: "#3085d6",
         });
-        navigate(`/form2b/${concursoId}/paso1`);
+        navigate(`/postulacionmenu/${concursoId}`);
       }
     } catch (error) {
       await Swal.fire({

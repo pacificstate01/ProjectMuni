@@ -13,7 +13,8 @@ const EditConcurso = () => {
         tipo: "ordinario",
         fecha_apertura: "",
         fecha_cierre: "",
-        estado: "activo"
+        estado: "activo",
+        hasPostulations: false
     });
     
     const [loading, setLoading] = useState(true);
@@ -33,7 +34,8 @@ const EditConcurso = () => {
                 tipo: data.tipo || "ordinario",
                 fecha_apertura: data.fecha_apertura ? data.fecha_apertura.split('T')[0] : "",
                 fecha_cierre: data.fecha_cierre ? data.fecha_cierre.split('T')[0] : "",
-                estado: data.estado || "activo"
+                estado: data.estado || "activo",
+                hasPostulations: data.total_postulaciones > 0
             });
         } catch (err) {
             console.error("Error loading concurso:", err);
@@ -213,8 +215,11 @@ const EditConcurso = () => {
                                 className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                 disabled={saving}
                             >
-                                <option value="activo">Activo</option>
-                                <option value="cerrado">Cerrado</option>
+                                {(!formData.hasPostulations || formData.estado === 'borrador') && (
+                                    <option value="borrador">Borrador (Invisible al público)</option>
+                                )}
+                                <option value="activo">Activo (Abierto a postulaciones)</option>
+                                <option value="cancelado">Cancelado</option>
                                 <option value="finalizado">Finalizado</option>
                             </select>
                         </div>

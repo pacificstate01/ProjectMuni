@@ -22,6 +22,12 @@ export const AuthProvider = ({ children }) => {
       const userResponse = await authAPI.getUserInfo();
       const userData = userResponse.data;
       
+      if (userData.is_superuser || userData.is_inspector || userData.can_create_admins) {
+        localStorage.removeItem('access_token');
+        localStorage.removeItem('refresh_token');
+        return { success: false, error: "Esta cuenta pertenece a un Administrador o Inspector. Por favor ingrese a través del Portal de Administración." };
+      }
+      
       setUser(userData);
       localStorage.setItem('user', JSON.stringify(userData));
       

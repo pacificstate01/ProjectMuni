@@ -33,6 +33,9 @@ class Form2AViewSet(viewsets.ModelViewSet):
         if not (user.is_superuser or user.is_staff or user.can_create_admins):
             if obj.user != user:
                 raise PermissionDenied('No tiene permisos para modificar este formulario.')
+                
+            if request.method in ['PUT', 'PATCH'] and obj.estado not in ['borrador', 'subsanacion']:
+                raise PermissionDenied('Este formulario ya ha sido enviado y no puede ser modificado.')
 
     def destroy(self, request, *args, **kwargs):
         """Only admins can delete form submissions."""
@@ -124,6 +127,9 @@ class Form2BViewSet(viewsets.ModelViewSet):
         if not (user.is_superuser or user.is_staff or user.can_create_admins):
             if obj.user != user:
                 raise PermissionDenied('No tiene permisos para modificar este formulario.')
+                
+            if request.method in ['PUT', 'PATCH'] and obj.estado not in ['borrador', 'subsanacion']:
+                raise PermissionDenied('Este formulario ya ha sido enviado y no puede ser modificado.')
 
     def destroy(self, request, *args, **kwargs):
         """Only admins can delete form submissions."""

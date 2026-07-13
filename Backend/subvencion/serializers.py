@@ -42,6 +42,10 @@ class UpsertFormSerializerMixin:
             ).first()
             
             if existing:
+                # Security Check: Prevent modification of submitted forms
+                if existing.estado not in ['borrador', 'subsanacion']:
+                    raise serializers.ValidationError({"detail": "Este formulario ya ha sido enviado y no puede ser modificado."})
+                    
                 for key, value in validated_data.items():
                     setattr(existing, key, value)
                 existing.save()

@@ -31,9 +31,13 @@ class ConcursoViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         """Restrict write actions to admin/inspector users."""
         if self.action in ['create', 'update', 'partial_update', 'destroy']:
-            return [IsAuthenticated(), permissions.IsAdminUser()]
+            class IsAdminOrInspector(permissions.BasePermission):
+                def has_permission(self, request, view):
+                    u = request.user
+                    return u and u.is_authenticated and (u.is_superuser or getattr(u, 'is_inspector', False) or getattr(u, 'can_create_admins', False))
+            return [IsAuthenticated(), IsAdminOrInspector()]
         return [IsAuthenticated()]
-    
+
     def check_object_permissions(self, request, obj):
         """Additional check: only superusers, inspectors, or jefes can modify concursos."""
         super().check_object_permissions(request, obj)

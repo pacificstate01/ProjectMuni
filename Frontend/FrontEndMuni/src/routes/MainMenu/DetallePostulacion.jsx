@@ -11,6 +11,7 @@ const DetallePostulacion = () => {
   const [form2B, setForm2B] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeForm, setActiveForm] = useState("2A");
+  const [errorMsg, setErrorMsg] = useState(null);
 
   // --- DICTIONARY: Translates DB keys to Human Text ---
   const LABELS = {
@@ -67,11 +68,20 @@ const DetallePostulacion = () => {
         formsAPI.getForm2BDrafts(concursoId),
       ]);
 
-      setForm2A(getLatest(f2aRes));
-      setForm2B(getLatest(f2bRes));
+      const f2aLatest = getLatest(f2aRes);
+      const f2bLatest = getLatest(f2bRes);
+      
+      setForm2A(f2aLatest);
+      setForm2B(f2bLatest);
+
+      // Debugging: Show if they are empty
+      if (!f2aLatest && !f2bLatest) {
+        setErrorMsg("Debug Info: The backend returned empty arrays for both forms.");
+      }
 
     } catch (error) {
       console.error("Error fetching details:", error);
+      setErrorMsg("Fetch Error: " + (error.message || JSON.stringify(error)));
     } finally {
       setLoading(false);
     }
@@ -253,6 +263,11 @@ const DetallePostulacion = () => {
         </div>
 
         {/* Content */}
+        {errorMsg && (
+          <div className="bg-red-50 text-red-600 p-4 mb-4 rounded border border-red-200">
+            {errorMsg}
+          </div>
+        )}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden min-h-[500px]">
             <div className="flex border-b border-gray-200 bg-gray-50">
                 <button onClick={() => setActiveForm("2A")} className={`flex-1 py-4 text-center text-sm font-medium transition-colors ${activeForm === '2A' ? 'bg-white border-t-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100'}`}>Formulario F-2.A</button>

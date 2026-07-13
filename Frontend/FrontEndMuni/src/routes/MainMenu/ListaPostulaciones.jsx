@@ -132,6 +132,31 @@ const ListaPostulaciones = () => {
       ]);
 
       const formsByConcurso = {};
+      let postulacionesMap = {};
+
+      try {
+        const postRes = await postulacionAPI.getMyPostulaciones();
+        const postList = postRes.data?.results || postRes.data || [];
+        if (Array.isArray(postList)) {
+          postList.forEach((p) => {
+            const concursoId = p.concurso;
+            if (!formsByConcurso[concursoId]) {
+              formsByConcurso[concursoId] = {
+                concurso_id: concursoId,
+                form2a: [],
+                form2b: [],
+                concurso_info: null,
+              };
+            }
+            postulacionesMap[String(p.concurso)] = {
+              codigo_folio: p.codigo_folio || null,
+              estado_real: p.estado || "borrador"
+            };
+          });
+        }
+      } catch (err) {
+        console.error("Error fetching postulaciones", err);
+      }
 
       const form2aData = Array.isArray(form2aResponse.data)
         ? form2aResponse.data
@@ -189,26 +214,17 @@ const ListaPostulaciones = () => {
         })
       );
 
-      let postulacionesMap = {};
-      try {
-        const postRes = await postulacionAPI.getMyPostulaciones();
-        const postList = postRes.data?.results || postRes.data || [];
-        if (Array.isArray(postList)) {
-          postList.forEach((p) => {
-            postulacionesMap[String(p.concurso)] = p.codigo_folio || null;
-          });
-        }
-      } catch {
-        // Ignorar error
-      }
+      // postulacionesAPI fetch was moved up
 
       const concursoResponses = await Promise.all(concursoPromises);
 
       const result = concursoIds.map((id, index) => {
         const concursoInfo = concursoResponses[index]?.data;
         const formsForConcurso = formsByConcurso[id];
+        const postMeta = postulacionesMap[String(id)];
 
-        const estado = calculateOverallStatus(formsForConcurso);
+        const calculatedStatus = calculateOverallStatus(formsForConcurso);
+        const estado = (postMeta?.estado_real && postMeta.estado_real !== "borrador") ? postMeta.estado_real : calculatedStatus;
 
         const terminalStates = [
           "enviada",
@@ -245,7 +261,7 @@ const ListaPostulaciones = () => {
           ),
           total_forms:
             formsForConcurso.form2a.length + formsForConcurso.form2b.length,
-          codigo_folio: postulacionesMap[String(id)] || null,
+          codigo_folio: postMeta?.codigo_folio || null,
         };
       });
 
@@ -370,20 +386,24 @@ const ListaPostulaciones = () => {
       </span>
     );
   };
-  const getFormLabel = (isCompleted, isSubsanacion, isDraft) => {
+  const getFormLabel = (isCompleted, isSubsanacion, isDraft, count, overallEstado) => {
+    // If the overall Postulacion is already enviada, aprobada, adjudicada, or revisando, 
+    // force the UI to show 'Completado' even if the user bypassed form creation during testing.
+    const isLockedState = overallEstado && !['borrador', 'subsanacion'].includes(overallEstado);
+
     if (isSubsanacion)
       return (
         <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-orange-100 text-orange-800 font-bold">
           Corregir
         </span>
       );
-    if (isCompleted)
+    if (isCompleted || isLockedState)
       return (
         <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-green-100 text-green-800">
           Completado
         </span>
       );
-    if (isDraft)
+    if (isDraft || (count && count > 0))
       return (
         <span className="inline-flex items-center px-2 py-1 rounded text-xs bg-yellow-100 text-yellow-800">
           Borrador
@@ -821,7 +841,8 @@ const ListaPostulaciones = () => {
                                     item.form2a_completado,
                                     item.form2a_subsanacion,
                                     item.form2a_borrador,
-                                    item.form2a_count
+                                    item.form2a_count,
+                                    item.estado
                                   )}
                                 </div>
                                 <div className="flex items-center gap-1">
@@ -832,7 +853,8 @@ const ListaPostulaciones = () => {
                                     item.form2b_completado,
                                     item.form2b_subsanacion,
                                     item.form2b_borrador,
-                                    item.form2b_count
+                                    item.form2b_count,
+                                    item.estado
                                   )}
                                 </div>
                               </div>

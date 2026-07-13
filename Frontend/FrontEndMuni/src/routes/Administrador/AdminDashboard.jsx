@@ -371,7 +371,8 @@ const AdminDashboard = () => {
                       </p>
                     ) : (
                       concursos.map((concurso) => {
-                        const isGreyedOut = !concurso.activo;
+                        // Only grey out finalized or cancelled contests. Borrador stays active.
+                        const isGreyedOut = concurso.estado === 'finalizado' || concurso.estado === 'cancelado';
                         // 1. CHECK: Does it have postulations?
                         const hasPostulations =
                           concurso.total_postulaciones > 0;
@@ -395,9 +396,9 @@ const AdminDashboard = () => {
                                   }`}
                                 >
                                   {concurso.nombre}
-                                  {isGreyedOut && (
+                                  {concurso.estado !== 'activo' && (
                                     <span className="ml-2 text-xs uppercase text-gray-500">
-                                      (Cerrado)
+                                      ({concurso.estado})
                                     </span>
                                   )}
                                 </h3>
@@ -426,12 +427,16 @@ const AdminDashboard = () => {
                                   </span>
                                   <span
                                     className={`px-2 py-1 rounded text-xs font-bold ${
-                                      concurso.activo
+                                      concurso.estado === 'activo'
                                         ? "bg-green-100 text-green-800"
-                                        : "bg-gray-200 text-gray-600"
+                                        : concurso.estado === 'borrador'
+                                        ? "bg-yellow-100 text-yellow-800"
+                                        : concurso.estado === 'finalizado'
+                                        ? "bg-blue-100 text-blue-800"
+                                        : "bg-red-100 text-red-800"
                                     }`}
                                   >
-                                    {concurso.activo ? "Activo" : "Inactivo"}
+                                    {concurso.estado.charAt(0).toUpperCase() + concurso.estado.slice(1)}
                                   </span>
                                   <span className="text-blue-600 font-medium">
                                     {concurso.total_postulaciones} postulaciones
