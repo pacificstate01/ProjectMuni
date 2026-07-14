@@ -22,6 +22,16 @@ const ChangePasswordPage = () => {
     setShowPassword((prev) => ({ ...prev, [field]: !prev[field] }));
   };
 
+  const validatePassword = (password) => {
+    const errors = [];
+    if (password.length < 8) errors.push("al menos 8 caracteres");
+    if (!/(?=.*[a-z])/.test(password)) errors.push("una letra minúscula");
+    if (!/(?=.*[A-Z])/.test(password)) errors.push("una letra mayúscula");
+    if (!/(?=.*\d)/.test(password)) errors.push("un número");
+    if (!/(?=.*[@$!%*?&])/.test(password)) errors.push("un carácter especial (@$!%*?&)");
+    return errors;
+  };
+
   const handleChange = (e) => {
     setFormData({
       ...formData,
@@ -38,8 +48,9 @@ const ChangePasswordPage = () => {
       return;
     }
 
-    if (formData.new_password.length < 8) {
-      setError("La nueva contraseña debe tener al menos 8 caracteres");
+    const passwordErrors = validatePassword(formData.new_password);
+    if (passwordErrors.length > 0) {
+      setError(`La contraseña debe contener: ${passwordErrors.join(', ')}`);
       return;
     }
 
@@ -185,6 +196,18 @@ const ChangePasswordPage = () => {
                   )}
                 </button>
               </div>
+            </div>
+
+            {/* Password Requirements */}
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+              <h4 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h4>
+              <ul className="text-xs text-blue-700 space-y-1">
+                <li className={formData.new_password.length >= 8 ? 'text-green-600 font-bold' : ''}>✓ Al menos 8 caracteres</li>
+                <li className={/(?=.*[a-z])/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos una letra minúscula</li>
+                <li className={/(?=.*[A-Z])/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos una letra mayúscula</li>
+                <li className={/(?=.*\d)/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos un número</li>
+                <li className={/(?=.*[@$!%*?&])/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos un carácter especial (@$!%*?&)</li>
+              </ul>
             </div>
 
             <div>
