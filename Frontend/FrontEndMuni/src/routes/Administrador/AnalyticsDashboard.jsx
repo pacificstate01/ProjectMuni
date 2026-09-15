@@ -3,18 +3,18 @@ import { useNavigate } from "react-router-dom";
 import { analyticsAPI, adminAPI } from "../../services/api";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
-  PieChart, Pie, Cell,
+  PieChart, Pie, Cell, Label,
   Area, AreaChart,
 } from "recharts";
 
-// Enterprise-grade muted palette
+// Corporate / Municipal aligned modern palette
 const STATUS_COLORS = {
-  borrador: "#6B7280",
-  enviada: "#2563EB",
-  revisando: "#D97706",
-  aprobada: "#059669",
-  rechazada: "#DC2626",
-  subsanacion: "#7C3AED",
+  borrador: "#64748B",     // Slate 500 (Soft neutral)
+  enviada: "#0EA5E9",      // Sky 500 (Municipal blue)
+  revisando: "#F59E0B",    // Amber 500 (Warm yellow/gold)
+  aprobada: "#10B981",     // Emerald 500 (Clean green)
+  rechazada: "#F43F5E",    // Rose 500 (Soft red)
+  subsanacion: "#8B5CF6",  // Violet 500 (Distinct purple)
 };
 
 const AnalyticsDashboard = () => {
@@ -26,27 +26,53 @@ const AnalyticsDashboard = () => {
   const [timelineData, setTimelineData] = useState([]);
   const [formInsights, setFormInsights] = useState(null);
   const [concursos, setConcursos] = useState([]);
-  const [exportConcurso, setExportConcurso] = useState("");
-  const [exportYears, setExportYears] = useState([]); // Array for multi-select
-  const [exportEstados, setExportEstados] = useState([]); // Array for multi-select
-  const [exportFechaDesde, setExportFechaDesde] = useState("");
-  const [exportFechaHasta, setExportFechaHasta] = useState("");
+  const [filterConcurso, setFilterConcurso] = useState("");
+  const [filterYears, setFilterYears] = useState([]); // Array for multi-select
+  const [filterFechaDesde, setFilterFechaDesde] = useState("");
+  const [filterFechaHasta, setFilterFechaHasta] = useState("");
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState(null);
 
-  useEffect(() => { loadAllData(); }, []);
+  // Modal State
+  const [modalState, setModalState] = useState({ open: false, title: '', estado: '' });
+  const [modalData, setModalData] = useState([]);
+  const [modalLoading, setModalLoading] = useState(false);
+
+  const handlePieClick = async (entry) => {
+    setModalState({ open: true, title: `Postulaciones - ${entry.label}`, estado: entry.estado });
+    setModalLoading(true);
+    try {
+      const params = { estado: entry.estado };
+      if (filterConcurso) params.concurso = filterConcurso; // Depending on API naming
+      if (filterYears.length > 0) params.years = filterYears.join(",");
+      if (filterFechaDesde) params.fecha_desde = filterFechaDesde;
+      if (filterFechaHasta) params.fecha_hasta = filterFechaHasta;
+      const result = await adminAPI.getPostulaciones(params);
+      setModalData(result?.results || result || []);
+    } catch (err) {
+      console.error("Error fetching postulaciones for modal:", err);
+    } finally {
+      setModalLoading(false);
+    }
+  };
 
   const loadAllData = async () => {
     setLoading(true);
     setError(null);
     try {
+      const params = {};
+      if (filterConcurso) params.concurso = filterConcurso;
+      if (filterYears.length > 0) params.years = filterYears.join(",");
+      if (filterFechaDesde) params.fecha_desde = filterFechaDesde;
+      if (filterFechaHasta) params.fecha_hasta = filterFechaHasta;
+
       const [dashData, concursoData, statusData, timeData, insightsData, concursosData] =
         await Promise.all([
-          analyticsAPI.getDashboard(),
-          analyticsAPI.getPostulacionesPorConcurso(),
-          analyticsAPI.getStatusDistribution(),
-          analyticsAPI.getTimeline(),
-          analyticsAPI.getFormInsights(),
+          analyticsAPI.getDashboard(params),
+          analyticsAPI.getPostulacionesPorConcurso(params),
+          analyticsAPI.getStatusDistribution(params),
+          analyticsAPI.getTimeline(params),
+          analyticsAPI.getFormInsights(params),
           adminAPI.getConcursos(),
         ]);
       setDashboard(dashData);
@@ -64,15 +90,19 @@ const AnalyticsDashboard = () => {
     }
   };
 
+  // Add an effect to reload data when filters change
+  useEffect(() => {
+    loadAllData();
+  }, [filterConcurso, filterYears, filterFechaDesde, filterFechaHasta]);
+
   const handleExportCSV = async () => {
     setExporting(true);
     try {
       const params = {};
-      if (exportConcurso) params.concurso = exportConcurso;
-      if (exportYears.length > 0) params.years = exportYears.join(",");
-      if (exportEstados.length > 0) params.estados = exportEstados.join(",");
-      if (exportFechaDesde) params.fecha_desde = exportFechaDesde;
-      if (exportFechaHasta) params.fecha_hasta = exportFechaHasta;
+      if (filterConcurso) params.concurso = filterConcurso;
+      if (filterYears.length > 0) params.years = filterYears.join(",");
+      if (filterFechaDesde) params.fecha_desde = filterFechaDesde;
+      if (filterFechaHasta) params.fecha_hasta = filterFechaHasta;
       const response = await analyticsAPI.exportCSV(params);
       const blob = new Blob([response.data], { type: "text/csv" });
       const url = window.URL.createObjectURL(blob);
@@ -94,11 +124,10 @@ const AnalyticsDashboard = () => {
     setExporting(true);
     try {
       const params = {};
-      if (exportConcurso) params.concurso = exportConcurso;
-      if (exportYears.length > 0) params.years = exportYears.join(",");
-      if (exportEstados.length > 0) params.estados = exportEstados.join(",");
-      if (exportFechaDesde) params.fecha_desde = exportFechaDesde;
-      if (exportFechaHasta) params.fecha_hasta = exportFechaHasta;
+      if (filterConcurso) params.concurso = filterConcurso;
+      if (filterYears.length > 0) params.years = filterYears.join(",");
+      if (filterFechaDesde) params.fecha_desde = filterFechaDesde;
+      if (filterFechaHasta) params.fecha_hasta = filterFechaHasta;
       const response = await analyticsAPI.exportExcel(params);
       const blob = new Blob([response.data], {
         type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -179,6 +208,21 @@ const AnalyticsDashboard = () => {
   const tasaAprobacion = dashboard?.tasa_aprobacion || 0;
   const tasaRechazo = dashboard?.tasa_rechazo || 0;
 
+  // Perfect Math Logic for the Funnel
+  const enviadas = dashboard?.enviadas_pendientes || 0;
+  const revisando = dashboard?.revisando || 0;
+  const subsanacion = dashboard?.en_subsanacion || 0;
+  const aprobadas = dashboard?.aprobadas || 0;
+  const rechazadas = dashboard?.rechazadas || 0;
+
+  const porRevisar = enviadas + revisando; // Todo lo que la Muni tiene que mirar
+  const totalEvaluadas = aprobadas + rechazadas; // Todo lo que ya tiene dictamen final
+  const totalRecibidas = porRevisar + subsanacion + totalEvaluadas; // El 100% de lo que entró a la Muni (excluye borradores)
+
+  // Indice de Errores (Subsanaciones Históricas)
+  const totalSubsanacionesHistoricas = (formInsights?.subsanacion_by_form?.form2a || 0) + (formInsights?.subsanacion_by_form?.form2b || 0);
+  const tasaErrores = totalRecibidas > 0 ? Math.round((totalSubsanacionesHistoricas / totalRecibidas) * 100) : 0;
+
   return (
     <div className="min-h-screen bg-gray-100">
       {/* ── HEADER ── */}
@@ -192,11 +236,17 @@ const AnalyticsDashboard = () => {
                 <p className="text-xs text-gray-500">SECPLAN — Municipalidad de Arica</p>
               </div>
             </div>
-            <div className="flex items-center space-x-2">
-              <button onClick={() => navigate("/admin/dashboard")} className="px-4 py-1.5 text-sm text-gray-600 hover:text-gray-900 border border-gray-300 hover:border-gray-400 rounded transition-colors">
+            <div className="flex items-center space-x-3">
+              <button 
+                onClick={() => navigate("/admin/dashboard")} 
+                className="px-4 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 hover:text-gray-900 rounded-lg text-sm font-medium transition-all shadow-sm"
+              >
                 ← Volver al Panel
               </button>
-              <button onClick={handleLogout} className="px-4 py-1.5 text-sm text-gray-400 hover:text-red-600 transition-colors">
+              <button 
+                onClick={handleLogout} 
+                className="px-4 py-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 hover:border-red-200 rounded-lg text-sm font-medium transition-colors shadow-sm"
+              >
                 Cerrar sesión
               </button>
             </div>
@@ -206,157 +256,319 @@ const AnalyticsDashboard = () => {
 
       <div className="max-w-7xl mx-auto px-6 py-6 space-y-5">
 
-        {/* ── ROW 1: PRIORITY KPIs ── */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {/* Pendientes — muted warning yellow */}
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-5 border-l-4 border-l-amber-500">
-            <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-2">Pendientes de Revisión</p>
-            <p className="text-3xl font-bold text-gray-900 tabular-nums">{dashboard?.enviadas_pendientes || 0}</p>
-            <p className="text-xs text-amber-600 mt-1">postulaciones esperando evaluación</p>
-          </div>
-          {/* Subsanación — muted light purple */}
-          <div className="bg-purple-50 border border-purple-200 rounded-lg p-5 border-l-4 border-l-purple-400">
-            <p className="text-xs font-semibold text-purple-700 uppercase tracking-wide mb-2">En Subsanación</p>
-            <p className="text-3xl font-bold text-gray-900 tabular-nums">{dashboard?.en_subsanacion || 0}</p>
-            <p className="text-xs text-purple-600 mt-1">plazo de 15 días para corregir</p>
-          </div>
-          <KPICard
-            label="Tiempo Promedio de Revisión"
-            value={dashboard?.promedio_revision_dias != null ? `${dashboard.promedio_revision_dias} días` : "—"}
-            accent="border-slate-500"
-            sub="desde envío hasta dictamen"
-          />
-        </div>
-
-        {/* ── ROW 2: ALL STATUS BREAKDOWN WITH PERCENTAGES ── */}
-        <div className="bg-white border border-gray-200 rounded-lg p-5">
-          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Desglose por Estado</h3>
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-            <StatusMetric label="Enviadas" count={dashboard?.enviadas_pendientes || 0} pct={dashboard?.tasa_enviadas || 0} dotColor="bg-blue-600" />
-            <StatusMetric label="En Revisión" count={dashboard?.revisando || 0} pct={dashboard?.tasa_revisando || 0} dotColor="bg-amber-600" />
-            <StatusMetric label="Subsanación" count={dashboard?.en_subsanacion || 0} pct={dashboard?.tasa_subsanacion || 0} dotColor="bg-violet-600" />
-            <StatusMetric label="Aprobadas" count={dashboard?.aprobadas || 0} pct={dashboard?.tasa_aprobacion || 0} dotColor="bg-emerald-600" />
-            <StatusMetric label="Rechazadas" count={dashboard?.rechazadas || 0} pct={dashboard?.tasa_rechazo || 0} dotColor="bg-red-600" />
-            <StatusMetric label="Borrador" count={dashboard?.borrador || 0} pct={dashboard?.tasa_borrador || 0} dotColor="bg-gray-500" />
-          </div>
-        </div>
-
-        {/* ── ROW 3: TOTALS ── */}
-        <div className="grid grid-cols-2 gap-4">
-          <MetricCard label="Total Postulaciones" value={dashboard?.total_postulaciones || 0} />
-          <MetricCard label="Concursos" value={`${dashboard?.concursos_activos || 0} / ${dashboard?.concursos_total || 0}`} sub="activos / totales" />
-        </div>
-
-        {/* ── ROW 3: USERS ── */}
-        <div className="grid grid-cols-2 gap-4">
-          <div className="bg-white border border-gray-200 rounded-lg p-4 flex items-center space-x-4">
-            <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
-              <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" /></svg>
-            </div>
+        {/* ── ROW 0: INTERACTIVE FILTERS ── */}
+        <div className="bg-white border border-gray-200 rounded-xl p-6 shadow-sm">
+          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
             <div>
-              <p className="text-xl font-semibold text-gray-900">{dashboard?.usuarios_activos_30d || 0}</p>
-              <p className="text-xs text-gray-500">Usuarios activos <span className="text-gray-400">(últimos 30 días)</span></p>
+              <h3 className="text-lg font-bold text-gray-800 tracking-tight">Filtros de Análisis</h3>
+              <p className="text-sm text-gray-500 mt-1">Refina los datos del panel en tiempo real</p>
+            </div>
+            <div className="flex gap-2">
+                <button onClick={handleExportCSV} disabled={exporting}
+                  className="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded-md transition-colors text-sm font-medium disabled:opacity-50 flex items-center space-x-2">
+                  <span>{exporting ? "Generando..." : "Descargar CSV"}</span>
+                </button>
+                <button onClick={handleExportExcel} disabled={exporting}
+                  className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors text-sm font-medium disabled:opacity-50 flex items-center space-x-2">
+                  <span>{exporting ? "Generando..." : "Descargar Reporte Excel"}</span>
+                </button>
             </div>
           </div>
-          <div className="bg-white border border-gray-200 rounded-lg p-4 flex items-center space-x-4">
-            <div className="h-10 w-10 bg-slate-100 rounded-lg flex items-center justify-center">
-              <svg className="w-5 h-5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M18 18.72a9.094 9.094 0 003.741-.479 3 3 0 00-4.682-2.72m.94 3.198l.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0112 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 016 18.719m12 0a5.971 5.971 0 00-.941-3.197m0 0A5.995 5.995 0 0012 12.75a5.995 5.995 0 00-5.058 2.772m0 0a3 3 0 00-4.681 2.72 8.986 8.986 0 003.74.477m.94-3.197a5.971 5.971 0 00-.94 3.197M15 6.75a3 3 0 11-6 0 3 3 0 016 0zm6 3a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0zm-13.5 0a2.25 2.25 0 11-4.5 0 2.25 2.25 0 014.5 0z" /></svg>
-            </div>
+          
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div>
-              <p className="text-xl font-semibold text-gray-900">{dashboard?.total_usuarios || 0}</p>
-              <p className="text-xs text-gray-500">Usuarios registrados</p>
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Años</label>
+              <div className="flex flex-wrap gap-2">
+                 {availableYears.map(year => (
+                    <button 
+                      key={year} 
+                      onClick={() => handleMultiSelectToggle(year, filterYears, setFilterYears)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors border ${filterYears.includes(year) ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300'}`}
+                    >
+                      {year}
+                    </button>
+                 ))}
+              </div>
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Rango de Fechas</label>
+              <div className="flex items-center space-x-2">
+                <input type="date" value={filterFechaDesde} onChange={(e) => setFilterFechaDesde(e.target.value)}
+                  className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none" />
+                <span className="text-gray-400">-</span>
+                <input type="date" value={filterFechaHasta} onChange={(e) => setFilterFechaHasta(e.target.value)}
+                  className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none" />
+              </div>
+            </div>
+          </div>
+          
+          <div className="border-t border-gray-100 pt-5">
+            <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Concurso Específico</label>
+            <select value={filterConcurso} onChange={(e) => setFilterConcurso(e.target.value)}
+              className="w-full max-w-md px-4 py-2 border border-gray-300 rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none bg-gray-50 hover:bg-white cursor-pointer">
+              <option value="">Todos los Concursos</option>
+              {concursos.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
+            </select>
           </div>
         </div>
 
-        {/* ── ROW 4: CHARTS ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          {/* Status Distribution */}
-          <div className="lg:col-span-2 bg-white border border-gray-200 rounded-lg p-5">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Distribución de Estados</h3>
+
+        {/* ── ROW 1: HERO DASHBOARD (Doughnut + KPIs) ── */}
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          
+          {/* MAIN GRAPHIC: Status Distribution */}
+          <div className="xl:col-span-1 bg-white border border-gray-200 rounded-xl p-6 shadow-sm flex flex-col items-center justify-center">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-2 w-full text-center">Distribución de Estados</h3>
             {statusDist.length > 0 ? (
-              <ResponsiveContainer width="100%" height={260}>
-                <PieChart>
-                  <Pie data={statusDist} cx="50%" cy="50%" innerRadius={55} outerRadius={90} paddingAngle={2} dataKey="count" nameKey="label"
-                    label={({ label, percent }) => `${label} ${(percent * 100).toFixed(0)}%`}
-                    labelLine={{ stroke: "#9CA3AF", strokeWidth: 1 }}
-                  >
-                    {statusDist.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.estado] || "#6B7280"} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value, name) => [value, name]} contentStyle={{ borderRadius: "4px", border: "1px solid #e5e7eb", fontSize: "13px" }} />
-                </PieChart>
-              </ResponsiveContainer>
+              <div className="w-full" style={{ height: '280px' }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={statusDist} cx="50%" cy="50%" innerRadius={70} outerRadius={100} paddingAngle={2} dataKey="count" nameKey="label"
+                      label={({ label, percent }) => percent > 0.05 ? `${(percent * 100).toFixed(0)}%` : null}
+                      labelLine={false}
+                    >
+                      {statusDist.map((entry, index) => (
+                        <Cell 
+                          key={`cell-${index}`} 
+                          fill={STATUS_COLORS[entry.estado] || "#6B7280"} 
+                          onClick={() => handlePieClick(entry)}
+                          style={{ cursor: "pointer" }}
+                          className="hover:opacity-80 transition-opacity"
+                        />
+                      ))}
+                      <Label value={totalRecibidas} position="center" style={{ fontSize: '36px', fontWeight: 'bold', fill: '#1F2937' }} />
+                      <Label value="TOTAL" position="center" dy={24} style={{ fontSize: '10px', fontWeight: 'bold', fill: '#6B7280', letterSpacing: '0.05em' }} />
+                    </Pie>
+                    <Tooltip formatter={(value, name) => [value, name]} contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)", fontSize: "13px" }} />
+                    <Legend verticalAlign="bottom" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
             ) : (
-              <div className="h-[260px] flex items-center justify-center text-gray-400 text-sm">Sin datos</div>
+              <div className="h-[280px] w-full flex items-center justify-center text-gray-400 text-sm bg-gray-50 rounded-lg">Sin datos</div>
             )}
           </div>
 
+          {/* PRIORITY KPIs */}
+          <div className="xl:col-span-2 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {/* Total Recibidas */}
+            <div className="bg-sky-50 border border-sky-200 rounded-xl p-5 border-l-4 border-l-sky-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
+              <p className="text-xs font-semibold text-sky-800 uppercase tracking-wide mb-2">Total Recibidas</p>
+              <p className="text-4xl font-bold text-gray-900 tabular-nums">{totalRecibidas}</p>
+              <p className="text-xs text-sky-700 mt-1">trámites ingresados a la Muni</p>
+            </div>
+            {/* Por Revisar */}
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 border-l-4 border-l-amber-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
+              <p className="text-xs font-semibold text-amber-800 uppercase tracking-wide mb-2">Pendientes de Acción</p>
+              <p className="text-4xl font-bold text-gray-900 tabular-nums">{porRevisar}</p>
+              <p className="text-xs text-amber-700 mt-1">esperando evaluación</p>
+            </div>
+            {/* Tiempo Promedio (Velocidad de Revisión) */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 border-l-4 border-l-slate-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
+              <p className="text-xs font-semibold text-slate-700 uppercase tracking-wide mb-2">Velocidad de Revisión</p>
+              <p className="text-4xl font-bold text-gray-900 tabular-nums">{dashboard?.promedio_revision_dias != null ? `${dashboard.promedio_revision_dias} d` : "—"}</p>
+              <p className="text-xs text-slate-600 mt-1">tiempo promedio por postulación</p>
+            </div>
+            {/* Tasa de Aprobación */}
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 border-l-4 border-l-emerald-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
+              <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wide mb-1">Tasa de Aprobación</p>
+              <div className="flex items-end gap-2">
+                <p className="text-4xl font-bold text-emerald-600 tabular-nums leading-none">{tasaAprobacion}%</p>
+                <p className="text-xs text-emerald-700 mb-1">del total evaluado</p>
+              </div>
+            </div>
+            {/* Tasa de Rechazo */}
+            <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 border-l-4 border-l-rose-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
+              <p className="text-xs font-semibold text-rose-800 uppercase tracking-wide mb-1">Tasa de Rechazo</p>
+              <div className="flex items-end gap-2">
+                <p className="text-4xl font-bold text-rose-600 tabular-nums leading-none">{tasaRechazo}%</p>
+                <p className="text-xs text-rose-700 mb-1">del total evaluado</p>
+              </div>
+            </div>
+            {/* Índice de Errores */}
+            <div className="bg-orange-50 border border-orange-200 rounded-xl p-5 border-l-4 border-l-orange-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
+              <p className="text-xs font-semibold text-orange-800 uppercase tracking-wide mb-1">Índice de Errores</p>
+              <div className="flex items-end gap-2">
+                <p className="text-4xl font-bold text-orange-600 tabular-nums leading-none">{tasaErrores}%</p>
+                <p className="text-xs text-orange-700 mb-1">requirieron corrección</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ── ROW 3: ABANDONMENT FUNNEL ── */}
+        {formInsights?.completion_funnel && (
+          <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-1">Análisis de Deserción (Embudo de Formularios)</h3>
+            <p className="text-xs text-gray-500 mb-6">Mide la cantidad de usuarios que inician un trámite pero lo abandonan antes de enviarlo (quedan estancados en estado borrador).</p>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+              {/* Form 2A */}
+              {(() => {
+                const total2A = formInsights.completion_funnel.form2a_borradores + formInsights.completion_funnel.form2a_enviadas;
+                const desercionPct2A = total2A > 0 ? Math.round((formInsights.completion_funnel.form2a_borradores / total2A) * 100) : 0;
+                return (
+                  <div className="bg-gray-50 rounded-xl p-5 border border-gray-200 transition-all hover:shadow-md">
+                    <div className="flex justify-between items-end mb-3">
+                      <span className="text-sm font-semibold text-gray-800">Formulario 2A</span>
+                      <div className="text-right">
+                        <span className="text-3xl font-bold text-blue-600 tabular-nums leading-none">{desercionPct2A}%</span>
+                        <span className="text-[10px] font-bold text-gray-500 ml-1 uppercase tracking-wider">Deserción</span>
+                      </div>
+                    </div>
+                    
+                    <div className="w-full bg-gray-200 rounded-full h-2 mb-4 overflow-hidden flex">
+                      <div className="bg-blue-500 h-2 transition-all duration-1000" style={{ width: `${100 - desercionPct2A}%` }} title="Enviados exitosamente"></div>
+                      <div className="bg-gray-300 h-2 transition-all duration-1000" style={{ width: `${desercionPct2A}%` }} title="Abandonados"></div>
+                    </div>
+                    
+                    <div className="bg-white rounded-lg border border-gray-200 p-3 text-sm text-center shadow-sm">
+                      <span className="text-gray-600">De <strong className="text-gray-900 text-base">{total2A}</strong> usuarios que iniciaron el trámite, <strong className="text-blue-600 text-base">{formInsights.completion_funnel.form2a_borradores}</strong> lo abandonaron.</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Form 2B */}
+              {(() => {
+                const total2B = formInsights.completion_funnel.form2b_borradores + formInsights.completion_funnel.form2b_enviadas;
+                const desercionPct2B = total2B > 0 ? Math.round((formInsights.completion_funnel.form2b_borradores / total2B) * 100) : 0;
+                return (
+                  <div className="bg-gray-50 rounded-xl p-5 border border-gray-200 transition-all hover:shadow-md">
+                    <div className="flex justify-between items-end mb-3">
+                      <span className="text-sm font-semibold text-gray-800">Formulario 2B</span>
+                      <div className="text-right">
+                        <span className="text-3xl font-bold text-indigo-600 tabular-nums leading-none">{desercionPct2B}%</span>
+                        <span className="text-[10px] font-bold text-gray-500 ml-1 uppercase tracking-wider">Deserción</span>
+                      </div>
+                    </div>
+                    
+                    <div className="w-full bg-gray-200 rounded-full h-2 mb-4 overflow-hidden flex">
+                      <div className="bg-indigo-500 h-2 transition-all duration-1000" style={{ width: `${100 - desercionPct2B}%` }} title="Enviados exitosamente"></div>
+                      <div className="bg-gray-300 h-2 transition-all duration-1000" style={{ width: `${desercionPct2B}%` }} title="Abandonados"></div>
+                    </div>
+                    
+                    <div className="bg-white rounded-lg border border-gray-200 p-3 text-sm text-center shadow-sm">
+                      <span className="text-gray-600">De <strong className="text-gray-900 text-base">{total2B}</strong> usuarios que iniciaron el trámite, <strong className="text-indigo-600 text-base">{formInsights.completion_funnel.form2b_borradores}</strong> lo abandonaron.</span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+
+        {/* ── ROW 4: CHARTS ── */}
+        <div className="grid grid-cols-1 gap-5">
           {/* Timeline */}
-          <div className="lg:col-span-3 bg-white border border-gray-200 rounded-lg p-5">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Postulaciones en el Tiempo</h3>
+          <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-1">Postulaciones en el Tiempo</h3>
+            <p className="text-xs text-gray-500 mb-6">Evolución histórica de trámites ingresados por mes.</p>
             {timelineData.length > 0 ? (
               <ResponsiveContainer width="100%" height={260}>
-                <AreaChart data={timelineData}>
+                <AreaChart data={timelineData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <defs>
                     <linearGradient id="colorCount" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#0EA5E9" stopOpacity={0.2} />
+                      <stop offset="5%" stopColor="#0EA5E9" stopOpacity={0.4} />
                       <stop offset="95%" stopColor="#0EA5E9" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                  <XAxis dataKey="month_label" tick={{ fontSize: 11, fill: "#6B7280" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#6B7280" }} />
-                  <Tooltip contentStyle={{ borderRadius: "4px", border: "1px solid #e5e7eb", fontSize: "13px" }} />
-                  <Area type="monotone" dataKey="count" stroke="#0EA5E9" strokeWidth={2} fillOpacity={1} fill="url(#colorCount)" name="Postulaciones" />
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                  <XAxis dataKey="month_label" tick={{ fontSize: 12, fill: "#6B7280" }} axisLine={false} tickLine={false} dy={10} />
+                  <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#6B7280" }} axisLine={false} tickLine={false} />
+                  <Tooltip 
+                    cursor={{ stroke: '#9CA3AF', strokeWidth: 1, strokeDasharray: '3 3' }} 
+                    contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)", fontSize: "13px" }} 
+                  />
+                  <Area 
+                    type="monotone" 
+                    dataKey="count" 
+                    stroke="#0EA5E9" 
+                    strokeWidth={3} 
+                    fillOpacity={1} 
+                    fill="url(#colorCount)" 
+                    name="Postulaciones" 
+                    activeDot={{ r: 6, fill: '#0EA5E9', stroke: '#fff', strokeWidth: 2 }}
+                    dot={(props) => {
+                      const { cx, cy, payload } = props;
+                      const maxVal = Math.max(...timelineData.map(d => d.count));
+                      if (payload.count === maxVal && maxVal > 0) {
+                        return (
+                          <g key={`max-dot-${payload.month_label}`}>
+                            <circle cx={cx} cy={cy} r={6} fill="#EF4444" stroke="#fff" strokeWidth={2} className="animate-pulse" />
+                            <text x={cx} y={cy - 12} textAnchor="middle" fill="#EF4444" fontSize="10" fontWeight="bold">TOP</text>
+                          </g>
+                        );
+                      }
+                      return null;
+                    }}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-[260px] flex items-center justify-center text-gray-400 text-sm">Sin datos</div>
+              <div className="h-[260px] flex items-center justify-center text-gray-400 text-sm bg-gray-50 rounded-lg">Sin datos históricos</div>
             )}
           </div>
         </div>
 
         {/* ── ROW 5: PER-CONCURSO BARS ── */}
-        <div className="bg-white border border-gray-200 rounded-lg p-5">
-          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Postulaciones por Concurso</h3>
+        <div className="bg-white border border-gray-200 rounded-lg p-6 shadow-sm">
+          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-1">Volumen de Postulaciones por Concurso</h3>
+          <p className="text-xs text-gray-500 mb-6">Distribución absoluta de trámites ordenados de mayor a menor volumen total.</p>
           {porConcurso.length > 0 ? (
-            <ResponsiveContainer width="100%" height={320}>
-              <BarChart data={porConcurso.map((c) => ({ ...c, nombre: c.nombre.length > 25 ? c.nombre.slice(0, 25) + "…" : c.nombre }))} margin={{ top: 5, right: 20, left: 10, bottom: 90 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" />
-                <XAxis dataKey="nombre" tick={{ fontSize: 10, fill: "#6B7280" }} angle={-35} textAnchor="end" height={90} interval={0} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#6B7280" }} />
-                <Tooltip contentStyle={{ borderRadius: "4px", border: "1px solid #e5e7eb", fontSize: "13px" }} />
-                <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: "20px", fontSize: "12px", fontWeight: "500", color: "#374151" }} />
+            <ResponsiveContainer width="100%" height={340}>
+              <BarChart 
+                data={[...porConcurso].map((c) => {
+                  const total = (c.enviadas || 0) + (c.revisando || 0) + (c.aprobadas || 0) + (c.rechazadas || 0) + (c.subsanacion || 0) + (c.borrador || 0);
+                  const shortName = c.nombre.length > 25 ? c.nombre.slice(0, 25) + "…" : c.nombre;
+                  return { ...c, total, shortName };
+                }).sort((a, b) => b.total - a.total)} 
+                margin={{ top: 20, right: 10, left: -20, bottom: 90 }}
+                barSize={40}
+              >
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+                <XAxis dataKey="shortName" tick={{ fontSize: 11, fill: "#6B7280" }} angle={-35} textAnchor="end" height={90} interval={0} axisLine={false} tickLine={false} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: "#6B7280" }} axisLine={false} tickLine={false} />
+                <Tooltip 
+                  cursor={{ fill: '#F9FAFB' }} 
+                  contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)", fontSize: "13px" }}
+                  formatter={(value, name) => [value, name]}
+                  labelFormatter={(label, payload) => {
+                    const data = payload && payload.length ? payload[0].payload : null;
+                    return <span className="font-bold text-gray-800">{data ? `${data.nombre} (Total: ${data.total})` : label}</span>;
+                  }}
+                />
+                <Legend verticalAlign="top" align="right" iconType="circle" wrapperStyle={{ paddingBottom: "20px", fontSize: "12px", color: "#374151" }} />
                 <Bar dataKey="enviadas" stackId="a" fill={STATUS_COLORS.enviada} name="Enviadas" />
+                <Bar dataKey="revisando" stackId="a" fill={STATUS_COLORS.revisando} name="Revisando" />
                 <Bar dataKey="aprobadas" stackId="a" fill={STATUS_COLORS.aprobada} name="Aprobadas" />
                 <Bar dataKey="rechazadas" stackId="a" fill={STATUS_COLORS.rechazada} name="Rechazadas" />
                 <Bar dataKey="subsanacion" stackId="a" fill={STATUS_COLORS.subsanacion} name="Subsanación" />
-                <Bar dataKey="borrador" stackId="a" fill={STATUS_COLORS.borrador} name="Borrador" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="borrador" stackId="a" fill={STATUS_COLORS.borrador} name="Borrador" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <div className="h-[320px] flex items-center justify-center text-gray-400 text-sm">Sin datos</div>
+            <div className="h-[340px] flex items-center justify-center text-gray-400 text-sm bg-gray-50 rounded-lg">Sin datos de volumen</div>
           )}
         </div>
 
         {/* ── ROW 6: FORM INSIGHTS ── */}
         {formInsights && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Top Institutions */}
-            <div className="lg:col-span-2 bg-white border border-gray-200 rounded-lg p-5">
+            <div className="bg-white border border-gray-200 rounded-lg p-5">
               <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Instituciones con Más Postulaciones</h3>
               {formInsights.top_institutions?.length > 0 ? (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {formInsights.top_institutions.map((inst, i) => {
                     const maxCount = formInsights.top_institutions[0]?.count || 1;
                     const pct = (inst.count / maxCount) * 100;
                     return (
                       <div key={i}>
                         <div className="flex justify-between text-sm mb-1">
-                          <span className="text-gray-700 truncate mr-2">{inst.name}</span>
-                          <span className="text-gray-500 font-medium tabular-nums">{inst.count}</span>
+                          <span className="text-gray-700 truncate mr-2 font-medium">{inst.name}</span>
+                          <span className="text-gray-500 font-bold tabular-nums">{inst.count}</span>
                         </div>
                         <div className="w-full bg-gray-100 rounded h-1.5">
                           <div className="bg-sky-500 h-1.5 rounded transition-all duration-500" style={{ width: `${pct}%` }}></div>
@@ -370,196 +582,144 @@ const AnalyticsDashboard = () => {
               )}
             </div>
 
-            {/* Right column */}
-            <div className="space-y-5">
-              {/* Subsanación by form */}
-              <div className="bg-white border border-gray-200 rounded-lg p-5">
-                <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-3">Subsanaciones por Formulario</h3>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="bg-gray-50 border border-gray-200 rounded p-3 text-center">
-                    <p className="text-2xl font-bold text-gray-800">{formInsights.subsanacion_by_form?.form2a || 0}</p>
-                    <p className="text-xs text-gray-500 mt-1">Formulario 2A</p>
+            {/* Concursos más difíciles */}
+            <div className="bg-white border border-gray-200 rounded-lg p-5">
+              <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Concursos con Mayor Tasa de Rechazo</h3>
+              {(() => {
+                const concursosDificiles = porConcurso
+                  .map(c => {
+                    const evaluadas = c.aprobadas + c.rechazadas;
+                    const tasa = evaluadas > 0 ? (c.rechazadas / evaluadas) * 100 : 0;
+                    return { ...c, tasa, evaluadas };
+                  })
+                  .filter(c => c.evaluadas > 0)
+                  .sort((a, b) => b.tasa - a.tasa)
+                  .slice(0, 5);
+                
+                if (concursosDificiles.length === 0) return <p className="text-gray-400 text-sm text-center py-8">No hay concursos con evaluaciones finalizadas</p>;
+
+                return (
+                  <div className="space-y-3">
+                    {concursosDificiles.map((c, i) => (
+                      <div key={i}>
+                        <div className="flex justify-between text-sm mb-1">
+                          <span className="text-gray-700 truncate mr-2 font-medium">{c.nombre}</span>
+                          <span className="text-rose-600 font-bold tabular-nums">{Math.round(c.tasa)}%</span>
+                        </div>
+                        <div className="w-full bg-gray-100 rounded h-1.5">
+                          <div className="bg-rose-500 h-1.5 rounded transition-all duration-500" style={{ width: `${c.tasa}%` }}></div>
+                        </div>
+                        <p className="text-[10.5px] text-gray-400 mt-1 text-right leading-none">{c.rechazadas} rechazadas de {c.evaluadas} evaluadas</p>
+                      </div>
+                    ))}
                   </div>
-                  <div className="bg-gray-50 border border-gray-200 rounded p-3 text-center">
-                    <p className="text-2xl font-bold text-gray-800">{formInsights.subsanacion_by_form?.form2b || 0}</p>
-                    <p className="text-xs text-gray-500 mt-1">Formulario 2B</p>
-                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ── MODAL: DETALLE DE ESTADOS ── */}
+      {modalState.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900/50 backdrop-blur-sm transition-opacity">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-5xl max-h-[85vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center p-5 border-b border-gray-200 bg-gray-50">
+              <h2 className="text-lg font-bold text-gray-800 tracking-tight">{modalState.title}</h2>
+              <button onClick={() => setModalState({ open: false, title: '', estado: '' })} className="text-gray-400 hover:text-gray-700 bg-white hover:bg-gray-200 rounded-full p-1.5 transition-colors">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+            <div className="p-0 flex-1 overflow-auto bg-gray-50/30">
+              {modalLoading ? (
+                <div className="flex flex-col justify-center items-center py-20">
+                  <div className="animate-spin rounded-full h-10 w-10 border-2 border-gray-300 border-t-sky-600 mb-4"></div>
+                  <p className="text-sm text-gray-500 font-medium">Cargando postulaciones...</p>
                 </div>
-              </div>
-
-              {/* Bank Distribution */}
-              <div className="bg-white border border-gray-200 rounded-lg p-5">
-                <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-3">Distribución por Banco</h3>
-                {formInsights.bank_distribution?.length > 0 ? (
-                  <div className="space-y-2">
-                    {formInsights.bank_distribution.map((bank, i) => (
-                      <div key={i} className="flex items-center justify-between py-1.5 border-b border-gray-100 last:border-0">
-                        <span className="text-sm text-gray-700">{bankNames[bank.name] || bank.name}</span>
-                        <span className="text-sm font-semibold text-gray-800 tabular-nums">{bank.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="text-gray-400 text-sm">Sin datos</p>
-                )}
-              </div>
-
-              {/* Account Type */}
-              {formInsights.account_type_distribution?.length > 0 && (
-                <div className="bg-white border border-gray-200 rounded-lg p-5">
-                  <h3 className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-3">Tipo de Cuenta</h3>
-                  <div className="space-y-2">
-                    {formInsights.account_type_distribution.map((acct, i) => (
-                      <div key={i} className="flex items-center justify-between py-1.5 border-b border-gray-100 last:border-0">
-                        <span className="text-sm text-gray-700">{acct.name}</span>
-                        <span className="text-sm font-semibold text-gray-800 tabular-nums">{acct.count}</span>
-                      </div>
-                    ))}
-                  </div>
+              ) : modalData.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm text-gray-600">
+                    <thead className="text-xs text-gray-500 uppercase bg-gray-100/80 sticky top-0 shadow-sm">
+                      <tr>
+                        <th className="px-5 py-4 font-semibold">ID</th>
+                        <th className="px-5 py-4 font-semibold">Fecha Ingreso</th>
+                        <th className="px-5 py-4 font-semibold">Concurso</th>
+                        <th className="px-5 py-4 font-semibold">Organización / Usuario</th>
+                        <th className="px-5 py-4 font-semibold text-right">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {modalData.map(item => (
+                        <tr key={item.id} className="hover:bg-sky-50/30 transition-colors group">
+                          <td className="px-5 py-4 font-medium text-gray-900">#{item.id}</td>
+                          <td className="px-5 py-4 text-gray-500">{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A'}</td>
+                          <td className="px-5 py-4">
+                            <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700">
+                              {item.concurso_nombre || 'Desconocido'}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4">
+                            <p className="text-gray-800 font-medium">{item.institucion_nombre || 'Sin nombre'}</p>
+                            <p className="text-xs text-gray-500 mt-0.5">{item.usuario_nombre}</p>
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            <button onClick={() => navigate(`/admin/evaluar/${item.id}`)} className="inline-flex items-center text-sky-600 hover:text-sky-800 font-semibold text-xs opacity-80 group-hover:opacity-100 transition-opacity">
+                              Ver Ficha <span className="ml-1">→</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-20 text-gray-400">
+                  <svg className="w-12 h-12 mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4" /></svg>
+                  <p className="text-base font-medium text-gray-500">No se encontraron postulaciones</p>
+                  <p className="text-sm mt-1">No hay trámites en este estado para los filtros actuales.</p>
                 </div>
               )}
             </div>
           </div>
-        )}
-
-        {/* ── ROW 7: COMPLETION FUNNEL ── */}
-        {formInsights?.completion_funnel && (
-          <div className="bg-white border border-gray-200 rounded-lg p-5">
-            <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Embudo de Completación</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <FunnelCard label="Form 2A — Borradores" value={formInsights.completion_funnel.form2a_borradores} />
-              <FunnelCard label="Form 2A — Enviados" value={formInsights.completion_funnel.form2a_enviadas} filled />
-              <FunnelCard label="Form 2B — Borradores" value={formInsights.completion_funnel.form2b_borradores} />
-              <FunnelCard label="Form 2B — Enviados" value={formInsights.completion_funnel.form2b_enviadas} filled />
-            </div>
-          </div>
-        )}
-
-        {/* ── ROW 8: EXPORT ── */}
-        <div className="bg-white border border-gray-200 rounded-lg p-5">
-          <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Exportar Datos</h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-4 items-start">
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Años</label>
-              <div className="border border-gray-300 rounded max-h-32 overflow-y-auto bg-white p-2 text-sm">
-                 {availableYears.map(year => (
-                    <label key={year} className="flex items-center space-x-2 py-1 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={exportYears.includes(year)}
-                        onChange={() => handleMultiSelectToggle(year, exportYears, setExportYears)}
-                        className="rounded text-blue-600 focus:ring-blue-500"
-                      />
-                      <span>{year}</span>
-                    </label>
-                 ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Estados</label>
-              <div className="border border-gray-300 rounded max-h-32 overflow-y-auto bg-white p-2 text-sm">
-                 {ESTADOS_OPCIONES.map(estado => (
-                    <label key={estado.value} className="flex items-center space-x-2 py-1 cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        checked={exportEstados.includes(estado.value)}
-                        onChange={() => handleMultiSelectToggle(estado.value, exportEstados, setExportEstados)}
-                        className="rounded text-blue-600 focus:ring-blue-500"
-                      />
-                      <span>{estado.label}</span>
-                    </label>
-                 ))}
-              </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Concurso Específico</label>
-              <select value={exportConcurso} onChange={(e) => setExportConcurso(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded text-sm text-gray-900 focus:ring-1 focus:ring-gray-400">
-                <option value="">Todos</option>
-                {concursos.map((c) => (<option key={c.id} value={c.id}>{c.nombre}</option>))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Desde</label>
-              <input type="date" value={exportFechaDesde} onChange={(e) => setExportFechaDesde(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded text-sm text-gray-900 focus:ring-1 focus:ring-gray-400" />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Hasta</label>
-              <input type="date" value={exportFechaHasta} onChange={(e) => setExportFechaHasta(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded text-sm text-gray-900 focus:ring-1 focus:ring-gray-400" />
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <button onClick={handleExportCSV} disabled={exporting}
-              className="px-5 py-2.5 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 shadow-sm text-sm">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-              <span>{exporting ? "Exportando..." : "Descargar CSV"}</span>
-            </button>
-            <button onClick={handleExportExcel} disabled={exporting}
-              className="px-5 py-2.5 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2 shadow-sm text-sm">
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
-              <span>{exporting ? "Exportando..." : "Descargar Excel"}</span>
-            </button>
-          </div>
         </div>
-      </div>
-
-      {/* Footer */}
-      <footer className="border-t border-gray-200 mt-8 bg-white">
-        <div className="max-w-7xl mx-auto px-6 py-5">
-          <p className="text-center text-xs text-gray-400">Secretaría Comunal de Planificación — Municipalidad de Arica</p>
-        </div>
-      </footer>
+      )}
     </div>
   );
 };
 
 /* ── HELPER COMPONENTS ── */
-
-const KPICard = ({ label, value, accent, sub }) => (
-  <div className={`bg-white border border-gray-200 rounded-lg p-5 border-l-4 ${accent}`}>
+const KPICard = ({ label, value, sub, accent = "border-gray-200" }) => (
+  <div className={`bg-white border rounded-lg p-5 border-l-4 ${accent}`}>
     <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{label}</p>
     <p className="text-3xl font-bold text-gray-900 tabular-nums">{value}</p>
-    <p className="text-xs text-gray-400 mt-1">{sub}</p>
+    {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
   </div>
 );
 
-const MetricCard = ({ label, value, bar, barColor, sub }) => (
-  <div className="bg-white border border-gray-200 rounded-lg p-4">
-    <p className="text-xs text-gray-500 font-medium mb-2">{label}</p>
+const MetricCard = ({ label, value, sub }) => (
+  <div className="bg-white border border-gray-200 rounded-lg p-5">
+    <p className="text-sm font-medium text-gray-500 mb-1">{label}</p>
     <p className="text-2xl font-bold text-gray-900 tabular-nums">{value}</p>
-    {bar !== undefined && (
-      <div className="mt-2 flex items-center space-x-2">
-        <div className="flex-1 bg-gray-100 rounded-full h-1.5">
-          <div className={`${barColor} h-1.5 rounded-full transition-all duration-700`} style={{ width: `${bar}%` }}></div>
-        </div>
-        <span className="text-xs font-medium text-gray-500 tabular-nums">{bar}%</span>
-      </div>
-    )}
     {sub && <p className="text-xs text-gray-400 mt-1">{sub}</p>}
   </div>
 );
 
 const FunnelCard = ({ label, value, filled }) => (
-  <div className={`rounded-lg p-4 text-center border ${filled ? "bg-slate-50 border-slate-200" : "bg-gray-50 border-gray-200"}`}>
-    <p className={`text-2xl font-bold ${filled ? "text-slate-700" : "text-gray-600"}`}>{value || 0}</p>
+  <div className={`border rounded p-3 text-center ${filled ? "bg-sky-50 border-sky-200" : "bg-white border-gray-200"}`}>
+    <p className={`text-2xl font-bold ${filled ? "text-sky-700" : "text-gray-700"}`}>{value}</p>
     <p className="text-xs text-gray-500 mt-1">{label}</p>
   </div>
 );
 
 const StatusMetric = ({ label, count, pct, dotColor }) => (
-  <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 text-center">
-    <div className="flex items-center justify-center space-x-2 mb-2">
-      <div className={`w-2.5 h-2.5 rounded-full ${dotColor}`}></div>
-      <span className="text-xs font-medium text-gray-600 uppercase tracking-wide">{label}</span>
+  <div className="bg-gray-50 border border-gray-200 rounded p-3">
+    <div className="flex items-center space-x-2 mb-2">
+      <div className={`w-2 h-2 rounded-full ${dotColor}`}></div>
+      <p className="text-xs font-medium text-gray-600 truncate">{label}</p>
     </div>
-    <p className="text-2xl font-bold text-gray-900 tabular-nums">{count}</p>
-    <div className="mt-2 flex items-center space-x-2">
-      <div className="flex-1 bg-gray-200 rounded-full h-1.5">
-        <div className={`${dotColor} h-1.5 rounded-full transition-all duration-700`} style={{ width: `${Math.min(pct, 100)}%` }}></div>
-      </div>
-      <span className="text-xs font-medium text-gray-500 tabular-nums w-10 text-right">{pct}%</span>
+    <div className="flex items-end justify-between">
+      <p className="text-lg font-bold text-gray-900 leading-none">{count}</p>
+      <p className="text-xs font-semibold text-gray-500 bg-white px-1.5 py-0.5 rounded border border-gray-200">{pct}%</p>
     </div>
   </div>
 );

@@ -107,3 +107,25 @@ class Form2BSubmission(models.Model):
     def __str__(self):
         return f"Form2B-{self.id} - {self.user} - {self.estado}"
 
+
+class DocumentoAdjunto(models.Model):
+    """
+    Guarda los archivos físicos (PDF, JPG, etc.) asociados a una Postulación.
+    Apto para almacenamiento local o S3/MinIO a través de django-storages.
+    """
+    postulacion = models.ForeignKey(
+        Postulacion, 
+        on_delete=models.CASCADE, 
+        related_name='documentos'
+    )
+    archivo = models.FileField(upload_to='documentos_postulacion/%Y/%m/')
+    # nombre_campo permite identificar a qué requisito pertenece (ej: 'certificado_directorio')
+    nombre_campo = models.CharField(max_length=100)
+    fecha_subida = models.DateTimeField(auto_now_add=True)
+    tamano_bytes = models.BigIntegerField(null=True, blank=True)
+    
+    class Meta:
+        ordering = ['-fecha_subida']
+        
+    def __str__(self):
+        return f"Doc {self.nombre_campo} - Postulacion {self.postulacion.id}"

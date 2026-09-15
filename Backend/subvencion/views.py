@@ -5,9 +5,29 @@ from rest_framework.response import Response
 from rest_framework import viewsets, status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied
-from .models import Form2ASubmission, Form2BSubmission
-from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer
+from .models import Form2ASubmission, Form2BSubmission, DocumentoAdjunto
+from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer, DocumentoAdjuntoSerializer
 from django.utils import timezone
+from rest_framework.parsers import MultiPartParser, FormParser
+
+class DocumentoAdjuntoViewSet(viewsets.ModelViewSet):
+    serializer_class = DocumentoAdjuntoSerializer
+    permission_classes = [IsAuthenticated]
+    parser_classes = [MultiPartParser, FormParser]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.is_superuser or user.is_staff or user.can_create_admins:
+            return DocumentoAdjunto.objects.all().order_by('-fecha_subida')
+        # Only allow users to see their own documents based on postulacion ownership
+        return DocumentoAdjunto.objects.filter(postulacion__usuario=user).order_by('-fecha_subida')
+
+    def perform_create(self, serializer):
+        # We also want to record the file size in bytes
+        file_obj = self.request.FILES.get('archivo')
+        tamano = file_obj.size if file_obj else None
+        serializer.save(tamano_bytes=tamano)
+
 
 class Form2AViewSet(viewsets.ModelViewSet):
     serializer_class = Form2ASubmissionSerializer

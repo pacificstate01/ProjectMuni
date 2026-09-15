@@ -142,8 +142,10 @@ export const adminAPI = {
     adminApi.get(`/concursos/${id}/`).then((res) => res.data),
 
   // Postulaciones methods
-  getPostulaciones: () =>
-    adminApi.get("/postulaciones/").then((res) => res.data),
+  getPostulaciones: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/postulaciones/?${query}`).then((res) => res.data);
+  },
   getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`),
   createPostulacion: (postulacionData) =>
     adminApi.post("/postulaciones/", postulacionData),
@@ -251,15 +253,26 @@ export const postulacionAPI = {
 
 // Analytics API — uses adminApi for admin authentication
 export const analyticsAPI = {
-  getDashboard: () => adminApi.get("/analytics/dashboard/").then((res) => res.data),
-  getPostulacionesPorConcurso: () =>
-    adminApi.get("/analytics/por-concurso/").then((res) => res.data),
-  getStatusDistribution: () =>
-    adminApi.get("/analytics/status/").then((res) => res.data),
-  getTimeline: () =>
-    adminApi.get("/analytics/timeline/").then((res) => res.data),
-  getFormInsights: () =>
-    adminApi.get("/analytics/form-insights/").then((res) => res.data),
+  getDashboard: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/dashboard/?${query}`).then((res) => res.data);
+  },
+  getPostulacionesPorConcurso: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/por-concurso/?${query}`).then((res) => res.data);
+  },
+  getStatusDistribution: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/status/?${query}`).then((res) => res.data);
+  },
+  getTimeline: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/timeline/?${query}`).then((res) => res.data);
+  },
+  getFormInsights: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return adminApi.get(`/analytics/form-insights/?${query}`).then((res) => res.data);
+  },
   exportCSV: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return adminApi.get(`/analytics/export/csv/?${query}`, {

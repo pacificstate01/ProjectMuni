@@ -441,52 +441,61 @@ const ListaPostulaciones = () => {
             </div>
           </div>
 
-          <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">
-            <button
-              className={`font-medium pb-2 ${activeTab === "concursos"
-                  ? "text-blue-600 border-b-2 border-blue-600"
-                  : "text-gray-500 hover:text-gray-700"
+          <div className="flex justify-center mb-8">
+            <div className="inline-flex bg-gray-200/80 rounded-lg p-1.5 shadow-inner">
+              <button
+                className={`px-6 py-2.5 rounded-md font-semibold text-sm transition-all duration-200 ${
+                  activeTab === "concursos"
+                    ? "bg-white text-blue-700 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-200/50"
                 }`}
-              onClick={() => setActiveTab("concursos")}
-            >
-              Concursos Abiertos
-            </button>
-            <button
-              className={`font-medium pb-2 ${activeTab === "postulaciones"
-                  ? "text-blue-600 border-b-2 border-blue-600"
-                  : "text-gray-500 hover:text-gray-700"
+                onClick={() => setActiveTab("concursos")}
+              >
+                Concursos Abiertos
+              </button>
+              <button
+                className={`px-6 py-2.5 rounded-md font-semibold text-sm transition-all duration-200 ${
+                  activeTab === "postulaciones"
+                    ? "bg-white text-blue-700 shadow-sm"
+                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-200/50"
                 }`}
-              onClick={() => setActiveTab("postulaciones")}
-            >
-              Mis Postulaciones
-            </button>
-            <button
-              className="text-gray-500 pb-2 hover:text-gray-700 font-medium"
-              onClick={handleNavigation("/menu")}
-            >
-              Sistemas
-            </button>
+                onClick={() => setActiveTab("postulaciones")}
+              >
+                Mis Postulaciones
+              </button>
+              <button
+                className="px-6 py-2.5 rounded-md font-semibold text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-200/50 transition-all duration-200 flex items-center gap-2"
+                onClick={handleNavigation("/menu")}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+                </svg>
+                Volver
+              </button>
+            </div>
           </div>
         </div>
 
         {activeTab === "concursos" && (
           <>
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-              <h2 className="text-lg font-semibold text-gray-900 mb-4">
-                Búsqueda de Concursos Abiertos
-              </h2>
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
+                </svg>
+                <h2 className="text-base font-bold text-gray-800">
+                  Filtrar Concursos
+                </h2>
+              </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Año Presupuestario
-                  </label>
+              <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+                <div className="w-full sm:w-auto">
                   <select
                     value={filters.year}
                     onChange={(e) => handleFilterChange("year", e.target.value)}
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full sm:w-48 bg-gray-50 border border-gray-200 text-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   >
-                    <option value="">Selección...</option>
+                    <option value="">Año Presupuestario...</option>
                     {years.map((year) => (
                       <option key={year} value={year}>
                         {year}
@@ -495,35 +504,36 @@ const ListaPostulaciones = () => {
                   </select>
                 </div>
 
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Tipo de Concurso
-                  </label>
+                <div className="w-full sm:w-auto">
                   <select
                     value={filters.tipo}
                     onChange={(e) =>
                       handleFilterChange("tipo", e.target.value)
                     }
-                    className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full sm:w-48 bg-gray-50 border border-gray-200 text-gray-700 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
                   >
-                    <option value="">Todos</option>
+                    <option value="">Tipo de Concurso...</option>
                     <option value="ordinario">Ordinario</option>
                     <option value="extraordinario">Extraordinario</option>
                   </select>
                 </div>
-              </div>
-              <div className="mt-4 flex justify-end">
-                <button
-                  onClick={() =>
-                    setFilters({
-                      year: "",
-                      tipo: "",
-                    })
-                  }
-                  className="text-sm text-gray-600 hover:text-gray-800 underline"
-                >
-                  Limpiar filtros
-                </button>
+                
+                {(filters.year !== "" || filters.tipo !== "") && (
+                  <button
+                    onClick={() =>
+                      setFilters({
+                        year: "",
+                        tipo: "",
+                      })
+                    }
+                    className="text-sm text-gray-500 hover:text-red-600 transition-colors whitespace-nowrap"
+                    title="Limpiar filtros"
+                  >
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
+                    </svg>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -548,164 +558,92 @@ const ListaPostulaciones = () => {
 
             {!loading && !error && (
               <>
-                <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-                  <table className="min-w-full divide-y divide-gray-200">
-                    <thead className="bg-gray-50">
-                      <tr>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Nombre Concurso
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Tipo
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Fecha Apertura
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Fecha Cierre
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Estado
-                        </th>
-                        <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          Acciones
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="bg-white divide-y divide-gray-200">
-                      {filteredConcursos.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan="6"
-                            className="px-6 py-12 text-center text-gray-500"
-                          >
-                            {concursos.length === 0
-                              ? "No hay concursos disponibles en este momento."
-                              : "No se encontraron concursos con los filtros aplicados."}
-                          </td>
-                        </tr>
-                      ) : (
-                        filteredConcursos.map((concurso) => {
-                          const hasStarted = hasFormsStarted(concurso.id);
-                          // Check if specifically completed
-                          const myStatus =
-                            completedConcursos[concurso.id.toString()];
-                          const isCompleted = Boolean(myStatus);
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {filteredConcursos.length === 0 ? (
+                    <div className="col-span-full bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500 shadow-sm">
+                      {concursos.length === 0
+                        ? "No hay concursos disponibles en este momento."
+                        : "No se encontraron concursos con los filtros aplicados."}
+                    </div>
+                  ) : (
+                    filteredConcursos.map((concurso) => {
+                      const hasStarted = hasFormsStarted(concurso.id);
+                      const myStatus = completedConcursos[concurso.id.toString()];
+                      const isCompleted = Boolean(myStatus);
 
-                          return (
-                            <tr key={concurso.id} className="hover:bg-gray-50">
-                              <td className="px-6 py-4">
-                                <div>
-                                  <div className="font-medium text-gray-900">
-                                    {concurso.nombre}
-                                  </div>
-                                  <div className="text-sm text-gray-500 mt-1 line-clamp-2">
-                                    {concurso.descripcion}
-                                  </div>
-                                </div>
-                              </td>
-                              <td className="px-6 py-4">
-                                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${concurso.tipo === 'extraordinario' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
-                                  {concurso.tipo === 'extraordinario' ? 'Extraordinario' : 'Ordinario'}
-                                </span>
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                {new Date(
-                                  concurso.fecha_apertura
-                                ).toLocaleDateString()}
-                              </td>
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                <span
-                                  className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${new Date(concurso.fecha_cierre) < new Date()
-                                      ? "bg-red-100 text-red-800"
-                                      : "bg-green-100 text-green-800"
-                                    }`}
-                                >
-                                  {new Date(
-                                    concurso.fecha_cierre
-                                  ).toLocaleDateString()}
-                                </span>
-                              </td>
-
-                              {/* --- MODIFIED ESTADO COLUMN --- */}
-                              <td className="px-6 py-4 whitespace-nowrap">
+                      return (
+                        <div key={concurso.id} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col justify-between hover:shadow-md transition-all relative overflow-hidden group">
+                          {/* Accent Line */}
+                          <div className={`absolute top-0 left-0 w-full h-1 ${concurso.tipo === 'extraordinario' ? 'bg-purple-500' : 'bg-blue-500'}`}></div>
+                          
+                          <div className="mb-4 mt-2">
+                            <div className="flex justify-between items-start mb-3">
+                              <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-semibold ${concurso.tipo === 'extraordinario' ? 'bg-purple-50 text-purple-700 border border-purple-200' : 'bg-blue-50 text-blue-700 border border-blue-200'}`}>
+                                {concurso.tipo === 'extraordinario' ? 'Fondo Extraordinario' : 'Fondo Ordinario'}
+                              </span>
+                              
+                              <div>
                                 {isCompleted ? (
-                                  // CHECK SPECIFIC STATUSES
-                                  myStatus === "aprobada" ||
-                                    myStatus === "adjudicada" ? (
-                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-200">
-                                      <svg
-                                        className="mr-1.5 h-2 w-2 text-green-400"
-                                        fill="currentColor"
-                                        viewBox="0 0 8 8"
-                                      >
-                                        <circle cx="4" cy="4" r="3" />
-                                      </svg>
-                                      Aprobada
-                                    </span>
+                                  myStatus === "aprobada" || myStatus === "adjudicada" ? (
+                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-green-100 text-green-800 uppercase tracking-wide">Aprobada</span>
                                   ) : myStatus === "rechazada" ? (
-                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-200">
-                                      <svg
-                                        className="mr-1.5 h-2 w-2 text-red-400"
-                                        fill="currentColor"
-                                        viewBox="0 0 8 8"
-                                      >
-                                        <circle cx="4" cy="4" r="3" />
-                                      </svg>
-                                      Rechazada
-                                    </span>
+                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-red-100 text-red-800 uppercase tracking-wide">Rechazada</span>
                                   ) : (
-                                    // Default fallback for 'enviada'
-                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 border border-blue-200">
-                                      <svg
-                                        className="mr-1.5 h-2 w-2 text-blue-400"
-                                        fill="currentColor"
-                                        viewBox="0 0 8 8"
-                                      >
-                                        <circle cx="4" cy="4" r="3" />
-                                      </svg>
-                                      En Revisión
-                                    </span>
+                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-blue-100 text-blue-800 uppercase tracking-wide">En Revisión</span>
                                   )
                                 ) : hasStarted ? (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                    Borrador
-                                  </span>
+                                  <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-yellow-100 text-yellow-800 uppercase tracking-wide">Borrador</span>
                                 ) : (
-                                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
-                                    No Iniciado
-                                  </span>
+                                  <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-gray-100 text-gray-600 uppercase tracking-wide">No Iniciado</span>
                                 )}
-                              </td>
+                              </div>
+                            </div>
+                            
+                            <h3 className="text-lg font-bold text-gray-900 leading-tight mb-2 group-hover:text-blue-700 transition-colors">
+                              {concurso.nombre}
+                            </h3>
+                            <p className="text-sm text-gray-600 line-clamp-3">
+                              {concurso.descripcion}
+                            </p>
+                          </div>
+                          
+                          <div className="mt-4 pt-4 border-t border-gray-100">
+                            <div className="flex justify-between items-center text-xs text-gray-500 mb-4">
+                              <div>
+                                <span className="block font-semibold text-gray-400 uppercase tracking-wider mb-0.5">Apertura</span>
+                                <span className="font-medium text-gray-800">{new Date(concurso.fecha_apertura).toLocaleDateString()}</span>
+                              </div>
+                              <div className="text-right">
+                                <span className="block font-semibold text-gray-400 uppercase tracking-wider mb-0.5">Cierre</span>
+                                <span className={`font-medium ${new Date(concurso.fecha_cierre) < new Date() ? "text-red-600" : "text-gray-800"}`}>
+                                  {new Date(concurso.fecha_cierre).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
 
-                              {/* --- MODIFIED ACCIONES COLUMN --- */}
-                              <td className="px-6 py-4 whitespace-nowrap">
-                                {isCompleted ? (
-                                  // 1. ACTION: COMPLETADO (Grey Box/Button)
-                                  <span className="inline-block bg-gray-100 text-gray-500 font-medium py-2 px-4 rounded border border-gray-200 text-sm cursor-default select-none capitalize">
-                                    {myStatus === "adjudicada"
-                                      ? "Aprobada"
-                                      : myStatus}
-                                  </span>
-                                ) : (
-                                  // 2. ACTION: BUTTON (Postular / En Proceso)
-                                  <button
-                                    onClick={() => handlePostular(concurso.id)}
-                                    className={`font-medium py-2 px-4 rounded transition-colors text-sm shadow-sm ${hasStarted
-                                        ? "bg-yellow-500 hover:bg-yellow-600 text-white"
-                                        : "bg-blue-600 hover:bg-blue-700 text-white"
-                                      }`}
-                                  >
-                                    {hasStarted ? "Continuar" : "Postular"}
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
+                            <div className="w-full">
+                              {isCompleted ? (
+                                <span className="block w-full text-center bg-gray-50 text-gray-500 font-semibold py-2.5 rounded-lg border border-gray-200 text-sm cursor-default select-none capitalize">
+                                  {myStatus === "adjudicada" ? "Aprobada" : myStatus}
+                                </span>
+                              ) : (
+                                <button
+                                  onClick={() => handlePostular(concurso.id)}
+                                  className={`block w-full text-center font-bold py-2.5 rounded-lg transition-all text-sm shadow-sm ${
+                                    hasStarted
+                                      ? "bg-yellow-500 hover:bg-yellow-600 text-white hover:shadow-md"
+                                      : "bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md"
+                                  }`}
+                                >
+                                  {hasStarted ? "Continuar Postulación" : "Comenzar Postulación"}
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
                 <div className="mt-4 text-sm text-gray-600">
@@ -723,28 +661,31 @@ const ListaPostulaciones = () => {
 
         {activeTab === "postulaciones" && (
           <>
-            <div className="mb-6">
-              <h2 className="text-2xl font-bold text-gray-800 mb-2">
-                Mis Postulaciones
-              </h2>
-              <p className="text-gray-600">
-                Aquí puedes ver todos los concursos en los que has comenzado o
-                enviado formularios.
-              </p>
-            </div>
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
+              <div>
+                <h2 className="text-2xl font-bold text-gray-800 mb-1">
+                  Mis Postulaciones
+                </h2>
+                <p className="text-gray-600 text-sm">
+                  Aquí puedes ver y gestionar todos los concursos en los que has iniciado formularios.
+                </p>
+              </div>
 
-            {/* Folio Filter for Mis Postulaciones */}
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Buscar por N° Folio
-              </label>
-              <input
-                type="text"
-                value={postulacionFolioFilter}
-                onChange={(e) => setPostulacionFolioFilter(e.target.value)}
-                className="w-full md:w-1/3 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="Ej: PO260001"
-              />
+              {/* Folio Filter for Mis Postulaciones */}
+              <div className="w-full md:w-72 relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <svg className="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                    <path fillRule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <input
+                  type="text"
+                  value={postulacionFolioFilter}
+                  onChange={(e) => setPostulacionFolioFilter(e.target.value)}
+                  className="w-full bg-white border border-gray-200 rounded-lg pl-10 pr-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all shadow-sm"
+                  placeholder="Buscar por N° Folio..."
+                />
+              </div>
             </div>
 
             {loading && (
@@ -769,149 +710,125 @@ const ListaPostulaciones = () => {
             )}
 
             {!loading && !error && (
-              <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-                <table className="min-w-full divide-y divide-gray-200">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Concurso
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Folio
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Estado
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Formularios
-                      </th>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Acciones
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {misPostulaciones.length === 0 ? (
-                      <tr>
-                        <td
-                          colSpan="5"
-                          className="px-6 py-12 text-center text-gray-500"
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {misPostulaciones.length === 0 ? (
+                  <div className="col-span-full bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500 shadow-sm">
+                    No tienes formularios iniciados. Postula a un concurso para comenzar.
+                  </div>
+                ) : (
+                  misPostulaciones
+                    .filter(
+                      (item) =>
+                        postulacionFolioFilter.trim() === "" ||
+                        (item.codigo_folio &&
+                          item.codigo_folio
+                            .toLowerCase()
+                            .includes(postulacionFolioFilter.toLowerCase().trim()))
+                    )
+                    .map((item) => {
+                      return (
+                        <div
+                          key={item.concurso_id}
+                          className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col justify-between hover:shadow-md transition-shadow relative overflow-hidden group"
                         >
-                          No tienes formularios iniciados. Postula a un concurso
-                          para comenzar.
-                        </td>
-                      </tr>
-                    ) : (
-                      misPostulaciones.filter(item => 
-                        postulacionFolioFilter.trim() === "" || 
-                        (item.codigo_folio && item.codigo_folio.toLowerCase().includes(postulacionFolioFilter.toLowerCase().trim()))
-                      ).map((item) => {
-                        return (
-                          <tr
-                            key={item.concurso_id}
-                            className="hover:bg-gray-50"
-                          >
-                            <td className="px-6 py-4">
-                              <div>
-                                <div className="font-medium text-gray-900">
-                                  {item.concurso_info?.nombre ||
-                                    `Concurso ${item.concurso_id}`}
-                                </div>
-                                <div className="text-sm text-gray-500">
-                                  ID: {item.concurso_id}
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4">
-                                <span className="font-mono bg-gray-100 px-2 py-1 rounded text-xs font-bold text-gray-700">
-                                  {item.codigo_folio || "Pendiente"}
-                                </span>
-                            </td>
-                            <td className="px-6 py-4">
+                          {/* Accent Line for Status */}
+                          <div
+                            className={`absolute top-0 left-0 w-full h-1 ${
+                              item.estado === "subsanacion"
+                                ? "bg-orange-500"
+                                : item.estado === "borrador" || item.estado === "en_proceso"
+                                ? "bg-yellow-500"
+                                : ["aprobada", "adjudicada"].includes(item.estado)
+                                ? "bg-green-500"
+                                : item.estado === "rechazada"
+                                ? "bg-red-500"
+                                : "bg-blue-500"
+                            }`}
+                          ></div>
+
+                          <div className="mb-4 mt-2">
+                            <div className="flex justify-between items-start mb-3">
+                              <span className="font-mono bg-gray-100 px-2.5 py-1 rounded-md text-xs font-bold text-gray-700 tracking-wider">
+                                {item.codigo_folio || "SIN FOLIO"}
+                              </span>
                               <StatusBadge estado={item.estado} />
-                            </td>
-                            <td className="px-6 py-4">
-                              <div className="flex space-x-2">
-                                {/* FIX 2: Check for subsanacion in the table cell */}
-                                <div className="flex items-center gap-1">
-                                  <span className="text-gray-500 text-xs font-bold mr-1">
-                                    2A:
-                                  </span>
-                                  {getFormLabel(
-                                    item.form2a_completado,
-                                    item.form2a_subsanacion,
-                                    item.form2a_borrador,
-                                    item.form2a_count,
-                                    item.estado
-                                  )}
-                                </div>
-                                <div className="flex items-center gap-1">
-                                  <span className="text-gray-500 text-xs font-bold mr-1">
-                                    2B:
-                                  </span>
-                                  {getFormLabel(
-                                    item.form2b_completado,
-                                    item.form2b_subsanacion,
-                                    item.form2b_borrador,
-                                    item.form2b_count,
-                                    item.estado
-                                  )}
-                                </div>
-                              </div>
-                            </td>
-                            <td className="px-6 py-4 whitespace-nowrap">
-                              <div className="flex space-x-2">
-                                {item.estado === "borrador" ||
-                                  item.estado === "en_proceso" ||
-                                  item.estado === "subsanacion" ? (
-                                  <button
-                                    onClick={() =>
-                                      navigate(
-                                        `/postulacionmenu/${item.concurso_id}`
-                                      )
-                                    }
-                                    className={`text-white font-medium py-2 px-4 rounded transition-colors text-sm ${item.estado === "subsanacion"
-                                        ? "bg-yellow-500 hover:bg-orange-500"
-                                        : "bg-blue-600 hover:bg-blue-700"
-                                      }`}
-                                  >
-                                    {item.estado === "subsanacion"
-                                      ? "Corregir"
-                                      : item.estado === "borrador"
-                                        ? "Continuar"
-                                        : "Completar"}
-                                  </button>
-                                ) : ["enviada", "aprobada", "adjudicada", "rechazada", "revisando"].includes(item.estado) ? (
-                                  <button
-                                    onClick={() =>
-                                      navigate(
-                                        `/postulacionmenu/${item.concurso_id}`
-                                      )
-                                    }
-                                    className="bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
-                                  >
-                                    Ver
-                                  </button>
-                                ) : (
-                                  <button
-                                    onClick={() =>
-                                      navigate(
-                                        `/postulacionmenu/${item.concurso_id}`
-                                      )
-                                    }
-                                    className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded transition-colors text-sm"
-                                  >
-                                    Comenzar
-                                  </button>
+                            </div>
+
+                            <h3 className="text-lg font-bold text-gray-900 leading-tight mb-1 group-hover:text-blue-700 transition-colors">
+                              {item.concurso_info?.nombre || `Concurso ${item.concurso_id}`}
+                            </h3>
+                            <p className="text-xs text-gray-500 mb-4">
+                              ID Concurso: {item.concurso_id}
+                            </p>
+
+                            <div className="flex space-x-3 bg-gray-50 rounded-lg p-3 border border-gray-100">
+                              <div className="flex items-center gap-1.5 flex-1">
+                                <span className="text-gray-500 text-xs font-bold uppercase">
+                                  2A:
+                                </span>
+                                {getFormLabel(
+                                  item.form2a_completado,
+                                  item.form2a_subsanacion,
+                                  item.form2a_borrador,
+                                  item.form2a_count,
+                                  item.estado
                                 )}
                               </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+                              <div className="flex items-center gap-1.5 flex-1 border-l border-gray-200 pl-3">
+                                <span className="text-gray-500 text-xs font-bold uppercase">
+                                  2B:
+                                </span>
+                                {getFormLabel(
+                                  item.form2b_completado,
+                                  item.form2b_subsanacion,
+                                  item.form2b_borrador,
+                                  item.form2b_count,
+                                  item.estado
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-4 pt-4 border-t border-gray-100 w-full">
+                            {item.estado === "borrador" ||
+                            item.estado === "en_proceso" ||
+                            item.estado === "subsanacion" ? (
+                              <button
+                                onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                className={`block w-full text-center font-bold py-2.5 rounded-lg transition-all text-sm shadow-sm ${
+                                  item.estado === "subsanacion"
+                                    ? "bg-yellow-500 hover:bg-orange-500 text-white hover:shadow-md"
+                                    : "bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md"
+                                }`}
+                              >
+                                {item.estado === "subsanacion"
+                                  ? "Corregir Formularios"
+                                  : item.estado === "borrador"
+                                  ? "Continuar Postulación"
+                                  : "Completar Postulación"}
+                              </button>
+                            ) : ["enviada", "aprobada", "adjudicada", "rechazada", "revisando"].includes(
+                                item.estado
+                              ) ? (
+                              <button
+                                onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                className="block w-full text-center bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-lg border border-gray-200 transition-colors text-sm"
+                              >
+                                Ver Detalle
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                className="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg transition-all shadow-sm hover:shadow-md text-sm"
+                              >
+                                Comenzar
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })
+                )}
               </div>
             )}
 

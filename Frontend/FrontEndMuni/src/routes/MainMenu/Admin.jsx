@@ -9,7 +9,6 @@ const Admin = () => {
   const navigate = useNavigate();
   const [formData, setFormData] = useState({
     email: '',
-    rut: '',
     password: ''
   });
   const [loading, setLoading] = useState(false);
@@ -17,18 +16,10 @@ const Admin = () => {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-
-    if (name === 'rut') {
-      setFormData(prev => ({
-        ...prev,
-        [name]: formatRut(value)
-      }));
-    } else {
-      setFormData(prev => ({
-        ...prev,
-        [name]: value
-      }));
-    }
+    setFormData(prev => ({
+      ...prev,
+      [name]: value
+    }));
   };
 
   const togglePasswordVisibility = () => {
@@ -40,11 +31,7 @@ const Admin = () => {
     setLoading(true);
 
     try {
-      // Clean RUT of formatting (dots, dashes) before sending to backend
-      const cleanRut = formData.rut.replace(/[^0-9kK]/g, "");
-      const submitData = { ...formData, rut: cleanRut };
-
-      const response = await adminAPI.login(submitData);
+      const response = await adminAPI.login(formData);
 
       const { user, access, refresh, is_super_admin } = response.data;
 
@@ -89,19 +76,16 @@ const Admin = () => {
           <div className="flex items-center justify-between mb-6">
             <div className="flex items-center space-x-4">
               <img
-                src="./images/1-logo-muniarica-vertical-azul.png"
-                alt="Logo"
-                className="h-50 w-50"
+                src="/images/1-logo-muniarica-vertical-azul.png"
+                alt="Logo Municipalidad de Arica"
+                className="h-24 object-contain"
               />
-              <div className="text-left">
-                <h1 className="text-2xl font-bold text-gray-900">
-                  Secretaría Comunal de Planificación
+              <div className="text-left border-l-2 border-blue-400 pl-4 ml-4">
+                <h1 className="text-2xl font-bold text-gray-900 tracking-tight">
+                  Sistema Interno
                 </h1>
-                <p className="text-lg text-gray-600 mt-2">
-                  Municipalidad de Arica
-                </p>
-                <p className="text-md text-blue-600 font-semibold mt-1">
-                  Acceso Administrador
+                <p className="text-sm text-gray-500 mt-1 uppercase tracking-wide font-semibold">
+                  Secretaría Comunal de Planificación
                 </p>
               </div>
             </div>
@@ -109,9 +93,9 @@ const Admin = () => {
         </div>
 
         {/* Login Form */}
-        <div className="max-w-2xl mx-auto bg-white rounded-xl shadow-2xl border border-gray-200 p-8">
-          <h2 className="text-3xl font-bold text-gray-800 mb-2 text-center">
-            Iniciar Sesión como Administrador
+        <div className="max-w-xl mx-auto bg-white rounded-xl shadow-2xl border border-gray-200 p-8">
+          <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">
+            Ingreso de Funcionarios
           </h2>
 
           <form onSubmit={handleSubmit}>
@@ -131,24 +115,7 @@ const Admin = () => {
                 />
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  RUT de Inspector
-                </label>
-                <input
-                  type="text"
-                  name="rut"
-                  value={formData.rut}
-                  onChange={handleInputChange}
-                  className="w-full border border-gray-300 rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-                  placeholder="12.345.678-K"
-                  maxLength="12"
-                  disabled={loading}
-                />
-                <p className="text-xs text-gray-500 mt-1">
-                  RUT para acceder
-                </p>
-              </div>
+
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">

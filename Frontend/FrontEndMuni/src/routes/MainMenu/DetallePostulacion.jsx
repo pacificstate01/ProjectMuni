@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import api, { formsAPI } from "../../services/api";
 
 const DetallePostulacion = () => {
@@ -10,7 +10,10 @@ const DetallePostulacion = () => {
   const [form2A, setForm2A] = useState(null);
   const [form2B, setForm2B] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [activeForm, setActiveForm] = useState("2A");
+  const location = useLocation();
+  const searchParams = new URLSearchParams(location.search);
+  const initialTab = searchParams.get("tab") || "2A";
+  const [activeForm, setActiveForm] = useState(initialTab);
   const [errorMsg, setErrorMsg] = useState(null);
 
   // --- DICTIONARY: Translates DB keys to Human Text ---
@@ -250,33 +253,81 @@ const DetallePostulacion = () => {
     );
   };
 
-  if (loading) return <div className="flex justify-center items-center h-screen text-gray-500">Cargando detalles...</div>;
+  if (loading) return (
+    <div className="flex flex-col justify-center items-center h-screen bg-gray-50">
+        <svg className="animate-spin h-10 w-10 text-blue-600 mb-4" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+        <p className="text-gray-500 font-medium">Cargando detalles...</p>
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
       <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
-            <button onClick={() => navigate(-1)} className="text-blue-600 hover:text-blue-800 mb-4 flex items-center text-sm font-medium transition-colors">← Volver</button>
-            <h1 className="text-2xl font-bold text-gray-900">{concurso?.nombre}</h1>
-            <p className="text-gray-500 text-sm mt-1">ID Concurso: {concursoId}</p>
+        
+        {/* Banner Superior */}
+        <div className="bg-blue-700 rounded-3xl shadow-lg p-6 sm:p-8 mb-8 text-white flex flex-col justify-center relative overflow-hidden">
+            <div className="relative z-10 w-full flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
+                <div className="flex items-center">
+                    <img
+                        src="/images/1-logo-muniarica-horizontal-blanco.png"
+                        alt="Logo Municipalidad"
+                        className="h-14 sm:h-20"
+                    />
+                    <div className="border-l-2 border-blue-400/30 h-14 sm:h-16 mx-4 sm:mx-6"></div>
+                    <div>
+                        <h1 className="text-xl sm:text-2xl font-bold leading-tight">{concurso?.nombre || "Cargando Concurso..."}</h1>
+                        <p className="text-blue-200 text-sm mt-1 font-medium">ID Concurso: {concursoId}</p>
+                    </div>
+                </div>
+                
+                <button onClick={() => navigate(-1)} className="bg-white/10 hover:bg-white/20 border border-white/20 text-white py-2.5 px-5 rounded-xl flex items-center text-sm font-semibold transition-all mt-2 sm:mt-0">
+                    <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M15 19l-7-7 7-7" /></svg>
+                    Volver al Concurso
+                </button>
+            </div>
         </div>
 
-        {/* Content */}
         {errorMsg && (
-          <div className="bg-red-50 text-red-600 p-4 mb-4 rounded border border-red-200">
+          <div className="bg-red-50 text-red-600 p-4 mb-6 rounded-xl border border-red-200 flex items-center shadow-sm">
+            <svg className="w-6 h-6 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             {errorMsg}
           </div>
         )}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden min-h-[500px]">
-            <div className="flex border-b border-gray-200 bg-gray-50">
-                <button onClick={() => setActiveForm("2A")} className={`flex-1 py-4 text-center text-sm font-medium transition-colors ${activeForm === '2A' ? 'bg-white border-t-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100'}`}>Formulario F-2.A</button>
-                <button onClick={() => setActiveForm("2B")} className={`flex-1 py-4 text-center text-sm font-medium transition-colors ${activeForm === '2B' ? 'bg-white border-t-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700 hover:bg-gray-100'}`}>Formulario F-2.B</button>
-            </div>
-            <div className="p-6 bg-gray-50/50">
+
+        {/* Pestañas (Selector) */}
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-2 mb-8 flex flex-col sm:flex-row gap-2">
+            <button 
+              onClick={() => setActiveForm("2A")} 
+              className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-xl text-sm font-semibold transition-all ${activeForm === '2A' ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'}`}
+            >
+                <div className={`${activeForm === '2A' ? 'bg-blue-200 text-blue-800' : 'bg-gray-100 text-gray-400'} w-8 h-8 rounded-full flex items-center justify-center transition-colors`}>1</div>
+                Respuestas F-2.A
+            </button>
+            <button 
+              onClick={() => setActiveForm("2B")} 
+              className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-xl text-sm font-semibold transition-all ${activeForm === '2B' ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'}`}
+            >
+                <div className={`${activeForm === '2B' ? 'bg-blue-200 text-blue-800' : 'bg-gray-100 text-gray-400'} w-8 h-8 rounded-full flex items-center justify-center transition-colors`}>2</div>
+                Respuestas F-2.B
+            </button>
+        </div>
+
+        {/* Form Content */}
+        <div className="bg-white rounded-3xl shadow-md border border-gray-200 overflow-hidden min-h-[500px]">
+            <div className="bg-gray-50/50 p-6 sm:p-10">
+                <div className="mb-8 pb-6 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center gap-4 justify-between">
+                    <div>
+                        <h2 className="text-2xl font-bold text-gray-800">
+                            Detalle del Formulario {activeForm === '2A' ? 'F-2.A' : 'F-2.B'}
+                        </h2>
+                        <p className="text-gray-500 text-sm mt-1">Revisa las respuestas guardadas en este paso.</p>
+                    </div>
+                </div>
+                
                 {activeForm === '2A' ? renderFormData(form2A, "2A") : renderFormData(form2B, "2B")}
             </div>
         </div>
+
       </div>
     </div>
   );

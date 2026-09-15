@@ -11,6 +11,7 @@ const AdminDashboard = () => {
   const [inspectors, setInspectors] = useState([]);
   const [loading, setLoading] = useState(false);
   const [statusFilter, setStatusFilter] = useState('all');
+  const [concursoStatusFilter, setConcursoStatusFilter] = useState('all');
   const [folioFilter, setFolioFilter] = useState("");
   const [stats, setStats] = useState({
     totalConcursos: 0,
@@ -203,34 +204,41 @@ const AdminDashboard = () => {
     navigate("/admin");
   };
 
-  const StatsOverview = () => (
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-      <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-blue-600">
-          {stats.totalConcursos}
+  const ConcursosStats = () => {
+    const activos = concursos.filter(c => c.estado === 'activo').length;
+    const borradores = concursos.filter(c => c.estado === 'borrador').length;
+    const finalizados = concursos.filter(c => c.estado === 'finalizado').length;
+
+    const getCardClass = (type, baseColor) => {
+      const isSelected = concursoStatusFilter === type;
+      return `border rounded-lg p-4 text-center shadow-sm cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-md ${
+        isSelected ? `bg-${baseColor}-100 border-${baseColor}-400 ring-2 ring-${baseColor}-500 ring-offset-1` : `bg-${baseColor}-50 border-${baseColor}-200`
+      }`;
+    };
+
+    return (
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div onClick={() => setConcursoStatusFilter('all')} className={`border rounded-lg p-4 text-center shadow-sm cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-md ${concursoStatusFilter === 'all' ? 'bg-purple-100 border-purple-400 ring-2 ring-purple-500 ring-offset-1' : 'bg-purple-50 border-purple-200'}`}>
+          <div className="text-2xl font-bold text-purple-600">{concursos.length}</div>
+          <div className="text-sm text-purple-800 font-medium">Total Concursos</div>
         </div>
-        <div className="text-sm text-blue-800">Concursos Activos</div>
-      </div>
-      <div className="bg-green-50 border border-green-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-green-600">
-          {stats.totalPostulaciones}
+        <div onClick={() => setConcursoStatusFilter(concursoStatusFilter === 'activo' ? 'all' : 'activo')} className={getCardClass('activo', 'blue')}>
+          <div className="text-2xl font-bold text-blue-600">{activos}</div>
+          <div className="text-sm text-blue-800 font-medium">Concursos Activos</div>
         </div>
-        <div className="text-sm text-green-800">Total Postulaciones</div>
-      </div>
-      <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-yellow-600">
-          {stats.postulacionesPendientes}
+        <div onClick={() => setConcursoStatusFilter(concursoStatusFilter === 'borrador' ? 'all' : 'borrador')} className={getCardClass('borrador', 'yellow')}>
+          <div className="text-2xl font-bold text-yellow-600">{borradores}</div>
+          <div className="text-sm text-yellow-800 font-medium">Borradores</div>
         </div>
-        <div className="text-sm text-yellow-800">Pendientes de Revisión</div>
-      </div>
-      <div className="bg-purple-50 border border-purple-200 rounded-lg p-4 text-center">
-        <div className="text-2xl font-bold text-purple-600">
-          {stats.totalUsuarios}
+        <div onClick={() => setConcursoStatusFilter(concursoStatusFilter === 'finalizado' ? 'all' : 'finalizado')} className={getCardClass('finalizado', 'gray')}>
+          <div className="text-2xl font-bold text-gray-600">{finalizados}</div>
+          <div className="text-sm text-gray-800 font-medium">Finalizados</div>
         </div>
-        <div className="text-sm text-purple-800">Usuarios Registrados</div>
       </div>
-    </div>
-  );
+    );
+  };
+
+
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -285,9 +293,9 @@ const AdminDashboard = () => {
             <div className="flex items-center space-x-3">
               <button
                 onClick={() => navigate("/admin/analytics")}
-                className="px-5 py-2 bg-purple-100 hover:bg-purple-200 text-purple-700 rounded text-sm font-bold transition-colors flex items-center space-x-2 shadow-sm"
+                className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg text-sm font-medium transition-all shadow-sm flex items-center space-x-2 border border-transparent"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
+                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
                 <span>Panel Analítico</span>
               </button>
               <button
@@ -336,8 +344,7 @@ const AdminDashboard = () => {
           </div>
         </div>
 
-        {/* Stats Overview */}
-        <StatsOverview />
+        {/* Content Area */}
 
         {/* Content Area */}
         <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
@@ -351,6 +358,7 @@ const AdminDashboard = () => {
               {/* CONCURSOS TAB */}
               {activeTab === "concursos" && (
                 <div>
+                  <ConcursosStats />
                   <div className="flex justify-between items-center mb-6">
                     <h2 className="text-2xl font-bold text-gray-800">
                       Concursos Disponibles
@@ -365,12 +373,20 @@ const AdminDashboard = () => {
 
                   {/* Concursos List */}
                   <div className="space-y-4">
-                    {concursos.length === 0 ? (
-                      <p className="text-center text-gray-500 py-8">
-                        No hay concursos disponibles
-                      </p>
-                    ) : (
-                      concursos.map((concurso) => {
+                    {(() => {
+                      const filteredConcursos = concursoStatusFilter === 'all' 
+                        ? concursos 
+                        : concursos.filter(c => c.estado === concursoStatusFilter);
+
+                      if (filteredConcursos.length === 0) {
+                        return (
+                          <p className="text-center text-gray-500 py-8">
+                            No hay concursos que coincidan con el filtro
+                          </p>
+                        );
+                      }
+
+                      return filteredConcursos.map((concurso) => {
                         // Only grey out finalized or cancelled contests. Borrador stays active.
                         const isGreyedOut = concurso.estado === 'finalizado' || concurso.estado === 'cancelado';
                         // 1. CHECK: Does it have postulations?
@@ -486,8 +502,8 @@ const AdminDashboard = () => {
                             </div>
                           </div>
                         );
-                      })
-                    )}
+                      });
+                    })()}
                   </div>
                 </div>
               )}
@@ -498,6 +514,39 @@ const AdminDashboard = () => {
                   <h2 className="text-2xl font-bold text-gray-800 mb-4">
                     Postulaciones
                   </h2>
+
+                  {/* Status Filter Cards */}
+                  <div className="grid grid-cols-5 gap-2 mb-6">
+                    {[
+                      { key: 'enviada', label: 'Sin Revisar', baseColor: 'yellow' },
+                      { key: 'revisando', label: 'Revisando', baseColor: 'purple' },
+                      { key: 'subsanacion', label: 'Subsanación', baseColor: 'orange' },
+                      { key: 'aprobada', label: 'Aprobadas', baseColor: 'green' },
+                      { key: 'rechazada', label: 'Rechazadas', baseColor: 'red' },
+                    ].map((card) => {
+                      const count = postulaciones.filter((p) => p.estado === card.key).length;
+                      
+                      const isActive = statusFilter === card.key;
+                      const baseColor = card.baseColor;
+                      const cardClass = `border rounded-lg p-2 text-center shadow-sm cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-md flex flex-col justify-center ${
+                        isActive 
+                          ? `bg-${baseColor}-100 border-${baseColor}-400 ring-2 ring-${baseColor}-500 ring-offset-1` 
+                          : `bg-${baseColor}-50 border-${baseColor}-200`
+                      }`;
+
+                      return (
+                        <div
+                          key={card.key}
+                          onClick={() => setStatusFilter(isActive ? 'all' : card.key)}
+                          className={cardClass}
+                          title={card.label}
+                        >
+                          <div className={`text-lg md:text-xl font-bold text-${baseColor}-600 leading-none mb-1`}>{count}</div>
+                          <div className={`text-[10px] md:text-xs text-${baseColor}-800 font-semibold tracking-tight truncate`}>{card.label}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
 
                   {/* Folio Search */}
                   <div className="mb-6">
@@ -513,36 +562,8 @@ const AdminDashboard = () => {
                     />
                   </div>
 
-                  {/* Status Filter Cards */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-                    {[
-                      { key: 'enviada', label: 'Sin Revisar', color: 'bg-yellow-100 border-yellow-400 text-yellow-800', activeColor: 'ring-2 ring-yellow-500' },
-                      { key: 'revisando', label: 'Revisando', color: 'bg-purple-100 border-purple-400 text-purple-800', activeColor: 'ring-2 ring-purple-500' },
-                      { key: 'completed', label: 'Completada', color: 'bg-green-100 border-green-400 text-green-800', activeColor: 'ring-2 ring-green-500' },
-                      { key: 'subsanacion', label: 'Subsanación', color: 'bg-orange-100 border-orange-400 text-orange-800', activeColor: 'ring-2 ring-orange-500' },
-                    ].map((card) => {
-                      const count = postulaciones.filter((p) => {
-                        if (card.key === 'completed') return p.estado === 'aprobada' || p.estado === 'rechazada';
-                        return p.estado === card.key;
-                      }).length;
-                      const isActive = statusFilter === card.key;
-                      return (
-                        <button
-                          key={card.key}
-                          onClick={() => setStatusFilter(isActive ? 'all' : card.key)}
-                          className={`border rounded-lg p-3 text-left transition-all cursor-pointer ${card.color} ${isActive ? card.activeColor : 'hover:opacity-80'}`}
-                        >
-                          <p className="text-2xl font-bold">{count}</p>
-                          <p className="text-xs font-semibold uppercase tracking-wide">{card.label}</p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
                   {postulaciones.filter((p) => {
-                    const matchesStatus = statusFilter === 'all' || 
-                                         (statusFilter === 'completed' && (p.estado === 'aprobada' || p.estado === 'rechazada')) ||
-                                         p.estado === statusFilter;
+                    const matchesStatus = statusFilter === 'all' || p.estado === statusFilter;
                     const matchesFolio = folioFilter.trim() === "" || 
                                          (p.codigo_folio && p.codigo_folio.toLowerCase().includes(folioFilter.toLowerCase().trim()));
                     return matchesStatus && matchesFolio;
@@ -553,9 +574,7 @@ const AdminDashboard = () => {
                   ) : (
                     <div className="space-y-4">
                       {postulaciones.filter((p) => {
-                        const matchesStatus = statusFilter === 'all' || 
-                                             (statusFilter === 'completed' && (p.estado === 'aprobada' || p.estado === 'rechazada')) ||
-                                             p.estado === statusFilter;
+                        const matchesStatus = statusFilter === 'all' || p.estado === statusFilter;
                         const matchesFolio = folioFilter.trim() === "" || 
                                              (p.codigo_folio && p.codigo_folio.toLowerCase().includes(folioFilter.toLowerCase().trim()));
                         return matchesStatus && matchesFolio;
@@ -586,7 +605,7 @@ const AdminDashboard = () => {
                                 <span
                                   className={`px-2 py-1 rounded text-xs font-semibold ${
                                     {
-                                      borrador: "bg-gray-100 text-gray-800",
+                                      borrador: "bg-yellow-100 text-yellow-800",
                                       enviada: "bg-blue-100 text-blue-800",
                                       revisando: "bg-purple-100 text-purple-800",
                                       subsanacion: "bg-orange-100 text-orange-800",
@@ -596,7 +615,14 @@ const AdminDashboard = () => {
                                     }[postulacion.estado] || "bg-gray-100 text-gray-800"
                                   }`}
                                 >
-                                  {postulacion.estado}
+                                  {{
+                                    borrador: "✏️ En Progreso",
+                                    enviada: "Enviada",
+                                    revisando: "Revisando",
+                                    subsanacion: "Subsanación",
+                                    aprobada: "Aprobada",
+                                    rechazada: "Rechazada"
+                                  }[postulacion.estado] || postulacion.estado}
                                 </span>
                               </div>
                             </div>

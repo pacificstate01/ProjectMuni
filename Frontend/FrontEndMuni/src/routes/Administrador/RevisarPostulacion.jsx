@@ -11,9 +11,9 @@ const RevisarPostulacion = () => {
   const [postulacion, setPostulacion] = useState(null);
   const [loading, setLoading] = useState(true);
   
-  // SUBSANACION STATES
-  const [showSubsanarModal, setShowSubsanarModal] = useState(false);
-  const [comentarios, setComentarios] = useState("");
+  // DECISION MODAL STATES
+  const [decisionModalConfig, setDecisionModalConfig] = useState({ isOpen: false, accion: null });
+  const [generalComment, setGeneralComment] = useState("");
   const [unlock2A, setUnlock2A] = useState(false); 
   const [unlock2B, setUnlock2B] = useState(false); 
 
@@ -22,6 +22,23 @@ const RevisarPostulacion = () => {
   const [modalContent, setModalContent] = useState(null);
   const [modalTitle, setModalTitle] = useState("");
   const [loadingForm, setLoadingForm] = useState(false);
+
+  // STEP OBSERVATIONS
+  const [stepComments, setStepComments] = useState({});
+  const [activeStepInput, setActiveStepInput] = useState(null);
+
+  const compileComments = () => {
+      const entries = Object.entries(stepComments);
+      if (entries.length === 0) return "";
+      
+      let text = "Observaciones específicas:\n\n";
+      entries.forEach(([step, comment]) => {
+          if (comment.trim()) {
+              text += `[${step}]:\n${comment}\n\n`;
+          }
+      });
+      return text;
+  };
 
   useEffect(() => {
     loadData();
@@ -83,92 +100,105 @@ const RevisarPostulacion = () => {
     }
   };
 
-  // --- MODIFIED: APPROVE / REJECT WITH SWEETALERT ---
-  const handleDecision = async (accion) => {
-    const isRechazo = accion === 'rechazar';
-
-    // Configuration for the popup
+  // --- APPROVE WITH SWEETALERT ---
+  const handleAprobar = async () => {
     const result = await Swal.fire({
-      title: isRechazo ? '¿Rechazar Postulación?' : '¿Aprobar Postulación?',
-      text: isRechazo 
-        ? "Esta acción es definitiva. Debes indicar el motivo del rechazo." 
-        : "La postulación pasará a estado Aprobado.",
-      icon: isRechazo ? 'warning' : 'question',
+      title: '¿Aprobar Postulación?',
+      text: "La postulación pasará a estado Aprobado.",
+      icon: 'question',
       showCancelButton: true,
-      confirmButtonColor: isRechazo ? '#d33' : '#10B981', // Red for reject, Green for approve
+      confirmButtonColor: '#10B981',
       cancelButtonColor: '#3085d6',
-      confirmButtonText: isRechazo ? 'Sí, Rechazar' : 'Sí, Aprobar',
-      cancelButtonText: 'Cancelar',
-      // If rejecting, we show a TEXT AREA input
-      input: isRechazo ? 'textarea' : null,
-      inputPlaceholder: isRechazo ? 'Escriba la razón del rechazo aquí...' : '',
-      inputValidator: (value) => {
-        // If rejecting, validation ensures the admin writes something
-        if (isRechazo && !value) {
-          return '¡Debes escribir una razón para rechazar!';
-        }
-      }
+      confirmButtonText: 'Sí, Aprobar',
+      cancelButtonText: 'Cancelar'
     });
 
     if (result.isConfirmed) {
         try {
-            // Show loading
             Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
-
-            await adminAPI.evaluatePostulacion(id, {
-                accion: accion,
-                comentarios: result.value || "" // Send the text from SweetAlert if rejected
-            });
-            
-            await Swal.fire(
-                isRechazo ? 'Rechazada' : 'Aprobada',
-                `La postulación ha sido ${isRechazo ? 'rechazada' : 'aprobada'} exitosamente.`,
-                'success'
-            );
-            
+            await adminAPI.evaluatePostulacion(id, { accion: 'aprobar', comentarios: "" });
+            await Swal.fire('Aprobada', 'La postulación ha sido aprobada exitosamente.', 'success');
             navigate('/admin/dashboard'); 
         } catch (error) {
-            console.error(`Error al ${accion}:`, error);
+            console.error(`Error al aprobar:`, error);
             Swal.fire("Error", "Hubo un error al procesar la solicitud.", "error");
         }
     }
   };
 
-  // --- MODIFIED: CORRECTION WITH SWEETALERT ---
-  const handleEnviarCorreccion = async () => {
+  // --- UNIFIED MODAL LOGIC ---
+  const handleOpenDecisionModal = (accion) => {
+      // Auto-check unlock options based on step comments if subsanar
+      if (accion === 'subsanar') {
+          const hasForm2AComments = Object.keys(stepComments).some(k => k.includes("2.A") && stepComments[k].trim() !== "");
+          const hasForm2BComments = Object.keys(stepComments).some(k => k.includes("2.B") && stepComments[k].trim() !== "");
+          setUnlock2A(hasForm2AComments);
+          setUnlock2B(hasForm2BComments);
+      }
+      setDecisionModalConfig({ isOpen: true, accion });
+  };
+
+  // --- UNIFIED SUBMIT HANDLER ---
+  const handleSubmitDecision = async () => {
+      const isRechazo = decisionModalConfig.accion === 'rechazar';
+      
+      // Compile final text
+      let finalComments = compileComments();
+      if (generalComment.trim()) {
+          finalComments += `[Comentario General]:\n${generalComment}\n\n`;
+      }
+
       // Validation
-      if (!comentarios.trim()) {
-          Swal.fire("Atención", "Debes escribir una observación explicando qué corregir.", "warning");
+      if (!finalComments.trim()) {
+          Swal.fire("Atención", "Debes incluir alguna observación o comentario general.", "warning");
           return;
       }
-      if (!unlock2A && !unlock2B) {
-          Swal.fire("Atención", "Debes seleccionar al menos un formulario para desbloquear.", "warning");
+      
+      if (!isRechazo && !unlock2A && !unlock2B) {
+          Swal.fire("Atención", "Para subsanar, debes seleccionar al menos un formulario para desbloquear.", "warning");
           return;
+      }
+
+      // FINAL CONFIRMATION MODAL
+      const confirmResult = await Swal.fire({
+          title: isRechazo ? '¿Rechazar Definitivamente?' : '¿Enviar Solicitud de Corrección?',
+          text: "¿Estás seguro de que deseas proceder con esta acción? Revisa que los comentarios sean correctos.",
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonColor: isRechazo ? '#d33' : '#eab308',
+          cancelButtonColor: '#6b7280',
+          confirmButtonText: 'Sí, estoy seguro',
+          cancelButtonText: 'Cancelar'
+      });
+
+      if (!confirmResult.isConfirmed) {
+          return; // User cancelled
       }
 
       try {
-          Swal.fire({ title: 'Enviando solicitud...', didOpen: () => Swal.showLoading() });
+          Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
 
           await adminAPI.evaluatePostulacion(id, {
-              accion: 'subsanar',
-              unlock_form2a: unlock2A,
-              unlock_form2b: unlock2B,
-              comentarios: comentarios
+              accion: decisionModalConfig.accion,
+              unlock_form2a: isRechazo ? false : unlock2A,
+              unlock_form2b: isRechazo ? false : unlock2B,
+              comentarios: finalComments.trim()
           });
 
-          setShowSubsanarModal(false);
+          setDecisionModalConfig({ isOpen: false, accion: null });
           
           await Swal.fire(
-              'Solicitud Enviada', 
-              'El usuario ha sido notificado y los formularios desbloqueados.', 
+              isRechazo ? 'Rechazada' : 'Solicitud Enviada', 
+              isRechazo ? 'La postulación ha sido rechazada exitosamente.' : 'El usuario ha sido notificado y los formularios desbloqueados.', 
               'success'
           );
+
 
           navigate('/admin/dashboard');
 
       } catch (error) {
-          console.error("Error sending correction:", error);
-          Swal.fire("Error", "Error al enviar la solicitud de corrección.", "error");
+          console.error("Error procesando decision:", error);
+          Swal.fire("Error", "Error al procesar la solicitud.", "error");
       }
   };
 
@@ -238,14 +268,59 @@ const RevisarPostulacion = () => {
   const renderFormData = (formData) => {
      if (formData.error) return <div className="text-red-600">{formData.error}</div>;
      const keys = Object.keys(formData).filter(k => k.startsWith('paso'));
+     
+     const handleSaveComment = (stepKey, value) => {
+         setStepComments(prev => ({
+             ...prev,
+             [`${modalTitle} - ${stepKey}`]: value
+         }));
+     };
+
      return (
          <div className="space-y-4">
-             {keys.map(key => (
-                 <div key={key} className="border rounded p-4">
-                     <h4 className="font-bold text-blue-800 uppercase mb-2">{key.replace('_data', '').replace('paso', 'Paso ')}</h4>
+             {keys.map(key => {
+                 const stepName = key.replace('_data', '').replace('paso', 'Paso ');
+                 const fullStepKey = `${modalTitle} - ${stepName}`;
+                 const hasComment = !!stepComments[fullStepKey] && stepComments[fullStepKey].trim() !== "";
+                 const isInputActive = activeStepInput === fullStepKey;
+
+                 return (
+                 <div key={key} className={`border rounded p-4 relative transition-colors ${hasComment ? 'border-yellow-400 bg-yellow-50/30' : 'hover:border-blue-300'}`}>
+                     <div className="flex justify-between items-center mb-4 border-b pb-2">
+                        <h4 className="font-bold text-blue-800 uppercase">{stepName}</h4>
+                        <button 
+                            onClick={() => setActiveStepInput(isInputActive ? null : fullStepKey)}
+                            className={`flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full transition-colors ${
+                                hasComment || isInputActive 
+                                ? 'bg-yellow-100 text-yellow-800 border border-yellow-300 shadow-sm' 
+                                : 'bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200'
+                            }`}
+                        >
+                            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" /></svg>
+                            {hasComment ? 'Editar Observación' : 'Añadir Observación'}
+                        </button>
+                     </div>
+                     
+                     {isInputActive && (
+                         <div className="mb-4 bg-yellow-50 p-3 rounded-lg border border-yellow-200 shadow-inner animate-fade-in-down">
+                             <label className="block text-xs font-bold text-yellow-800 mb-1 uppercase tracking-wide">Observación para este paso:</label>
+                             <textarea 
+                                 className="w-full text-sm p-3 border border-yellow-300 rounded focus:ring-2 focus:ring-yellow-500 focus:outline-none bg-white"
+                                 rows="3"
+                                 placeholder="Escribe el problema o corrección requerida aquí..."
+                                 value={stepComments[fullStepKey] || ""}
+                                 onChange={(e) => handleSaveComment(stepName, e.target.value)}
+                                 autoFocus
+                             />
+                             <div className="text-right mt-2">
+                                <button onClick={() => setActiveStepInput(null)} className="text-sm font-bold text-yellow-700 hover:text-yellow-900 bg-yellow-200 px-4 py-1 rounded shadow-sm hover:shadow">Listo</button>
+                             </div>
+                         </div>
+                     )}
+
                      {renderValue(formData[key])}
                  </div>
-             ))}
+             )})}
          </div>
      )
   };
@@ -258,7 +333,13 @@ const RevisarPostulacion = () => {
       
       {/* Header */}
       <div className="max-w-4xl mx-auto mb-6 flex justify-between items-center">
-        <button onClick={() => navigate('/admin/dashboard')} className="text-gray-600 hover:text-gray-900 flex items-center">← Volver al Panel</button>
+        <button 
+            onClick={() => navigate('/admin/dashboard')} 
+            className="flex items-center gap-2 text-sm font-semibold text-gray-600 bg-white border border-gray-300 px-4 py-2 rounded-lg shadow-sm hover:bg-gray-50 hover:text-gray-900 hover:shadow transition-all"
+        >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            Volver al Panel
+        </button>
         <div className="text-right">
           <h1 className="text-2xl font-bold text-gray-900">Revisión #{postulacion.id}</h1>
           <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${postulacion.estado === 'enviada' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100'}`}>{postulacion.estado}</span>
@@ -353,6 +434,12 @@ const RevisarPostulacion = () => {
                                         ? ' Se ha notificado al usuario del rechazo.' 
                                         : ' El concurso ha sido adjudicado.'}
                                 </p>
+                                {postulacion.comentarios_admin && (
+                                    <div className={`mt-4 p-3 bg-white bg-opacity-60 rounded border ${postulacion.estado === 'rechazada' ? 'border-red-200 text-red-900' : 'border-green-200 text-green-900'}`}>
+                                        <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo / Comentarios del Evaluador:</p>
+                                        <p className="whitespace-pre-wrap font-medium">{postulacion.comentarios_admin}</p>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -367,10 +454,16 @@ const RevisarPostulacion = () => {
                                 <path fillRule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
                             </svg>
                         </div>
-                        <div className="ml-3">
+                        <div className="ml-3 w-full">
                             <h3 className="text-sm font-medium text-yellow-800">Evaluación Pausada</h3>
                             <div className="mt-2 text-sm text-yellow-700">
                                 <p>Esperando correcciones del usuario. No puedes dictaminar hasta que se reenvíe el formulario.</p>
+                                {postulacion.comentarios_admin && (
+                                    <div className="mt-4 p-3 bg-white bg-opacity-60 rounded border border-yellow-200 text-yellow-900">
+                                        <p className="font-bold mb-1 text-xs uppercase tracking-wide">Observaciones enviadas al usuario:</p>
+                                        <p className="whitespace-pre-wrap font-medium">{postulacion.comentarios_admin}</p>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -378,26 +471,29 @@ const RevisarPostulacion = () => {
 
             ) : (
                 /* SCENARIO 3: ACTIVE (Show Buttons) */
-                <div className="flex flex-col sm:flex-row gap-4 justify-end">
+                <div className="flex flex-col sm:flex-row gap-4 justify-end mt-4 border-t pt-6">
                     <button 
-                        onClick={() => setShowSubsanarModal(true)} 
-                        className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
+                        onClick={handleAprobar} 
+                        className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold py-2.5 px-6 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
                     >
-                        Solicitar Corrección
-                    </button>
-
-                    <button 
-                        onClick={() => handleDecision('rechazar')} 
-                        className="bg-red-600 hover:bg-red-700 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
-                    >
-                        Rechazar
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                        Aprobar Postulación
                     </button>
                     
                     <button 
-                        onClick={() => handleDecision('aprobar')} 
-                        className="bg-green-600 hover:bg-green-700 text-white font-bold py-3 px-6 rounded shadow transition-all hover:scale-105"
+                        onClick={() => handleOpenDecisionModal('rechazar')} 
+                        className="flex items-center justify-center gap-2 bg-red-600 text-white border border-red-700 hover:bg-red-700 font-semibold py-2.5 px-6 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
                     >
-                        Aprobar
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                        Rechazar
+                    </button>
+
+                    <button 
+                        onClick={() => handleOpenDecisionModal('subsanar')} 
+                        className="flex items-center justify-center gap-2 bg-yellow-500 text-white border border-yellow-600 hover:bg-yellow-600 font-semibold py-2.5 px-6 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
+                    >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                        Solicitar Subsanación
                     </button>
                 </div>
             )}
@@ -426,49 +522,92 @@ const RevisarPostulacion = () => {
           </div>
       )}
 
-      {/* --- SUBSANACION MODAL (UPDATED WITH CHECKBOXES) --- */}
-      {showSubsanarModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-lg p-6 max-w-md w-full">
-                <h3 className="text-lg font-bold mb-4 text-yellow-700">Solicitar Corrección</h3>
+      {/* --- UNIFIED DECISION MODAL --- */}
+      {decisionModalConfig.isOpen && (
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+            <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh]">
                 
-                {/* SELECTIVE UNLOCK CHECKBOXES */}
-                <div className="mb-4 bg-yellow-50 p-3 rounded border border-yellow-200">
-                    <p className="text-sm font-bold text-gray-700 mb-2">Seleccione formularios a desbloquear:</p>
-                    <div className="flex flex-col gap-2">
-                        <label className="flex items-center space-x-2 cursor-pointer">
-                            <input 
-                                type="checkbox" 
-                                className="w-4 h-4 text-yellow-600"
-                                checked={unlock2A} 
-                                onChange={(e) => setUnlock2A(e.target.checked)} 
-                            />
-                            <span className="text-sm text-gray-700">Formulario 2.A (Identificación)</span>
-                        </label>
-                        <label className="flex items-center space-x-2 cursor-pointer">
-                            <input 
-                                type="checkbox" 
-                                className="w-4 h-4 text-yellow-600"
-                                checked={unlock2B} 
-                                onChange={(e) => setUnlock2B(e.target.checked)} 
-                            />
-                            <span className="text-sm text-gray-700">Formulario 2.B (Presupuesto)</span>
-                        </label>
+                {/* Header */}
+                <div className={`flex justify-between items-center p-5 border-b rounded-t-xl ${decisionModalConfig.accion === 'rechazar' ? 'bg-red-50' : 'bg-yellow-50'}`}>
+                    <h3 className={`text-xl font-bold ${decisionModalConfig.accion === 'rechazar' ? 'text-red-700' : 'text-yellow-700'}`}>
+                        {decisionModalConfig.accion === 'rechazar' ? 'Rechazar Postulación' : 'Solicitar Corrección'}
+                    </h3>
+                    <button onClick={() => setDecisionModalConfig({ isOpen: false, accion: null })} className="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+                </div>
+                
+                {/* Body */}
+                <div className="p-6 overflow-y-auto flex-1 space-y-6">
+                    {/* Checkboxes (Only for Subsanar) */}
+                    {decisionModalConfig.accion === 'subsanar' && (
+                        <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
+                            <p className="text-sm font-bold text-gray-800 mb-3 uppercase tracking-wide">Formularios a desbloquear:</p>
+                            <div className="flex flex-col sm:flex-row gap-4">
+                                <label className="flex items-center space-x-2 cursor-pointer bg-white px-3 py-2 rounded border shadow-sm">
+                                    <input type="checkbox" className="w-4 h-4 text-yellow-600 rounded" checked={unlock2A} onChange={(e) => setUnlock2A(e.target.checked)} />
+                                    <span className="text-sm font-medium text-gray-700">Formulario 2.A</span>
+                                </label>
+                                <label className="flex items-center space-x-2 cursor-pointer bg-white px-3 py-2 rounded border shadow-sm">
+                                    <input type="checkbox" className="w-4 h-4 text-yellow-600 rounded" checked={unlock2B} onChange={(e) => setUnlock2B(e.target.checked)} />
+                                    <span className="text-sm font-medium text-gray-700">Formulario 2.B</span>
+                                </label>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Step Comments */}
+                    <div>
+                        <p className="text-sm font-bold text-gray-800 mb-3 uppercase tracking-wide">Detalle de Observaciones:</p>
+                        {Object.entries(stepComments).filter(([_, comment]) => comment.trim() !== "").length === 0 ? (
+                            <div className="text-sm text-gray-500 italic p-4 bg-gray-50 rounded border border-dashed">
+                                No has agregado anotaciones específicas por paso durante la revisión.
+                            </div>
+                        ) : (
+                            <div className="space-y-4">
+                                {Object.entries(stepComments).map(([step, comment]) => {
+                                    if (!comment.trim()) return null;
+                                    return (
+                                        <div key={step} className="border border-gray-200 rounded-lg overflow-hidden">
+                                            <div className="bg-gray-100 px-3 py-1.5 border-b border-gray-200">
+                                                <span className="text-xs font-bold text-gray-700 uppercase">{step}</span>
+                                            </div>
+                                            <textarea
+                                                className="w-full text-sm p-3 focus:outline-none focus:ring-inset focus:ring-2 focus:ring-blue-500 resize-y"
+                                                rows="2"
+                                                value={comment}
+                                                onChange={(e) => setStepComments(prev => ({ ...prev, [step]: e.target.value }))}
+                                            />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* General Comment */}
+                    <div>
+                         <p className="text-sm font-bold text-gray-800 mb-2 uppercase tracking-wide">Comentario General / Adicional:</p>
+                         <textarea 
+                            className="w-full border border-gray-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-y shadow-sm" 
+                            placeholder={decisionModalConfig.accion === 'rechazar' ? "Indique aquí la razón general del rechazo definitivo..." : "Indique un comentario general, saludo o instrucción final para el vecino..."}
+                            rows="3"
+                            value={generalComment} 
+                            onChange={(e) => setGeneralComment(e.target.value)} 
+                        />
                     </div>
                 </div>
-
-                <textarea 
-                    className="w-full border border-gray-300 rounded p-2 mb-4 h-32 focus:ring-2 focus:ring-yellow-500 focus:border-transparent" 
-                    placeholder="Indique detalladamente qué debe corregir el usuario..." 
-                    value={comentarios} 
-                    onChange={(e) => setComentarios(e.target.value)} 
-                />
                 
-                <div className="flex justify-end gap-3">
-                    <button onClick={() => setShowSubsanarModal(false)} className="text-gray-500 hover:text-gray-700 px-4 py-2">Cancelar</button>
-                    {/* Call the NEW function */}
-                    <button onClick={handleEnviarCorreccion} className="bg-yellow-500 hover:bg-yellow-600 text-white px-4 py-2 rounded font-bold shadow">
-                        Enviar Solicitud
+                {/* Footer */}
+                <div className="p-4 border-t bg-gray-50 flex justify-end gap-3 rounded-b-xl">
+                    <button onClick={() => setDecisionModalConfig({ isOpen: false, accion: null })} className="text-gray-600 hover:text-gray-800 font-medium px-4 py-2 rounded-lg hover:bg-gray-200 transition-colors">
+                        Cancelar
+                    </button>
+                    <button 
+                        onClick={handleSubmitDecision} 
+                        className={`font-bold px-6 py-2.5 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 text-white ${
+                            decisionModalConfig.accion === 'rechazar' ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-500 hover:bg-yellow-600'
+                        }`}
+                    >
+                        {decisionModalConfig.accion === 'rechazar' ? 'Rechazar Definitivamente' : 'Enviar Solicitud'}
                     </button>
                 </div>
             </div>

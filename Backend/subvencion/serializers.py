@@ -1,7 +1,44 @@
 import typing
 from rest_framework import serializers
-from .models import Form2ASubmission, Form2BSubmission
+from .models import Form2ASubmission, Form2BSubmission, DocumentoAdjunto
 from backend.models import Concurso  
+
+class DocumentoAdjuntoSerializer(serializers.ModelSerializer):
+    archivo_url = serializers.SerializerMethodField()
+    tamano_mb = serializers.SerializerMethodField()
+
+    class Meta:
+        model = DocumentoAdjunto
+        fields = ['id', 'postulacion', 'archivo', 'archivo_url', 'nombre_campo', 'fecha_subida', 'tamano_bytes', 'tamano_mb']
+        read_only_fields = ['id', 'fecha_subida', 'tamano_bytes', 'archivo_url']
+
+    def get_archivo_url(self, obj):
+        request = self.context.get('request')
+        if obj.archivo and hasattr(obj.archivo, 'url'):
+            if request is not None:
+                return request.build_absolute_uri(obj.archivo.url)
+            return obj.archivo.url
+        return None
+
+    def get_tamano_mb(self, obj):
+        if obj.tamano_bytes:
+            return round(obj.tamano_bytes / (1024 * 1024), 2)
+        return None
+
+    def validate_archivo(self, value):
+        # Limit to 5MB
+        limit_mb = 5
+        if value.size > limit_mb * 1024 * 1024:
+            raise serializers.ValidationError(f"El archivo es demasiado grande. El límite es de {limit_mb}MB.")
+        
+        # Limit extensions
+        valid_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx']
+        ext = value.name.split('.')[-1].lower()
+        if ext not in valid_extensions:
+            raise serializers.ValidationError(f"Extensión no permitida. Formatos válidos: {', '.join(valid_extensions)}")
+            
+        return value
+
 
 
 class UpsertFormSerializerMixin:

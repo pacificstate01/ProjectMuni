@@ -80,9 +80,9 @@ class PostulacionViewSet(viewsets.ModelViewSet):
             ),
         )
 
-        # Allow Superusers, Jefes, and Inspectors to see all except drafts
+        # Allow Superusers, Jefes, and Inspectors to see ALL postulaciones including drafts
         if user.is_superuser or user.can_create_admins or user.is_inspector:
-            return qs.exclude(estado='borrador')
+            return qs  # Show everything, including borradores
             
         # Regular users only see their own
         return qs.filter(usuario=user)

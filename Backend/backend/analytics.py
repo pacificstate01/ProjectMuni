@@ -34,6 +34,40 @@ def _is_admin(user):
     )
 
 
+def _get_date_filters(request, prefix=''):
+    filters = {}
+    fecha_desde = request.query_params.get('fecha_desde')
+    fecha_hasta = request.query_params.get('fecha_hasta')
+    years_param = request.query_params.get('years')
+    
+    if fecha_desde:
+        filters[f'{prefix}fecha_creacion__gte'] = fecha_desde + ' 00:00:00'
+    if fecha_hasta:
+        filters[f'{prefix}fecha_creacion__lte'] = fecha_hasta + ' 23:59:59'
+    if years_param:
+        years_list = [y.strip() for y in years_param.split(',') if y.strip()]
+        if years_list:
+            filters[f'{prefix}fecha_creacion__year__in'] = years_list
+    return filters
+
+def _filter_postulaciones(queryset, request, prefix=''):
+    concurso_id = request.query_params.get('concurso')
+    estados_param = request.query_params.get('estados')
+    
+    if concurso_id:
+        queryset = queryset.filter(**{f'{prefix}concurso_id': concurso_id})
+    if estados_param:
+        estados_list = [e.strip() for e in estados_param.split(',') if e.strip()]
+        if estados_list:
+            queryset = queryset.filter(**{f'{prefix}estado__in': estados_list})
+            
+    date_filters = _get_date_filters(request, prefix)
+    if date_filters:
+        queryset = queryset.filter(**date_filters)
+        
+    return queryset
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def analytics_dashboard(request):
@@ -46,18 +80,19 @@ def analytics_dashboard(request):
     now = timezone.now()
     thirty_days_ago = now - timedelta(days=30)
 
-    total_postulaciones = Postulacion.objects.count()
-    aprobadas = Postulacion.objects.filter(estado='aprobada').count()
-    rechazadas = Postulacion.objects.filter(estado='rechazada').count()
-    subsanacion = Postulacion.objects.filter(estado='subsanacion').count()
-    enviadas = Postulacion.objects.filter(estado='enviada').count()
+    base_qs = _filter_postulaciones(Postulacion.objects.all(), request)
+    total_postulaciones = base_qs.count()
+    aprobadas = base_qs.filter(estado='aprobada').count()
+    rechazadas = base_qs.filter(estado='rechazada').count()
+    subsanacion = base_qs.filter(estado='subsanacion').count()
+    enviadas = base_qs.filter(estado='enviada').count()
 
     # Approval and rejection rates
     tasa_aprobacion = round((aprobadas / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
     tasa_rechazo = round((rechazadas / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
 
     # Average review time (from fecha_envio to fecha_actualizacion for resolved postulaciones)
-    resolved = Postulacion.objects.filter(
+    resolved = base_qs.filter(
         estado__in=['aprobada', 'rechazada'],
         fecha_envio__isnull=False
     ).annotate(
@@ -78,8 +113,8 @@ def analytics_dashboard(request):
     concursos_activos = Concurso.objects.filter(estado='activo').count()
     concursos_total = Concurso.objects.count()
 
-    borrador = Postulacion.objects.filter(estado='borrador').count()
-    revisando = Postulacion.objects.filter(estado='revisando').count()
+    borrador = base_qs.filter(estado='borrador').count()
+    revisando = base_qs.filter(estado='revisando').count()
 
     # Percentages for all states
     def pct(n): return round((n / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
@@ -116,20 +151,32 @@ def postulaciones_por_concurso(request):
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
 
-    concursos = Concurso.objects.annotate(
-        total=Count('postulaciones'),
-        borrador=Count('postulaciones', filter=Q(postulaciones__estado='borrador')),
-        enviadas=Count('postulaciones', filter=Q(postulaciones__estado='enviada')),
-        revisando=Count('postulaciones', filter=Q(postulaciones__estado='revisando')),
-        aprobadas=Count('postulaciones', filter=Q(postulaciones__estado='aprobada')),
-        rechazadas=Count('postulaciones', filter=Q(postulaciones__estado='rechazada')),
-        subsanacion=Count('postulaciones', filter=Q(postulaciones__estado='subsanacion')),
-    ).values(
-        'id', 'nombre', 'total', 'borrador', 'enviadas',
-        'revisando', 'aprobadas', 'rechazadas', 'subsanacion'
-    ).order_by('-id')
+    base_qs = _filter_postulaciones(Postulacion.objects.all(), request)
+    concursos = base_qs.values('concurso__id', 'concurso__nombre').annotate(
+        total=Count('id'),
+        borrador=Count('id', filter=Q(estado='borrador')),
+        enviadas=Count('id', filter=Q(estado='enviada')),
+        revisando=Count('id', filter=Q(estado='revisando')),
+        aprobadas=Count('id', filter=Q(estado='aprobada')),
+        rechazadas=Count('id', filter=Q(estado='rechazada')),
+        subsanacion=Count('id', filter=Q(estado='subsanacion')),
+    ).order_by('-total')
 
-    return Response(list(concursos))
+    result = []
+    for c in concursos:
+        if c['concurso__id']:
+            result.append({
+                'id': c['concurso__id'],
+                'nombre': c['concurso__nombre'],
+                'total': c['total'],
+                'borrador': c['borrador'],
+                'enviadas': c['enviadas'],
+                'revisando': c['revisando'],
+                'aprobadas': c['aprobadas'],
+                'rechazadas': c['rechazadas'],
+                'subsanacion': c['subsanacion'],
+            })
+    return Response(result)
 
 
 @api_view(['GET'])
@@ -142,7 +189,8 @@ def status_distribution(request):
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
 
-    distribution = Postulacion.objects.values('estado').annotate(
+    base_qs = _filter_postulaciones(Postulacion.objects.all(), request)
+    distribution = base_qs.values('estado').annotate(
         count=Count('id')
     ).order_by('estado')
 
@@ -180,8 +228,9 @@ def timeline(request):
 
     # Get submissions over time (by month) — limited to last 12 months
     twelve_months_ago = timezone.now() - timedelta(days=365)
+    base_qs = _filter_postulaciones(Postulacion.objects.all(), request)
     monthly_data = (
-        Postulacion.objects
+        base_qs
         .filter(fecha_envio__isnull=False, fecha_envio__gte=twelve_months_ago)
         .annotate(month=TruncMonth('fecha_envio'))
         .values('month')
@@ -220,9 +269,7 @@ def form_insights(request):
         from django.db.models import TextField
         
         institutions_qs = (
-            Form2ASubmission.objects
-            .filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion'])
-            .exclude(paso1_data__institucion='')
+            _filter_postulaciones(Form2ASubmission.objects, request).filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']).exclude(paso1_data__institucion='')
             .values(name=models.F('paso1_data__institucion'))
             .annotate(count=Count('id'))
             .order_by('-count')[:10]
@@ -230,9 +277,7 @@ def form_insights(request):
         top_institutions = [{'name': r['name'], 'count': r['count']} for r in institutions_qs if r['name']]
 
         banks_qs = (
-            Form2ASubmission.objects
-            .filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion'])
-            .exclude(paso1_data__banco='')
+            _filter_postulaciones(Form2ASubmission.objects, request).filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']).exclude(paso1_data__banco='')
             .values(name=models.F('paso1_data__banco'))
             .annotate(count=Count('id'))
             .order_by('-count')
@@ -240,9 +285,7 @@ def form_insights(request):
         bank_distribution = [{'name': r['name'], 'count': r['count']} for r in banks_qs if r['name']]
 
         acct_qs = (
-            Form2ASubmission.objects
-            .filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion'])
-            .exclude(paso1_data__tipo_cuenta='')
+            _filter_postulaciones(Form2ASubmission.objects, request).filter(estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']).exclude(paso1_data__tipo_cuenta='')
             .values(name=models.F('paso1_data__tipo_cuenta'))
             .annotate(count=Count('id'))
             .order_by('-count')
@@ -253,7 +296,7 @@ def form_insights(request):
         institutions = {}
         banks = {}
         account_types = {}
-        for paso1 in Form2ASubmission.objects.filter(
+        for paso1 in _filter_postulaciones(Form2ASubmission.objects, request).filter(
             estado__in=['enviada', 'aprobada', 'rechazada', 'subsanacion']
         ).values_list('paso1_data', flat=True):
             if isinstance(paso1, dict):
@@ -271,14 +314,14 @@ def form_insights(request):
         acct_distribution = [{'name': n, 'count': c} for n, c in sorted(account_types.items(), key=lambda x: x[1], reverse=True)]
 
     # Subsanación frequency by form type
-    form2a_subsanaciones = Form2ASubmission.objects.filter(estado='subsanacion').count()
-    form2b_subsanaciones = Form2BSubmission.objects.filter(estado='subsanacion').count()
+    form2a_subsanaciones = _filter_postulaciones(Form2ASubmission.objects, request).filter(estado='subsanacion').count()
+    form2b_subsanaciones = _filter_postulaciones(Form2BSubmission.objects, request).filter(estado='subsanacion').count()
 
     # Completion funnel
-    form2a_borradores = Form2ASubmission.objects.filter(estado='borrador').count()
-    form2a_enviadas = Form2ASubmission.objects.filter(estado='enviada').count()
-    form2b_borradores = Form2BSubmission.objects.filter(estado='borrador').count()
-    form2b_enviadas = Form2BSubmission.objects.filter(estado='enviada').count()
+    form2a_borradores = _filter_postulaciones(Form2ASubmission.objects, request).filter(estado='borrador').count()
+    form2a_enviadas = _filter_postulaciones(Form2ASubmission.objects, request).filter(estado='enviada').count()
+    form2b_borradores = _filter_postulaciones(Form2BSubmission.objects, request).filter(estado='borrador').count()
+    form2b_enviadas = _filter_postulaciones(Form2BSubmission.objects, request).filter(estado='enviada').count()
 
     return Response({
         'top_institutions': top_institutions,

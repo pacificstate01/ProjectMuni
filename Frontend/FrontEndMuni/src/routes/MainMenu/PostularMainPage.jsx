@@ -193,8 +193,8 @@ const PostularMainPage = () => {
           </div>
 
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <button onClick={handleGoBack} className="text-blue-600 hover:text-blue-800 mb-4 flex items-center">
-              <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
+            <button onClick={handleGoBack} className="bg-gray-100 text-gray-700 hover:bg-gray-200 hover:text-gray-900 font-semibold py-2 px-4 rounded-lg flex items-center transition-colors mb-6 border border-gray-300 w-max shadow-sm text-sm">
+              <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
               Volver a Concursos
             </button>
             <h1 className="text-2xl font-bold text-gray-800 mb-2">{concurso?.nombre}</h1>
@@ -244,127 +244,199 @@ const PostularMainPage = () => {
             </div>
         )}
 
-        {/* Form Selection Cards */}
+        {/* Stepper / Flujo de Postulación */}
         <div className="mb-8">
-          <h2 className="text-xl font-bold text-gray-800 mb-6">Formularios de Postulación</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <h2 className="text-2xl font-bold text-gray-800 mb-6">Flujo de Postulación</h2>
+          <div className="space-y-6">
             
-            {/* Form 2A Card */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 flex flex-col justify-between relative overflow-hidden">
-              <div>
-                <div className="flex justify-between items-start mb-4">
-                  <h3 className="text-lg font-semibold text-gray-900">Formulario F-2.A</h3>
-                  <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">Obligatorio</span>
-                </div>
-                <p className="text-sm text-gray-600 mb-4">Formulario general de postulación.</p>
+            {/* Paso 1: Form 2A */}
+            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col md:flex-row gap-6 relative overflow-hidden group hover:shadow-md transition-shadow">
+              <div className="absolute top-0 left-0 w-2 h-full bg-blue-500"></div>
+              
+              <div className="flex-shrink-0 flex flex-col items-center justify-center w-16 md:w-24 border-r border-gray-100 pr-4 md:pr-6">
+                <span className="text-gray-400 font-bold text-sm uppercase tracking-wider mb-1">Paso</span>
+                <span className="text-4xl font-extrabold text-blue-600">1</span>
               </div>
-
-              {formsStatus.form2A.hasEnviada || globalLock ? (
-                <div className="bg-green-50 border border-green-200 rounded p-4 text-center">
-                    <span className="text-3xl block mb-2">✅</span>
-                    <p className="text-green-800 font-bold">Listo</p>
+              
+              <div className="flex-grow flex flex-col justify-center">
+                <div className="flex justify-between items-start mb-2">
+                  <h3 className="text-xl font-bold text-gray-900">Formulario F-2.A</h3>
+                  <span className="bg-gray-100 text-gray-600 border border-gray-200 text-xs px-2.5 py-1 rounded-md font-semibold">Obligatorio</span>
                 </div>
-              ) : formsStatus.form2A.hasDraft ? (
-                <div>
-                  <div className="bg-yellow-50 border border-yellow-200 rounded p-2 mb-3 text-center text-yellow-700 text-xs">
-                    Borrador / Corrección pendiente
-                  </div>
-                  
-                  {/* --- FIX IS HERE: Check isFormUnlocked --- */}
-                  {!isFormUnlocked(formsStatus.form2A.status) ? (
-                      <button disabled className="w-full bg-gray-300 text-gray-500 font-bold py-2 px-4 rounded cursor-not-allowed">Ver Detalle</button>
-                  ) : (
-                      <button onClick={() => handleContinueDraft("2A", formsStatus.form2A.draftId)} className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded">
-                        Continuar / Corregir
+                <p className="text-gray-600 mb-4 text-sm">Formulario general con los antecedentes del proyecto y de la organización.</p>
+                
+                <div className="mt-auto">
+                  {formsStatus.form2A.hasEnviada || globalLock ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-2 text-green-700 bg-green-50 px-4 py-2 rounded-lg border border-green-200 w-fit font-bold">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                          Completado
+                      </div>
+                      <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="text-sm font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                        Revisar Respuestas
                       </button>
+                    </div>
+                  ) : formsStatus.form2A.hasDraft ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-2 text-yellow-700 bg-yellow-50 px-4 py-2 rounded-lg border border-yellow-200 font-bold">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                        Borrador / Pendiente
+                      </div>
+                      {!isFormUnlocked(formsStatus.form2A.status) ? (
+                          <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                            Ver Detalle
+                          </button>
+                      ) : (
+                          <button onClick={() => handleContinueDraft("2A", formsStatus.form2A.draftId)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-lg shadow-sm transition-colors">
+                            Continuar / Corregir
+                          </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button onClick={() => handleStartForm("2A")} disabled={globalLock} className={`font-bold py-2 px-8 rounded-lg shadow-sm transition-colors ${globalLock ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+                      Comenzar F-2.A
+                    </button>
                   )}
                 </div>
-              ) : (
-                <button onClick={() => handleStartForm("2A")} disabled={globalLock} className={`w-full font-bold py-2 px-4 rounded ${globalLock ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
-                  Comenzar Formulario
-                </button>
-              )}
+              </div>
             </div>
 
-            {/* Form 2B Card */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 flex flex-col justify-between relative overflow-hidden">
-              <div>
-                <div className="flex justify-between items-start mb-4">
-                  <h3 className="text-lg font-semibold text-gray-900">Formulario F-2.B</h3>
-                  <span className="bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">Obligatorio</span>
-                </div>
-                <p className="text-sm text-gray-600 mb-4">Proyecto de infraestructura.</p>
+            {/* Paso 2: Form 2B */}
+            <div className={`bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col md:flex-row gap-6 relative overflow-hidden group transition-shadow ${!isForm2BEnabled && !formsStatus.form2B.hasEnviada ? 'opacity-80' : 'hover:shadow-md'}`}>
+              <div className={`absolute top-0 left-0 w-2 h-full ${!isForm2BEnabled && !formsStatus.form2B.hasEnviada ? 'bg-gray-300' : 'bg-blue-500'}`}></div>
+              
+              <div className="flex-shrink-0 flex flex-col items-center justify-center w-16 md:w-24 border-r border-gray-100 pr-4 md:pr-6">
+                <span className="text-gray-400 font-bold text-sm uppercase tracking-wider mb-1">Paso</span>
+                <span className={`text-4xl font-extrabold ${!isForm2BEnabled && !formsStatus.form2B.hasEnviada ? 'text-gray-400' : 'text-blue-600'}`}>2</span>
               </div>
-
-              {formsStatus.form2B.hasEnviada || globalLock ? (
-                <div className="bg-green-50 border border-green-200 rounded p-4 text-center">
-                    <span className="text-3xl block mb-2">✅</span>
-                    <p className="text-green-800 font-bold">Listo</p>
+              
+              <div className="flex-grow flex flex-col justify-center">
+                <div className="flex justify-between items-start mb-2">
+                  <h3 className="text-xl font-bold text-gray-900">Formulario F-2.B</h3>
+                  <span className="bg-gray-100 text-gray-600 border border-gray-200 text-xs px-2.5 py-1 rounded-md font-semibold">Obligatorio</span>
                 </div>
-              ) : !isForm2BEnabled ? (
-                <div className="text-center">
-                  <div className="bg-orange-50 border border-orange-200 rounded p-3 mb-4 text-orange-800 text-sm">
-                    ⚠️ Debe completar y enviar el Formulario F-2.A antes de comenzar este anexo.
-                  </div>
-                  <button disabled className="w-full bg-gray-300 text-gray-500 font-bold py-2 px-4 rounded cursor-not-allowed">
-                    Comenzar Formulario
-                  </button>
-                </div>
-              ) : formsStatus.form2B.hasDraft ? (
-                <div>
-                  <div className="bg-yellow-50 border border-yellow-200 rounded p-2 mb-3 text-center text-yellow-700 text-xs">
-                    Borrador / Corrección pendiente
-                  </div>
-
-                  {/* --- FIX IS HERE: Check isFormUnlocked --- */}
-                  {!isFormUnlocked(formsStatus.form2B.status) ? (
-                      <button disabled className="w-full bg-gray-300 text-gray-500 font-bold py-2 px-4 rounded cursor-not-allowed">Ver Detalle</button>
-                  ) : (
-                      <button onClick={() => handleContinueDraft("2B", formsStatus.form2B.draftId)} className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-4 rounded">
-                        Continuar / Corregir
+                <p className="text-gray-600 mb-4 text-sm">Formulario específico para proyectos de infraestructura y equipamiento.</p>
+                
+                <div className="mt-auto">
+                  {formsStatus.form2B.hasEnviada || globalLock ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-2 text-green-700 bg-green-50 px-4 py-2 rounded-lg border border-green-200 w-fit font-bold">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+                          Completado
+                      </div>
+                      <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="text-sm font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors">
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                        Revisar Respuestas
                       </button>
+                    </div>
+                  ) : !isForm2BEnabled ? (
+                    <div className="flex items-center gap-3">
+                      <div className="text-orange-700 bg-orange-50 border border-orange-200 px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                        Debes completar el Paso 1 primero
+                      </div>
+                      <button disabled className="bg-gray-200 text-gray-400 font-bold py-2 px-6 rounded-lg cursor-not-allowed">Bloqueado</button>
+                    </div>
+                  ) : formsStatus.form2B.hasDraft ? (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                      <div className="flex items-center gap-2 text-yellow-700 bg-yellow-50 px-4 py-2 rounded-lg border border-yellow-200 font-bold">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                        Borrador / Pendiente
+                      </div>
+                      {!isFormUnlocked(formsStatus.form2B.status) ? (
+                          <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2">
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+                            Ver Detalle
+                          </button>
+                      ) : (
+                          <button onClick={() => handleContinueDraft("2B", formsStatus.form2B.draftId)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-lg shadow-sm transition-colors">
+                            Continuar / Corregir
+                          </button>
+                      )}
+                    </div>
+                  ) : (
+                    <button onClick={() => handleStartForm("2B")} disabled={globalLock} className={`font-bold py-2 px-8 rounded-lg shadow-sm transition-colors ${globalLock ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+                      Comenzar F-2.B
+                    </button>
                   )}
                 </div>
-              ) : (
-                <button onClick={() => handleStartForm("2B")} disabled={globalLock} className={`w-full font-bold py-2 px-4 rounded ${globalLock ? 'bg-gray-300 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
-                  Comenzar Formulario
-                </button>
-              )}
+              </div>
             </div>
 
+            {/* Paso 3: Envío Final */}
+            {formsStatus.form2A.hasEnviada && formsStatus.form2B.hasEnviada && !existingPostulacion && (
+              <div className="bg-white rounded-xl shadow-lg border-2 border-green-400 p-8 flex flex-col items-center justify-center relative overflow-hidden transform transition-all">
+                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-green-400 to-green-600"></div>
+                <div className="bg-green-100 rounded-full p-4 mb-4">
+                  <svg className="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                </div>
+                <h3 className="font-extrabold text-gray-900 text-2xl mb-2">Paso 3: ¡Todo listo para postular!</h3>
+                <p className="text-gray-600 mb-8 text-center max-w-lg">
+                  Ambos formularios han sido completados correctamente. Revisa que toda la información esté en orden y haz clic en el botón de abajo para formalizar tu postulación.
+                </p>
+                <button 
+                  onClick={handleCrearPostulacionFinal} 
+                  disabled={enviando} 
+                  className="bg-green-600 hover:bg-green-700 text-white text-lg font-bold py-4 px-12 rounded-full shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all flex items-center gap-3"
+                >
+                  {enviando ? "Enviando..." : (
+                    <>
+                      ENVIAR POSTULACIÓN AHORA
+                      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Detail Button */}
-        {(formsStatus.form2A.hasEnviada || formsStatus.form2B.hasEnviada || globalLock) && (
-            <div className="flex justify-center mb-8">
-                <button onClick={() => navigate(`/detalle-postulacion/${concursoId}`)} className="flex items-center gap-2 text-blue-600 bg-white border border-blue-200 px-6 py-3 rounded-full shadow-sm hover:bg-blue-50 transition-all font-medium">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                    Revisar detalle de formularios guardados
-                </button>
-            </div>
-        )}
-
-        {/* Final Submission Button (New Submissions Only) */}
-        {formsStatus.form2A.hasEnviada && formsStatus.form2B.hasEnviada && !existingPostulacion && (
-          <div className="bg-white rounded-lg shadow-lg border border-green-200 p-8 mb-6 text-center">
-              <h4 className="font-bold text-gray-900 text-2xl mb-2">¡Todo listo para postular!</h4>
-              <p className="text-gray-600 mb-6">Ambos formularios han sido completados. Haz clic abajo para formalizar tu postulación.</p>
-              <button onClick={handleCrearPostulacionFinal} disabled={enviando} className="bg-green-600 hover:bg-green-700 text-white text-lg font-bold py-4 px-10 rounded-full shadow-lg transform hover:scale-105 transition-all">
-                {enviando ? "Enviando..." : "ENVIAR POSTULACIÓN AHORA"}
-              </button>
-          </div>
-        )}
-
         {/* Instructions */}
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mt-8">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Instrucciones Importantes</h3>
-          <ul className="space-y-2 text-gray-600 text-sm">
-            <li className="flex items-start"><svg className="w-5 h-5 text-green-500 mr-2 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg><span>Ambos formularios F-2.A y F-2.B son <strong>obligatorios</strong> para completar la postulación.</span></li>
-            <li className="flex items-start"><svg className="w-5 h-5 text-blue-500 mr-2 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="none" stroke="currentColor" strokeWidth="2" /></svg><span>Debes completar y enviar <strong>ambos formularios</strong> para que tu postulación sea válida.</span></li>
-            <li className="flex items-start"><svg className="w-5 h-5 text-yellow-500 mr-2 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v4a1 1 0 00.293.707l2.828 2.829a1 1 0 101.415-1.415L11 9.586V7z" clipRule="evenodd" /></svg><span>Puedes guardar borradores y continuar más tarde.</span></li>
-            <li className="flex items-start"><svg className="w-5 h-5 text-red-500 mr-2 mt-0.5" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" /></svg><span>Una vez enviada la postulación final, no podrás modificar los formularios.</span></li>
-          </ul>
+        <div className="bg-white rounded-2xl shadow-md border border-gray-200 p-8 mt-12 relative overflow-hidden">
+          <div className="absolute top-0 right-0 p-8 opacity-5">
+            <svg className="w-32 h-32 text-blue-900" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" /></svg>
+          </div>
+          
+          <div className="relative z-10">
+            <h3 className="text-xl font-bold mb-6 flex items-center gap-3 text-gray-800">
+              <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              Antes de Postular
+            </h3>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="flex items-start bg-gray-50 p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                <div className="bg-green-100 p-2.5 rounded-lg mr-4 text-green-600 shadow-sm">
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" /></svg>
+                </div>
+                <div>
+                  <h4 className="font-bold text-gray-800 mb-1">Obligatoriedad</h4>
+                  <p className="text-gray-600 text-sm leading-relaxed">Ambos formularios F-2.A y F-2.B son <strong>estrictamente obligatorios</strong> para completar y validar tu postulación.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start bg-gray-50 p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
+                <div className="bg-blue-100 p-2.5 rounded-lg mr-4 text-blue-600 shadow-sm">
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path d="M7 3a1 1 0 000 2h6a1 1 0 100-2H7zM4 7a1 1 0 011-1h10a1 1 0 110 2H5a1 1 0 01-1-1zM2 11a2 2 0 012-2h12a2 2 0 012 2v4a2 2 0 01-2 2H4a2 2 0 01-2-2v-4z" /></svg>
+                </div>
+                <div>
+                  <h4 className="font-bold text-gray-800 mb-1">Guarda tu progreso</h4>
+                  <p className="text-gray-600 text-sm leading-relaxed">El sistema autoguarda tu información como <strong>borrador</strong>. Puedes salir y continuar tu postulación más tarde.</p>
+                </div>
+              </div>
+
+              <div className="flex items-start bg-gray-50 p-5 rounded-xl border border-gray-100 shadow-sm hover:shadow-md transition-shadow md:col-span-2">
+                <div className="bg-red-100 p-2.5 rounded-lg mr-4 text-red-600 shadow-sm">
+                  <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 20 20"><path fillRule="evenodd" d="M13.477 14.89A6 6 0 015.11 6.524l8.367 8.368zm1.414-1.414L6.524 5.11a6 6 0 018.367 8.367zM18 10a8 8 0 11-16 0 8 8 0 0116 0z" clipRule="evenodd" /></svg>
+                </div>
+                <div>
+                  <h4 className="font-bold text-gray-800 mb-1">Sin modificaciones tras el envío</h4>
+                  <p className="text-gray-600 text-sm leading-relaxed">Una vez que completes el <strong>Paso 3</strong> y envíes la postulación final, no podrás volver a modificar los formularios a menos que el evaluador solicite una subsanación.</p>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
