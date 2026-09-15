@@ -36,9 +36,9 @@ class Form2AViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         if user.is_superuser or user.is_staff or user.can_create_admins:
-            queryset = Form2ASubmission.objects.all()
+            queryset = Form2ASubmission.objects.select_related('user', 'concurso').all()
         else:
-            queryset = Form2ASubmission.objects.filter(user=user)
+            queryset = Form2ASubmission.objects.select_related('user', 'concurso').filter(user=user)
 
         concurso_id = self.request.query_params.get('concurso')
         if concurso_id:
@@ -130,9 +130,9 @@ class Form2BViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         if user.is_superuser or user.is_staff or user.can_create_admins:
-            queryset = Form2BSubmission.objects.all()
+            queryset = Form2BSubmission.objects.select_related('user', 'concurso').all()
         else:
-            queryset = Form2BSubmission.objects.filter(user=user)
+            queryset = Form2BSubmission.objects.select_related('user', 'concurso').filter(user=user)
 
         concurso_id = self.request.query_params.get('concurso')
         if concurso_id:

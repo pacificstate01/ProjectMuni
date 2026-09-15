@@ -8,10 +8,13 @@ from django.conf import settings
 from django.conf.urls.static import static
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
+    path('gestion-interna-muni/', admin.site.urls),
     path('api/', include('backend.urls')),
     path('api/auth/', include('users.urls')),
     path('api/subvencion/', include('subvencion.urls')),
 ]
-if settings.DEBUG:
-    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+# Serve media files.
+# In production with USE_MINIO=True, files are served directly from MinIO/S3.
+# This fallback ensures locally-stored files are still accessible.
+urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

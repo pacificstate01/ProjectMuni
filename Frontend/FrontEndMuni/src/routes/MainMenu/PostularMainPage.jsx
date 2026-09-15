@@ -132,7 +132,7 @@ const PostularMainPage = () => {
   };
 
   const handleGoBack = () => {
-    navigate("/postulaciones/");
+    navigate("/postulaciones/", { state: { tab: "postulaciones" } });
   };
 
   const formatDate = (dateString) => {
@@ -168,6 +168,7 @@ const PostularMainPage = () => {
       case 'rechazada': return { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-800', title: '❌ Postulación Rechazada' };
       case 'aprobada': return { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-800', title: '✅ Postulación Aprobada' };
       case 'revisando': return { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-800', title: '🔍 En Revisión' };
+      case 'borrador': return { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-800', title: '📝 Postulación en Borrador' };
       case 'enviada':
       default: return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-800', title: 'ℹ Postulación Enviada' };
     }
@@ -195,7 +196,7 @@ const PostularMainPage = () => {
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <button onClick={handleGoBack} className="bg-gray-100 text-gray-700 hover:bg-gray-200 hover:text-gray-900 font-semibold py-2 px-4 rounded-lg flex items-center transition-colors mb-6 border border-gray-300 w-max shadow-sm text-sm">
               <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
-              Volver a Concursos
+              Volver a Postulaciones
             </button>
             <h1 className="text-2xl font-bold text-gray-800 mb-2">{concurso?.nombre}</h1>
             <div className="flex items-center space-x-4 mb-4">
@@ -223,6 +224,8 @@ const PostularMainPage = () => {
                 <p className="text-sm">
                     {existingPostulacion.estado === 'subsanacion' 
                         ? 'El administrador ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
+                        : existingPostulacion.estado === 'borrador'
+                        ? 'Tienes una postulación en proceso. Completa ambos formularios para enviarla.'
                         : `Tu postulación fue enviada el ${formatDate(existingPostulacion.fecha_envio)}. Estado actual: ${existingPostulacion.estado.toUpperCase()}`
                     }
                 </p>
@@ -366,7 +369,7 @@ const PostularMainPage = () => {
             </div>
 
             {/* Paso 3: Envío Final */}
-            {formsStatus.form2A.hasEnviada && formsStatus.form2B.hasEnviada && !existingPostulacion && (
+            {formsStatus.form2A.hasEnviada && formsStatus.form2B.hasEnviada && (!existingPostulacion || existingPostulacion.estado === 'borrador') && (
               <div className="bg-white rounded-xl shadow-lg border-2 border-green-400 p-8 flex flex-col items-center justify-center relative overflow-hidden transform transition-all">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-green-400 to-green-600"></div>
                 <div className="bg-green-100 rounded-full p-4 mb-4">

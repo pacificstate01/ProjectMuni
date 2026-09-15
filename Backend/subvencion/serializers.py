@@ -105,11 +105,18 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     class Meta:
         model = Form2ASubmission
         fields = '__all__'
-        read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion')
+        read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion', 'comentarios_evaluacion')
     
     def validate(self, attrs):
-        """Server-side validation: ensure data exists for each step on final submission."""
+        """Server-side validation: state transition + ensure data exists for each step on final submission."""
+        # --- State Transition Guard ---
+        POSTULANTE_ALLOWED_STATES = {'borrador', 'enviada'}
         estado = attrs.get('estado', 'borrador')
+        if estado not in POSTULANTE_ALLOWED_STATES:
+            raise serializers.ValidationError({
+                'estado': f'No tiene permisos para establecer el estado "{estado}".'
+            })
+
         if estado == 'enviada':
             required_steps = {
                 'paso1_data': ['institucion', 'numero_decreto', 'rut'],
@@ -156,11 +163,18 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     class Meta:
         model = Form2BSubmission
         fields = '__all__'
-        read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion')
+        read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion', 'comentarios_evaluacion')
     
     def validate(self, attrs):
-        """Server-side validation: ensure data exists for each step on final submission."""
+        """Server-side validation: state transition + ensure data exists for each step on final submission."""
+        # --- State Transition Guard ---
+        POSTULANTE_ALLOWED_STATES = {'borrador', 'enviada'}
         estado = attrs.get('estado', 'borrador')
+        if estado not in POSTULANTE_ALLOWED_STATES:
+            raise serializers.ValidationError({
+                'estado': f'No tiene permisos para establecer el estado "{estado}".'
+            })
+
         if estado == 'enviada':
             required_steps = {
                 'paso1_data': ['nombre_proyecto', 'direccion'],
@@ -175,12 +189,10 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
             missing_steps = []
             for step, required_keys in required_steps.items():
                 step_data = attrs.get(step)
-                # Check if the step data exists and is a dictionary
                 if not step_data or not isinstance(step_data, dict):
                     missing_steps.append(step.replace('_data', ''))
                     continue
                 
-                # Check for critical required keys within the step data
                 for key in required_keys:
                     val = step_data.get(key)
                     if val is None or str(val).strip() == '' or (isinstance(val, list) and len(val) == 0):

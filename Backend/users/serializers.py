@@ -127,7 +127,8 @@ class UserSerializer(serializers.ModelSerializer):
         )
         read_only_fields = (
             'id', 'username', 'identification_type', 'person_type', 
-            'rut', 'rut_verificador', 'rut_completo', 'passport', 'razon_social'
+            'rut', 'rut_verificador', 'rut_completo', 'passport', 'razon_social',
+            'is_active', 'can_create_admins', 'is_inspector', 'is_superuser', 'must_change_password'
         )
 
 class PasswordChangeSerializer(serializers.Serializer):

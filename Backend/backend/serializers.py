@@ -102,7 +102,11 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'dias_restantes_subsanacion',
             'fecha_limite_subsanacion',
         ]
-        read_only_fields = ['usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio']
+        read_only_fields = [
+            'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
+            'estado', 'codigo_folio', 'comentarios_admin', 
+            'fecha_subsanacion', 'dias_restantes_subsanacion', 'fecha_limite_subsanacion'
+        ]
 
     def get_form2a_id(self, obj):
         # Use annotated value from queryset (avoids N+1 queries)

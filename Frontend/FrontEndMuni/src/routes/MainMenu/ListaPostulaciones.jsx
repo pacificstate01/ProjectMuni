@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
 
 const ListaPostulaciones = () => {
@@ -9,8 +9,11 @@ const ListaPostulaciones = () => {
 
   const [concursos, setConcursos] = useState([]);
   const [misPostulaciones, setMisPostulaciones] = useState([]);
-  const [activeTab, setActiveTab] = useState("concursos");
+  const location = useLocation();
+  const [activeTab, setActiveTab] = useState(location.state?.tab || "concursos");
   const [filteredConcursos, setFilteredConcursos] = useState([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -224,7 +227,9 @@ const ListaPostulaciones = () => {
         const postMeta = postulacionesMap[String(id)];
 
         const calculatedStatus = calculateOverallStatus(formsForConcurso);
-        const estado = (postMeta?.estado_real && postMeta.estado_real !== "borrador") ? postMeta.estado_real : calculatedStatus;
+        const estado = postMeta?.estado_real 
+            ? postMeta.estado_real 
+            : (calculatedStatus === "enviada" ? "borrador" : calculatedStatus);
 
         const terminalStates = [
           "enviada",
@@ -336,6 +341,7 @@ const ListaPostulaciones = () => {
     }
 
     setFilteredConcursos(filtered);
+    setCurrentPage(1);
   };
 
   const handleFilterChange = (field, value) => {
@@ -415,6 +421,12 @@ const ListaPostulaciones = () => {
       </span>
     );
   };
+
+  const totalPages = Math.ceil(filteredConcursos.length / itemsPerPage);
+  const paginatedConcursos = filteredConcursos.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -559,14 +571,14 @@ const ListaPostulaciones = () => {
             {!loading && !error && (
               <>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {filteredConcursos.length === 0 ? (
+                  {paginatedConcursos.length === 0 ? (
                     <div className="col-span-full bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500 shadow-sm">
                       {concursos.length === 0
                         ? "No hay concursos disponibles en este momento."
                         : "No se encontraron concursos con los filtros aplicados."}
                     </div>
                   ) : (
-                    filteredConcursos.map((concurso) => {
+                    paginatedConcursos.map((concurso) => {
                       const hasStarted = hasFormsStarted(concurso.id);
                       const myStatus = completedConcursos[concurso.id.toString()];
                       const isCompleted = Boolean(myStatus);
@@ -866,18 +878,33 @@ const ListaPostulaciones = () => {
           </>
         )}
 
-        {activeTab === "concursos" && filteredConcursos.length > 10 && (
+        {activeTab === "concursos" && totalPages > 1 && (
           <div className="flex justify-center items-center space-x-2 mt-6">
-            <button className="px-3 py-1 border border-gray-300 rounded text-sm text-gray-600 hover:bg-gray-50">
+            <button 
+              onClick={() => setCurrentPage(1)}
+              disabled={currentPage === 1}
+              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === 1 ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
               Inicio
             </button>
-            <button className="px-3 py-1 border border-gray-300 rounded text-sm text-gray-600 hover:bg-gray-50">
+            <button 
+              onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
+              disabled={currentPage === 1}
+              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === 1 ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
               Anterior
             </button>
-            <button className="px-3 py-1 border border-gray-300 rounded text-sm text-gray-600 hover:bg-gray-50">
+            <span className="text-sm text-gray-600 font-medium px-2">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button 
+              onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
+              disabled={currentPage === totalPages}
+              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === totalPages ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
               Siguiente
             </button>
-            <button className="px-3 py-1 border border-gray-300 rounded text-sm text-gray-600 hover:bg-gray-50">
+            <button 
+              onClick={() => setCurrentPage(totalPages)}
+              disabled={currentPage === totalPages}
+              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === totalPages ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
               Fin
             </button>
           </div>

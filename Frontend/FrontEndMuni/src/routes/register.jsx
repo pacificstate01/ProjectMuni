@@ -107,6 +107,10 @@ const Registro = () => {
     if (!formData.email.trim()) newErrors.email = "Email requerido";
     else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Email inválido";
 
+    if (formData.contraseña !== formData.repetirContraseña) {
+      newErrors.repetirContraseña = "Las contraseñas no coinciden";
+    }
+
     return newErrors;
   };
   const validatePassword = (password) => {

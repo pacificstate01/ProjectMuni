@@ -5,14 +5,19 @@ services:
     image: postgres:15-alpine
     container_name: muni_db
     restart: unless-stopped
-    ports:
-      - "5432:5432"
+    # ports:
+    #   - "5432:5432"  # Descomentar solo para desarrollo local
     environment:
       - POSTGRES_DB=${DB_NAME:-projectmuni}
       - POSTGRES_USER=${DB_USER:-muniarica}
       - POSTGRES_PASSWORD=${DB_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-muniarica} -d ${DB_NAME:-projectmuni}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - muni_network
 
@@ -22,7 +27,7 @@ services:
     restart: unless-stopped
     ports:
       - "9000:9000"
-      - "9001:9001"
+      # - "9001:9001"  # Consola web de MinIO — descomentar solo para desarrollo local
     environment:
       - MINIO_ROOT_USER=${MINIO_ACCESS_KEY}
       - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY}
@@ -54,8 +59,10 @@ services:
     container_name: muni_backend
     restart: unless-stopped
     depends_on:
-      - db
-      - minio
+      db:
+        condition: service_healthy
+      minio:
+        condition: service_started
     ports:
       - "8000:8000"
     environment:
@@ -74,8 +81,8 @@ services:
       - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
       - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
       - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME:-muni-storage}
-    volumes:
-      - ./Backend:/app
+    # volumes:
+    #   - ./Backend:/app  # Descomentar solo para desarrollo local (hot-reload)
     networks:
       - muni_network
 

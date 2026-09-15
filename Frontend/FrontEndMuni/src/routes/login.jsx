@@ -20,6 +20,17 @@ const Login = () => {
     navigate(path);
   };
 
+  const handleForgotPassword = (e) => {
+    e.preventDefault();
+    Swal.fire({
+      title: "Recuperar contraseña",
+      text: "Esta función estará disponible próximamente. Por ahora, comuníquese con la Secretaría Comunal de Planificación para restablecer su clave.",
+      icon: "info",
+      confirmButtonColor: "#3085d6",
+      confirmButtonText: "Entendido"
+    });
+  };
+
   const togglePasswordVisibility = () => {
     setShowPassword(!showPassword);
   };
@@ -211,11 +222,14 @@ const Login = () => {
               </div>
               <div className="bg-gray-50 p-4 rounded-lg text-center transition-colors hover:bg-gray-100">
                 <p className="text-gray-700 mb-2">
-                  Si desea recuperar su contraseña
+                  ¿Olvidó su contraseña?
                 </p>
-                <p className="text-gray-500 text-sm">
-                  Comuníquese con la Secretaría Comunal de Planificación
-                </p>
+                <a
+                  onClick={handleForgotPassword}
+                  className="text-blue-600 font-semibold hover:underline cursor-pointer"
+                >
+                  Recuperar clave »
+                </a>
               </div>
             </div>
           </div>
