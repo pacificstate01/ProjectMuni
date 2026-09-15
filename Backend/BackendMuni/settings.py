@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     'rest_framework_simplejwt',
     'users',
     'subvencion',
+    'storages',
 ]
 AUTH_USER_MODEL = 'users.CustomUser'
 MIDDLEWARE = [
@@ -77,8 +78,8 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '30/minute',
-        'user': '120/minute',
+        'anon': '100/minute',
+        'user': '1000/minute',
     },
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
@@ -114,19 +115,30 @@ WSGI_APPLICATION = 'BackendMuni.wsgi.application'
 
 
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.getenv('DB_NAME', 'projectmuni'),
-        'USER': os.getenv('DB_USER', 'muniarica'),
-        'PASSWORD': os.getenv('DB_PASSWORD', ''),
-        'HOST': os.getenv('DB_HOST', 'localhost'),
-        'PORT': os.getenv('DB_PORT', '5432'),
-    }
-}
+DB_ENGINE = os.getenv('DB_ENGINE', 'django.db.backends.postgresql')
 
-if not DATABASES['default']['PASSWORD'] and not DEBUG:
-    raise ValueError("DB_PASSWORD must be set in environment variables for production.")
+if DB_ENGINE == 'django.db.backends.sqlite3':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'projectmuni'),
+            'USER': os.getenv('DB_USER', 'muniarica'),
+            'PASSWORD': os.getenv('DB_PASSWORD', ''),
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '5432'),
+        }
+    }
+
+if DATABASES['default']['ENGINE'] != 'django.db.backends.sqlite3':
+    if not DATABASES['default'].get('PASSWORD') and not DEBUG:
+        raise ValueError("DB_PASSWORD must be set in environment variables for production.")
 
 
 
@@ -170,13 +182,30 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Email Configuration
-if DEBUG:
-    # Output emails to console instead of trying to send them via SMTP (prevents Connection Refused errors)
-    EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
-else:
-    EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.smtp.EmailBackend')
+EMAIL_BACKEND_ENV = os.getenv('EMAIL_BACKEND', 'console')
+if EMAIL_BACKEND_ENV == 'smtp':
+    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
     EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
     EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
     EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
     EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
     EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
+else:
+    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+# MinIO / S3 Storage Settings
+USE_MINIO = os.getenv('USE_MINIO', 'False') == 'True'
+if USE_MINIO:
+    # MinIO configuration
+    AWS_ACCESS_KEY_ID = os.getenv('MINIO_ACCESS_KEY')
+    AWS_SECRET_ACCESS_KEY = os.getenv('MINIO_SECRET_KEY')
+    AWS_STORAGE_BUCKET_NAME = os.getenv('MINIO_BUCKET_NAME', 'muni-storage')
+    AWS_S3_ENDPOINT_URL = 'http://' + os.getenv('MINIO_ENDPOINT', 'minio:9000')
+    
+    # Ensures it uses path style for MinIO (http://minio:9000/bucket/file instead of http://bucket.minio:9000/file)
+    AWS_S3_ADDRESSING_STYLE = 'path' 
+    AWS_S3_FILE_OVERWRITE = False
+    AWS_DEFAULT_ACL = None
+    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+else:
+    DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'

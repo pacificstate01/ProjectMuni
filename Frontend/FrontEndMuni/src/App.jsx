@@ -1,3 +1,4 @@
+import React, { Suspense, lazy } from "react";
 import "./App.css";
 import {
   BrowserRouter,
@@ -15,42 +16,43 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Login from "./routes/login.jsx";
 import Logout from "./routes/logout.jsx";
 import Registro from "./routes/register.jsx";
-//FORM2A
-import Form2ALayout from "./routes/Formulario2A/Form2ALayout.jsx";
-import Formulario2A1 from "./routes/Formulario2A/Formulario2A1.jsx";
-import Formulario2A2 from "./routes/Formulario2A/Formulario2A2.jsx";
-import Formulario2A3 from "./routes/Formulario2A/Formulario2A3.jsx";
-import Formulario2A4 from "./routes/Formulario2A/Formulario2A4.jsx";
-import Formulario2A5 from "./routes/Formulario2A/Formulario2A5.jsx";
-import Formulario2A6 from "./routes/Formulario2A/Formulario2A6.jsx";
-//FORM2B
-import Form2BLayout from "./routes/Formulario2B/Form2BLayout.jsx";
-import Formulario2B1 from "./routes/Formulario2B/Formulario2B1.jsx";
-import Formulario2B2 from "./routes/Formulario2B/Formulario2B2.jsx";
-import Formulario2B3 from "./routes/Formulario2B/Formulario2B3.jsx";
-import Formulario2B4 from "./routes/Formulario2B/Formulario2B4.jsx";
-import Formulario2B5 from "./routes/Formulario2B/Formulario2B5.jsx";
-import Formulario2B6 from "./routes/Formulario2B/Formulario2B6.jsx";
-import Formulario2B7 from "./routes/Formulario2B/Formulario2B7.jsx";
-
-// MAIN MENU
-import MainMenu from "./routes/MainMenu/menu.jsx";
 import SinPermiso from "./routes/SinPermiso.jsx";
-import CreateInspectorForm from "./routes/MainMenu/CreateInspectorForm.jsx";
-// POSTULACIONES
-import ListaPostulaciones from "./routes/MainMenu/ListaPostulaciones.jsx";
-import PostularMainPage from "./routes/MainMenu/PostularMainPage.jsx";
-import DetallePostulacion from "./routes/MainMenu/DetallePostulacion.jsx";
-//CUENTA
-import Cuenta from "./routes/MainMenu/cuenta.jsx";
-//ADMIN
 import Admin from "./routes/MainMenu/Admin.jsx";
-import AdminDashboard from "./routes/Administrador/AdminDashboard.jsx";
-import CreateConcurso from "./routes/Administrador/CreateConcurso.jsx"
-import RevisarPostulacion from "./routes/Administrador/RevisarPostulacion.jsx"; 
-import AnalyticsDashboard from "./routes/Administrador/AnalyticsDashboard.jsx";
-import EditConcurso from "./routes/Administrador/EditConcurso.jsx";
-import ChangePasswordPage from "./routes/Administrador/ChangePasswordPage.jsx";
+
+// LAZY IMPORTS FOR OPTIMIZATION
+// FORM2A
+const Form2ALayout = lazy(() => import("./routes/Formulario2A/Form2ALayout.jsx"));
+const Formulario2A1 = lazy(() => import("./routes/Formulario2A/Formulario2A1.jsx"));
+const Formulario2A2 = lazy(() => import("./routes/Formulario2A/Formulario2A2.jsx"));
+const Formulario2A3 = lazy(() => import("./routes/Formulario2A/Formulario2A3.jsx"));
+const Formulario2A4 = lazy(() => import("./routes/Formulario2A/Formulario2A4.jsx"));
+const Formulario2A5 = lazy(() => import("./routes/Formulario2A/Formulario2A5.jsx"));
+const Formulario2A6 = lazy(() => import("./routes/Formulario2A/Formulario2A6.jsx"));
+// FORM2B
+const Form2BLayout = lazy(() => import("./routes/Formulario2B/Form2BLayout.jsx"));
+const Formulario2B1 = lazy(() => import("./routes/Formulario2B/Formulario2B1.jsx"));
+const Formulario2B2 = lazy(() => import("./routes/Formulario2B/Formulario2B2.jsx"));
+const Formulario2B3 = lazy(() => import("./routes/Formulario2B/Formulario2B3.jsx"));
+const Formulario2B4 = lazy(() => import("./routes/Formulario2B/Formulario2B4.jsx"));
+const Formulario2B5 = lazy(() => import("./routes/Formulario2B/Formulario2B5.jsx"));
+const Formulario2B6 = lazy(() => import("./routes/Formulario2B/Formulario2B6.jsx"));
+const Formulario2B7 = lazy(() => import("./routes/Formulario2B/Formulario2B7.jsx"));
+
+// MAIN MENU & POSTULACIONES
+const MainMenu = lazy(() => import("./routes/MainMenu/menu.jsx"));
+const CreateInspectorForm = lazy(() => import("./routes/MainMenu/CreateInspectorForm.jsx"));
+const ListaPostulaciones = lazy(() => import("./routes/MainMenu/ListaPostulaciones.jsx"));
+const PostularMainPage = lazy(() => import("./routes/MainMenu/PostularMainPage.jsx"));
+const DetallePostulacion = lazy(() => import("./routes/MainMenu/DetallePostulacion.jsx"));
+const Cuenta = lazy(() => import("./routes/MainMenu/cuenta.jsx"));
+
+// ADMIN DASHBOARD
+const AdminDashboard = lazy(() => import("./routes/Administrador/AdminDashboard.jsx"));
+const CreateConcurso = lazy(() => import("./routes/Administrador/CreateConcurso.jsx"));
+const RevisarPostulacion = lazy(() => import("./routes/Administrador/RevisarPostulacion.jsx")); 
+const AnalyticsDashboard = lazy(() => import("./routes/Administrador/AnalyticsDashboard.jsx"));
+const EditConcurso = lazy(() => import("./routes/Administrador/EditConcurso.jsx"));
+const ChangePasswordPage = lazy(() => import("./routes/Administrador/ChangePasswordPage.jsx"));
 
 const ProtectedAdminRoute = () => {
   const location = useLocation();
@@ -101,6 +103,7 @@ function App() {
       <FormProvider>
         <BrowserRouter>
           <ErrorBoundary>
+          <Suspense fallback={<div className="flex h-screen items-center justify-center">Cargando aplicación...</div>}>
           <Routes>
             <Route path="/" element={<Login />} />
             <Route path="/logout" element={<Logout />} /> 
@@ -150,6 +153,7 @@ function App() {
             {/* 404 catch-all — redirect unknown paths to login */}
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
           </ErrorBoundary>
         </BrowserRouter>
       </FormProvider>
