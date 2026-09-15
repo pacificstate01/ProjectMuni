@@ -3,6 +3,7 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
+import { validateForm2B } from "../../utils/formValidators";
 
 
 const Form2BLayout = () => {
@@ -268,45 +269,50 @@ const Form2BLayout = () => {
   };
 
   const handleSubmitForm = async () => {
-    // Dispatch validation only for the current active step
+    // Dispatch validation only for the current active step to show UI errors
     window.dispatchEvent(new CustomEvent("validateStep", { detail: { step: currentStep } }));
 
     setTimeout(async () => {
-      const allSteps = ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6", "paso7"];
-      const formData = getFormData("form2B");
+      const allData = getFormData("form2B");
+      const validation = validateForm2B(allData);
 
-      const failedSteps = allSteps.filter((step) => {
-        // If this step was explicitly validated as FAILED, it fails
-        if (stepValidationRef.current[step] === false) return true;
-
-        // If this step was explicitly validated as PASSED, it passes
-        if (stepValidationRef.current[step] === true) return false;
-
-        // Step was never validated (unmounted) — check if context has data
-        const stepData = formData[step]?.formData;
-        const hasData = stepData && Object.keys(stepData).length > 0;
-        // If context has data, trust it (user filled it before navigating away)
-        return !hasData;
-      });
-
-      if (failedSteps.length === 0) {
-        const result = await showConfirmationDialog();
+      if (validation.isValid) {
+        const result = await Swal.fire({
+          title: "¿Está seguro de enviar el formulario?",
+          text: "Una vez enviado, no podrá realizar modificaciones.",
+          icon: "question",
+          showCancelButton: true,
+          confirmButtonColor: "#3085d6",
+          cancelButtonColor: "#d33",
+          confirmButtonText: "Sí, enviar formulario",
+          cancelButtonText: "Cancelar",
+        });
         if (result.isConfirmed) await handleFinalSubmissionForm2B();
       } else {
-        const stepNumbers = failedSteps.map((s) => s.replace("paso", "")).join(", ");
+        // Collect failed step numbers from the error keys
+        const failedStepSet = new Set();
+        Object.keys(validation.errors).forEach(key => {
+          const match = key.match(/^paso(\d)/);
+          if (match) failedStepSet.add(match[1]);
+        });
+        const failedStepsArr = Array.from(failedStepSet).sort();
+        
         await Swal.fire({
           title: "Formulario incompleto",
-          text: `Los siguientes pasos tienen errores: ${stepNumbers}. Complete todos los campos requeridos.`,
+          text: `Los siguientes pasos tienen errores: ${failedStepsArr.join(", ")}. Complete todos los campos requeridos.`,
           icon: "warning",
         });
+        
         // Navigate to the first failed step
-        const firstFailed = parseInt(failedSteps[0].replace("paso", ""));
-        navigate(`/form2b/${concursoId}/paso${firstFailed}`);
-        window.scrollTo(0, 0);
-        // Trigger validation on the target step after it mounts so it shows field-level errors
-        setTimeout(() => {
-          window.dispatchEvent(new CustomEvent("validateStep", { detail: { step: `paso${firstFailed}` } }));
-        }, 300);
+        if (failedStepsArr.length > 0) {
+          const firstFailed = parseInt(failedStepsArr[0]);
+          navigate(`/form2b/${concursoId}/paso${firstFailed}`);
+          window.scrollTo(0, 0);
+          
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent("validateStep", { detail: { step: `paso${firstFailed}` } }));
+          }, 300);
+        }
       }
     }, 150);
   };

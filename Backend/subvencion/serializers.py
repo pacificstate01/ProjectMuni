@@ -108,14 +108,36 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
         read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion')
     
     def validate(self, attrs):
-        """Server-side validation: all paso fields must be non-empty for final submission."""
+        """Server-side validation: ensure data exists for each step on final submission."""
         estado = attrs.get('estado', 'borrador')
         if estado == 'enviada':
-            required_steps = ['paso1_data', 'paso2_data', 'paso3_data', 'paso4_data', 'paso5_data', 'paso6_data']
-            missing = [step for step in required_steps if not attrs.get(step)]
-            if missing:
+            required_steps = {
+                'paso1_data': ['institucion', 'numero_decreto', 'rut'],
+                'paso2_data': ['nombre', 'rut'],
+                'paso3_data': ['areas_destino'],
+                'paso4_data': ['monto_total', 'plazo_maximo'],
+                'paso5_data': [], # historial is conditional, handled by frontend primarily, but we check if dict exists
+                'paso6_data': []  # files validation is complex on backend, just check dict exists
+            }
+            
+            missing_steps = []
+            for step, required_keys in required_steps.items():
+                step_data = attrs.get(step)
+                # Check if the step data exists and is a dictionary
+                if not step_data or not isinstance(step_data, dict):
+                    missing_steps.append(step.replace('_data', ''))
+                    continue
+                
+                # Check for critical required keys within the step data
+                for key in required_keys:
+                    val = step_data.get(key)
+                    if val is None or str(val).strip() == '' or (isinstance(val, list) and len(val) == 0):
+                        missing_steps.append(f"{step.replace('_data', '')} (falta {key})")
+                        break # Only report the step once
+
+            if missing_steps:
                 raise serializers.ValidationError({
-                    'detail': f"Los siguientes pasos están incompletos: {', '.join(s.replace('_data','') for s in missing)}"
+                    'detail': f"Los siguientes pasos están incompletos o vacíos: {', '.join(missing_steps)}"
                 })
         return attrs
 
@@ -137,13 +159,36 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
         read_only_fields = ('user', 'fecha_creacion', 'fecha_actualizacion', 'evaluado_por', 'fecha_evaluacion')
     
     def validate(self, attrs):
-        """Server-side validation: all paso fields must be non-empty for final submission."""
+        """Server-side validation: ensure data exists for each step on final submission."""
         estado = attrs.get('estado', 'borrador')
         if estado == 'enviada':
-            required_steps = ['paso1_data', 'paso2_data', 'paso3_data', 'paso4_data', 'paso5_data', 'paso6_data', 'paso7_data']
-            missing = [step for step in required_steps if not attrs.get(step)]
-            if missing:
+            required_steps = {
+                'paso1_data': ['nombre_proyecto', 'direccion'],
+                'paso2_data': ['diagnostico', 'objetivo_general'],
+                'paso3_data': ['objetivos_especificos'],
+                'paso4_data': ['beneficiarios_directos_hombres', 'beneficiarios_directos_mujeres'],
+                'paso5_data': ['actividades'],
+                'paso6_data': ['resultados'],
+                'paso7_data': ['presupuesto']
+            }
+            
+            missing_steps = []
+            for step, required_keys in required_steps.items():
+                step_data = attrs.get(step)
+                # Check if the step data exists and is a dictionary
+                if not step_data or not isinstance(step_data, dict):
+                    missing_steps.append(step.replace('_data', ''))
+                    continue
+                
+                # Check for critical required keys within the step data
+                for key in required_keys:
+                    val = step_data.get(key)
+                    if val is None or str(val).strip() == '' or (isinstance(val, list) and len(val) == 0):
+                        missing_steps.append(f"{step.replace('_data', '')} (falta {key})")
+                        break
+
+            if missing_steps:
                 raise serializers.ValidationError({
-                    'detail': f"Los siguientes pasos están incompletos: {', '.join(s.replace('_data','') for s in missing)}"
+                    'detail': f"Los siguientes pasos están incompletos o vacíos: {', '.join(missing_steps)}"
                 })
         return attrs
