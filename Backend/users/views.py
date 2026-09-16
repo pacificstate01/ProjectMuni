@@ -162,23 +162,32 @@ def list_inspectors(request):
     serializer = UserSerializer(inspectors, many=True)
     return Response(serializer.data)
 
+import logging
+logger = logging.getLogger(__name__)
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
 @throttle_classes([AnonRateThrottle])
 def admin_login(request):
-    email = request.data.get('email')
-    rut = request.data.get('rut')
+    email = request.data.get('email', '').strip()
+    rut = request.data.get('rut', '').strip()
     password = request.data.get('password')
+    
+    logger.warning(f"DEBUG LOGIN - Email: '{email}', RUT: '{rut}', Password: '{password}'")
+
     user = None
     if email:
         try:
             user = CustomUser.objects.get(email__iexact=email)
+            logger.warning(f"DEBUG LOGIN - User by email found: {user.email}")
         except CustomUser.DoesNotExist:
+            logger.warning("DEBUG LOGIN - User by email not found")
             pass
     elif rut:
         try:
             user = CustomUser.objects.get(rut_completo__iexact=rut)
         except CustomUser.DoesNotExist:
+            print("DEBUG LOGIN - User by RUT not found")
             pass
 
     # Timing-safe: always perform a password check to prevent user enumeration

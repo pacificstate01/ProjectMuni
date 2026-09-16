@@ -102,6 +102,12 @@ const RevisarPostulacion = () => {
 
   // --- APPROVE WITH SWEETALERT ---
   const handleAprobar = async () => {
+    const hasComments = Object.values(stepComments).some(comment => comment.trim() !== '');
+    if (hasComments) {
+        Swal.fire("Acción no permitida", "No puedes aprobar una postulación si has ingresado observaciones. Debes rechazarla o solicitar subsanación.", "warning");
+        return;
+    }
+
     const result = await Swal.fire({
       title: '¿Aprobar Postulación?',
       text: "La postulación pasará a estado Aprobado.",
@@ -474,7 +480,13 @@ const RevisarPostulacion = () => {
                 <div className="flex flex-col sm:flex-row gap-4 justify-end mt-4 border-t pt-6">
                     <button 
                         onClick={handleAprobar} 
-                        className="flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 text-white font-semibold py-2.5 px-6 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
+                        disabled={Object.values(stepComments).some(comment => comment.trim() !== '')}
+                        title={Object.values(stepComments).some(comment => comment.trim() !== '') ? "No puedes aprobar si hay observaciones" : ""}
+                        className={`flex items-center justify-center gap-2 font-semibold py-2.5 px-6 rounded-lg shadow-sm transition-all ${
+                            Object.values(stepComments).some(comment => comment.trim() !== '') 
+                            ? 'bg-gray-400 text-gray-200 cursor-not-allowed' 
+                            : 'bg-green-600 hover:bg-green-700 text-white hover:shadow-md hover:-translate-y-0.5'
+                        }`}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                         Aprobar Postulación
