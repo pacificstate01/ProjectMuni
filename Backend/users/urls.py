@@ -1,9 +1,12 @@
 from django.urls import path
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenRefreshView
 from . import views
 
 urlpatterns = [
-    path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('token/', views.ThrottledTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('logout/', views.logout, name='logout'),
+    path('password-reset/', views.password_reset_request, name='password_reset'),
+    path('password-reset/confirm/', views.password_reset_confirm, name='password_reset_confirm'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('register/', views.register_user, name='register'),
     path('user/me/', views.get_current_user, name='get_current_user'),

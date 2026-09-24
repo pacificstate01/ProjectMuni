@@ -34,6 +34,16 @@ def _is_admin(user):
     )
 
 
+def _celda(value):
+    """
+    Neutralizes spreadsheet formulas in user-provided text (CSV/Excel injection):
+    a cell starting with =, +, -, @ would be executed by Excel.
+    """
+    if isinstance(value, str) and value[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + value
+    return value
+
+
 def _get_date_filters(request, prefix=''):
     filters = {}
     fecha_desde = request.query_params.get('fecha_desde')
@@ -388,7 +398,7 @@ def export_csv(request):
             if not nombre:
                 nombre = p.usuario.email
 
-        writer.writerow([
+        writer.writerow([_celda(v) for v in [
             p.id,
             p.concurso.nombre if p.concurso else '',
             p.usuario.email if p.usuario else '',
@@ -399,7 +409,7 @@ def export_csv(request):
             p.fecha_creacion.strftime('%Y-%m-%d %H:%M') if p.fecha_creacion else '',
             p.fecha_envio.strftime('%Y-%m-%d %H:%M') if p.fecha_envio else '',
             p.comentarios_admin or ''
-        ])
+        ]])
 
     logger.info(f"CSV export: {queryset.count()} postulaciones exported by {request.user.email}")
     return response
@@ -501,7 +511,7 @@ def export_excel(request):
         ]
 
         for col_num, value in enumerate(row_data, 1):
-            cell = ws.cell(row=row_num, column=col_num, value=value)
+            cell = ws.cell(row=row_num, column=col_num, value=_celda(value))
             cell.alignment = data_alignment
             cell.border = thin_border
 

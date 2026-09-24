@@ -131,6 +131,15 @@ class UserSerializer(serializers.ModelSerializer):
             'is_active', 'can_create_admins', 'is_inspector', 'is_superuser', 'must_change_password'
         )
 
+    def validate_email(self, value):
+        value = value.strip().lower()
+        others = CustomUser.objects.filter(email__iexact=value)
+        if self.instance:
+            others = others.exclude(pk=self.instance.pk)
+        if others.exists():
+            raise serializers.ValidationError('Ya existe un usuario registrado con este correo electrónico.')
+        return value
+
 class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(required=True)
     new_password = serializers.CharField(required=True, validators=[validate_password])

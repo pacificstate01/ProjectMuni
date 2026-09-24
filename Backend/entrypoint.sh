@@ -3,6 +3,7 @@ set -e
 
 echo "=== Running database migrations ==="
 python manage.py migrate --noinput
+python manage.py createcachetable
 
 echo "=== Collecting static files ==="
 python manage.py collectstatic --noinput
