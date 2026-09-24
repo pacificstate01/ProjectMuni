@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:8000") + "/api";
+// Empty VITE_API_URL = same origin (production: nginx proxies /api). Unset = local dev backend.
+const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000") + "/api";
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -42,83 +43,81 @@ adminApi.interceptors.request.use(
   }
 );
 
-adminApi.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
+// --- Session handling ---
+// Refresh tokens rotate and the old one is revoked, so concurrent 401s must
+// share a single refresh call; a second refresh with the same token would fail.
+const SESSIONS = {
+  admin: { access: "admin_access_token", refresh: "admin_refresh_token", user: "admin_user", loginPath: "/admin" },
+  user: { access: "access_token", refresh: "refresh_token", user: "user", loginPath: "/" },
+};
+const refreshInFlight = {};
 
-    if (originalRequest.url.includes("/auth/admin/login/")) {
-      return Promise.reject(error);
-    }
+export const storeTokens = (kind, { access, refresh }) => {
+  const keys = SESSIONS[kind];
+  if (access) localStorage.setItem(keys.access, access);
+  if (refresh) localStorage.setItem(keys.refresh, refresh);
+};
 
-    
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      try {
-        const refreshToken = localStorage.getItem("admin_refresh_token");
-        const response = await axios.post(`${API_BASE_URL}/auth/token/refresh/`, {
-          refresh: refreshToken,
-        });
+export const clearSession = (kind) => {
+  const keys = SESSIONS[kind];
+  localStorage.removeItem(keys.access);
+  localStorage.removeItem(keys.refresh);
+  localStorage.removeItem(keys.user);
+};
 
-        // 2. SAVE THE NEW TOKEN
-        const newAccessToken = response.data.access;
-        localStorage.setItem("admin_access_token", newAccessToken);
+const refreshAccessToken = (kind) => {
+  if (!refreshInFlight[kind]) {
+    const refresh = localStorage.getItem(SESSIONS[kind].refresh);
+    refreshInFlight[kind] = axios
+      .post(`${API_BASE_URL}/auth/token/refresh/`, { refresh })
+      .then((response) => {
+        storeTokens(kind, response.data);
+        return response.data.access;
+      })
+      .finally(() => {
+        refreshInFlight[kind] = null;
+      });
+  }
+  return refreshInFlight[kind];
+};
 
-        // 3. RETRY THE ORIGINAL REQUEST
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-        return adminApi(originalRequest); 
-
-      }catch (refreshError) {
-        localStorage.removeItem("admin_access_token");
-        localStorage.removeItem("admin_refresh_token");
-        localStorage.removeItem("admin_user");
-        
-       
-        if (window.location.pathname !== "/admin") {
-          window.location.href = "/admin";
-        }
-        return Promise.reject(refreshError);
-      }
-    }
+const retryWithRefresh = (instance, kind) => async (error) => {
+  const originalRequest = error.config;
+  if (originalRequest?.url?.includes("/auth/admin/login/") || originalRequest?.url?.includes("/auth/token/")) {
     return Promise.reject(error);
   }
-);
-
-api.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config;
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      originalRequest._retry = true;
-      try {
-        const refreshToken = localStorage.getItem("refresh_token");
-        const response = await axios.post(
-          `${API_BASE_URL}/auth/token/refresh/`,
-          {
-            refresh: refreshToken,
-          }
-        );
-
-        const newAccessToken = response.data.access;
-        localStorage.setItem("access_token", newAccessToken);
-
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-        return api(originalRequest);
-      } catch (refreshError) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("refresh_token");
-        localStorage.removeItem("user");
-        // Redirect to login when session expires
-        if (window.location.pathname !== "/") {
-          window.location.href = "/";
-        }
-        return Promise.reject(refreshError);
+  if (error.response?.status === 401 && !originalRequest._retry) {
+    originalRequest._retry = true;
+    try {
+      const newAccessToken = await refreshAccessToken(kind);
+      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+      return instance(originalRequest);
+    } catch (refreshError) {
+      clearSession(kind);
+      // Redirect to login when the session expired or was revoked
+      if (window.location.pathname !== SESSIONS[kind].loginPath) {
+        window.location.href = SESSIONS[kind].loginPath;
       }
+      return Promise.reject(refreshError);
     }
-
-    return Promise.reject(error);
   }
-);
+  return Promise.reject(error);
+};
+
+adminApi.interceptors.response.use((response) => response, retryWithRefresh(adminApi, "admin"));
+api.interceptors.response.use((response) => response, retryWithRefresh(api, "user"));
+
+// Revokes the refresh token on the server (best effort) and clears the local session
+const logoutSession = async (instance, kind) => {
+  const refresh = localStorage.getItem(SESSIONS[kind].refresh);
+  try {
+    if (refresh) await instance.post("/auth/logout/", { refresh });
+  } catch {
+    // The session is cleared locally either way
+  } finally {
+    clearSession(kind);
+  }
+};
 
 // ADMIN API
 export const adminAPI = {
@@ -147,14 +146,13 @@ export const adminAPI = {
     return adminApi.get(`/postulaciones/?${query}`).then((res) => res.data);
   },
   getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`),
-  createPostulacion: (postulacionData) =>
-    adminApi.post("/postulaciones/", postulacionData),
   evaluatePostulacion: (id, data) => {
     // If it is a correction request (has checkboxes), use the specific endpoint
     if (data.accion === "subsanar" || data.unlock_form2a !== undefined) {
       return adminApi.post(`/postulaciones/${id}/solicitar-correccion/`, {
         unlock_form2a: data.unlock_form2a,
         unlock_form2b: data.unlock_form2b,
+        observaciones: data.observaciones,
         comentarios: data.comentarios,
       });
     }
@@ -167,7 +165,13 @@ export const adminAPI = {
   getForm2ADetail: (id) => adminApi.get(`/subvencion/form2a/${id}/`),
   getForm2BDetail: (id) => adminApi.get(`/subvencion/form2b/${id}/`),
   
-  changePassword: (passwordData) => adminApi.post("/auth/user/change-password/", passwordData),
+  // A password change revokes the old tokens; the response carries new ones
+  changePassword: (passwordData) =>
+    adminApi.post("/auth/user/change-password/", passwordData).then((res) => {
+      storeTokens("admin", res.data);
+      return res;
+    }),
+  logout: () => logoutSession(adminApi, "admin"),
 };
 // Regular user API - uses api instance
 export const authAPI = {
@@ -177,7 +181,13 @@ export const authAPI = {
   refreshToken: (refresh) => api.post("/auth/token/refresh/", { refresh }),
   updateProfile: (userData) => api.put("/auth/user/update/", userData),
   changePassword: (passwordData) =>
-    api.post("/auth/user/change-password/", passwordData),
+    api.post("/auth/user/change-password/", passwordData).then((res) => {
+      storeTokens("user", res.data);
+      return res;
+    }),
+  logout: () => logoutSession(api, "user"),
+  requestPasswordReset: (email) => api.post("/auth/password-reset/", { email }),
+  confirmPasswordReset: (data) => api.post("/auth/password-reset/confirm/", data),
 };
 // Forms API
 export const formsAPI = {

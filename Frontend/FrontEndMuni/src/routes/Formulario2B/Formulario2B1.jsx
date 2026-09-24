@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Campo } from "../../components/forms";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 
@@ -142,7 +143,7 @@ const Formulario2B1 = () => {
           
           <div className="p-6 space-y-6">
             {/* 1. TÍTULO */}
-            <div>
+            <Campo name="titulo">
               <label className="block text-sm font-bold text-gray-700 mb-2">
                 1. TÍTULO:
               </label>
@@ -163,7 +164,7 @@ const Formulario2B1 = () => {
                   {characterCounts.titulo}/200 caracteres
                 </span>
               </div>
-            </div>
+            </Campo>
 
             {/* 2. DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA */}
             <div className="space-y-4">
@@ -172,7 +173,7 @@ const Formulario2B1 = () => {
               </h4>
               
               {/* Question 1 */}
-              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+              <Campo name="pregunta1" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   ¿Cuál es o son los problemas que busca resolver a través de su proyecto? *
                 </label>
@@ -191,10 +192,10 @@ const Formulario2B1 = () => {
                   <span className="text-red-500 text-sm">{getError('pregunta1')}</span>
                   <span className="text-gray-500 text-sm">{characterCounts.pregunta1}/500</span>
                 </div>
-              </div>
+              </Campo>
 
               {/* Question 2 */}
-              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+              <Campo name="pregunta2" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   ¿De qué forma el problema afecta al público objetivo? *
                 </label>
@@ -213,10 +214,10 @@ const Formulario2B1 = () => {
                   <span className="text-red-500 text-sm">{getError('pregunta2')}</span>
                   <span className="text-gray-500 text-sm">{characterCounts.pregunta2}/500</span>
                 </div>
-              </div>
+              </Campo>
 
               {/* Question 3 */}
-              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+              <Campo name="pregunta3" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   ¿Por qué resulta importante ejecutar el proyecto para abordar el problema? *
                 </label>
@@ -235,10 +236,10 @@ const Formulario2B1 = () => {
                   <span className="text-red-500 text-sm">{getError('pregunta3')}</span>
                   <span className="text-gray-500 text-sm">{characterCounts.pregunta3}/500</span>
                 </div>
-              </div>
+              </Campo>
 
               {/* Question 4 */}
-              <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">
+              <Campo name="pregunta4" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   ¿Qué ocurre si no se implementa? *
                 </label>
@@ -257,10 +258,10 @@ const Formulario2B1 = () => {
                   <span className="text-red-500 text-sm">{getError('pregunta4')}</span>
                   <span className="text-gray-500 text-sm">{characterCounts.pregunta4}/500</span>
                 </div>
-              </div>
+              </Campo>
               
               {/* Additional information section */}
-              <div className="mt-4">
+              <Campo name="informacionRelevante" className="mt-4">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
                   Señalar información relevante que permite entender el problema (citar y acompañar informes, estudios, estadísticas, experiencia de la organización, etc.):
                 </label>
@@ -281,7 +282,7 @@ const Formulario2B1 = () => {
                     {characterCounts.informacionRelevante}/1500 caracteres
                   </span>
                 </div>
-              </div>
+              </Campo>
             </div>
           </div>
         </div>

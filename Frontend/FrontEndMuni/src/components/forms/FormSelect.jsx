@@ -1,3 +1,5 @@
+import Campo from "./Campo";
+
 /**
  * FormSelect — Reusable select dropdown with label and error display.
  */
@@ -14,7 +16,7 @@ const FormSelect = ({
   disabled = false,
 }) => {
   return (
-    <div className={`space-y-2 ${className}`}>
+    <Campo name={name} className={`space-y-2 ${className}`}>
       {label && (
         <label className="block text-sm font-medium text-gray-700">
           {label} {required && "*"}
@@ -44,7 +46,7 @@ const FormSelect = ({
         })}
       </select>
       {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
-    </div>
+    </Campo>
   );
 };
 

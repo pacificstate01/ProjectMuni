@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B3 = () => {
@@ -159,7 +160,7 @@ const Formulario2B3 = () => {
               </p>
 
               {/* Número total */}
-              <div className="mb-6">
+              <Campo name="numeroBeneficiariosDirectos" className="mb-6">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
                   Número total de Beneficiarios directos del proyecto:
                 </label>
@@ -177,10 +178,10 @@ const Formulario2B3 = () => {
                 {getError('numeroBeneficiariosDirectos') && (
                   <span className="text-red-500 text-sm ml-2">{getError('numeroBeneficiariosDirectos')}</span>
                 )}
-              </div>
+              </Campo>
 
               {/* Características principales */}
-              <div>
+              <Campo name="caracteristicasBeneficiariosDirectos">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
                   Características principales:
                 </label>
@@ -204,7 +205,7 @@ const Formulario2B3 = () => {
                     {characterCounts.caracteristicasBeneficiariosDirectos}/1500 caracteres
                   </span>
                 </div>
-              </div>
+              </Campo>
             </div>
 
             {/* b) Beneficiarios Indirectos */}
@@ -215,7 +216,7 @@ const Formulario2B3 = () => {
               </p>
 
               {/* Número aproximado */}
-              <div className="mb-6">
+              <Campo name="numeroBeneficiariosIndirectos" className="mb-6">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
                   Número aproximado de Beneficiarios indirectos del proyecto:
                 </label>
@@ -233,10 +234,10 @@ const Formulario2B3 = () => {
                 {getError('numeroBeneficiariosIndirectos') && (
                   <span className="text-red-500 text-sm ml-2">{getError('numeroBeneficiariosIndirectos')}</span>
                 )}
-              </div>
+              </Campo>
 
               {/* Características principales */}
-              <div>
+              <Campo name="caracteristicasBeneficiariosIndirectos">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
                   Características principales:
                 </label>
@@ -260,7 +261,7 @@ const Formulario2B3 = () => {
                     {characterCounts.caracteristicasBeneficiariosIndirectos}/1500 caracteres
                   </span>
                 </div>
-              </div>
+              </Campo>
             </div>
           </div>
         </div>

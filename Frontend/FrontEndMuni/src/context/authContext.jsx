@@ -38,6 +38,9 @@ export const AuthProvider = ({ children }) => {
       if (errorMessage === "No active account found with the given credentials") {
         errorMessage = "RUT o contraseña incorrectos.";
       }
+      if (error.response?.status === 429) {
+        errorMessage = "Demasiados intentos de inicio de sesión. Espere un minuto e intente nuevamente.";
+      }
       return { success: false, error: errorMessage };
     }
   };
@@ -85,11 +88,9 @@ export const AuthProvider = ({ children }) => {
   };
 
 
-  const logout = () => {
+  const logout = async () => {
     setUser(null);
-    localStorage.removeItem('user');
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
+    await authAPI.logout();
   };
   const updateUser = (updatedUserData) => {
     setUser(updatedUserData);

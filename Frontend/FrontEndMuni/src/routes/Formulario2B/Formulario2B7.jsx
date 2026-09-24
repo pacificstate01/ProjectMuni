@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -593,6 +594,7 @@ const handleServiciosChange = (value) => {
       <input
         type="file"
         multiple
+        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
         onChange={(e) => {
           if (e.target.files.length > 0) {
             handleFileUpload(seccion, e.target.files);
@@ -749,7 +751,7 @@ const handleServiciosChange = (value) => {
                         </svg>
                       </button>
                     </div>
-                    <div
+                    <Campo name="presupuesto"
                       className={`category-content ${openCategories[categoriaIndex] === true ? "open" : ""}`}
                     >
                       <div className="overflow-x-auto">
@@ -1010,6 +1012,7 @@ const handleServiciosChange = (value) => {
                             <input
                               type="file"
                               multiple
+                              accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
                               onChange={(e) => {
                                 if (e.target.files.length > 0) {
                                   handleCotizacionUpload(categoriaIndex, e.target.files);
@@ -1054,7 +1057,7 @@ const handleServiciosChange = (value) => {
                           </div>
                         );
                       })()}
-                    </div>
+                    </Campo>
                   </div>
                 ))}
 
@@ -1085,7 +1088,7 @@ const handleServiciosChange = (value) => {
     <h3 className="text-lg font-bold mb-5">
       ¿El proyecto contempla gasto en prestación de servicios (a honorarios)?
     </h3>
-    <div className="space-x-4">
+    <Campo name="incluyeServiciosHonorarios" className="space-x-4">
       {/* SI Button */}
       <button
         onClick={() => handleServiciosChange(true)}
@@ -1111,7 +1114,7 @@ const handleServiciosChange = (value) => {
       >
         No
       </button>
-    </div>
+    </Campo>
     {/* Bug 1.4: Show error if toggle is unanswered */}
     {getError("incluyeServicios") && (
       <p className="text-yellow-300 text-sm mt-2">{getError("incluyeServicios")}</p>
@@ -1160,7 +1163,7 @@ const handleServiciosChange = (value) => {
                     </div>
                   </div>
 
-                  <div className="space-y-4">
+                  <Campo name="justificacionServicios" className="space-y-4">
                     <div>
                       <label className="block mb-2 text-sm font-medium text-gray-900">
                         Descripción de los gastos en prestación de servicios:
@@ -1193,7 +1196,7 @@ const handleServiciosChange = (value) => {
 
                     {/* THE FIX: Using the function instead of manual HTML */}
                     {renderFilesSection("justificacionServicios", "archivosServicios", "Documentos de respaldo para gastos en prestación de servicios")}
-                  </div>
+                  </Campo>
                 </div>
 
                 {/* 2. Gasto en pago de remuneraciones */}
@@ -1223,7 +1226,7 @@ const handleServiciosChange = (value) => {
                     </div>
                   </div>
 
-                  <div className="space-y-4">
+                  <Campo name="justificacionRemuneraciones" className="space-y-4">
                     <div>
                       <label className="block mb-2 text-sm font-medium text-gray-900">
                         Descripción de los gastos en pago de remuneraciones:
@@ -1258,7 +1261,7 @@ const handleServiciosChange = (value) => {
 
                     {/* THE FIX: Using the function instead of manual HTML */}
                     {renderFilesSection("justificacionRemuneraciones", "archivosRemuneraciones", "Documentos de respaldo para contratación de personal remunerado")}
-                  </div>
+                  </Campo>
                 </div>
               </div>
             </div>

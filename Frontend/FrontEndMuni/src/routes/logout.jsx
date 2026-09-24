@@ -1,17 +1,16 @@
-// routes/Logout.jsx - INSTANT VERSION
+// routes/Logout.jsx - revokes the session on the server, then reloads to the login page
 import { useEffect } from 'react';
+import { authAPI } from '../services/api';
 
 const Logout = () => {
   useEffect(() => {
-    
-    localStorage.removeItem('user');
-    localStorage.removeItem('token');
-    
-    window.history.replaceState(null, '', '/');
-    window.location.reload();
+    authAPI.logout().finally(() => {
+      window.history.replaceState(null, '', '/');
+      window.location.reload();
+    });
   }, []);
 
-  return null; 
+  return null;
 };
 
 export default Logout;

@@ -1,4 +1,5 @@
 import { useNavigate, useOutletContext } from "react-router-dom";
+import { Campo } from "../../components/forms";
 import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
@@ -155,7 +156,7 @@ const Formulario2A3 = () => {
         funciones de las municipalidades)
       </h2>
 
-      <div className="mb-4">
+      <Campo name="areas_destino" className="mb-4">
         <h3 className="text-lg font-medium text-gray-900 mb-2">
           Seleccione las áreas de destino: *
         </h3>
@@ -256,7 +257,7 @@ const Formulario2A3 = () => {
             {getError("areas_destino")}
           </p>
         )}
-      </div>
+      </Campo>
 
       {localFormData.areas_destino.length > 0 && (
         <div className="mt-4 p-4 bg-green-50 border border-green-200 rounded-lg">
@@ -274,7 +275,7 @@ const Formulario2A3 = () => {
         </div>
       )}
 
-      <div className="mt-6">
+      <Campo name="colaboracion_municipal" className="mt-6">
         <label
           htmlFor="colaboracion"
           className="block mb-2 text-sm font-medium text-gray-900"
@@ -301,7 +302,7 @@ const Formulario2A3 = () => {
             {getError("colaboracion_municipal")}
           </p>
         )}
-      </div>
+      </Campo>
 
       <div className="mt-6 text-center text-gray-600 text-sm">
         <p>Haga clic en las celdas para seleccionarlas (mínimo 1, máximo 3)</p>

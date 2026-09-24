@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -74,7 +75,7 @@ const Formulario2A5 = () => {
       ...prev,
       historial_proyectos: updatedHistorial,
     }));
-    updateStepFormData("form2A", "paso5", "proyectos", updatedHistorial);
+    updateStepFormData("form2A", "paso5", "historial_proyectos", updatedHistorial);
   };
 
   const handleRemoveRow = (indexToRemove) => {
@@ -405,7 +406,7 @@ const Formulario2A5 = () => {
           <h3 className="text-lg font-bold mb-5">
             ¿Ha participado en programas anteriores?
           </h3>
-          <div className="space-x-4">
+          <Campo name="haParticipado" className="space-x-4">
             {/* SI Button */}
             <button
               onClick={() => handleHaparticipadoChange(true)}
@@ -429,11 +430,11 @@ const Formulario2A5 = () => {
             >
               No
             </button>
-          </div>
+          </Campo>
         </div>
       </div>
       {localFormData.haParticipado && (
-        <div className="mt-8">
+        <Campo name="historial_proyectos" className="mt-8">
           {/* Header */}
           <h2 className="text-blue-800 text-lg font-bold mb-2">
             V.- RESEÑA HISTÓRICA DE DESEMPEÑO EN OTROS PROGRAMAS O PROYECTOS
@@ -743,7 +744,7 @@ const Formulario2A5 = () => {
               fechas deben corresponder al año ingresado.
             </p>
           </div>
-        </div>
+        </Campo>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
-import { FormInput, FormTextarea, FormSelect, FormSection } from "../../components/forms";
+import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
 import { formatRut, formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A1 = () => {
@@ -348,7 +348,7 @@ const Formulario2A1 = () => {
         </div>
 
         {/* Entidad que otorga el decreto */}
-        <div className="space-y-2 mt-4">
+        <Campo name="entidad_decreto" className="space-y-2 mt-4">
           <label className="block text-sm font-medium text-gray-700">
             2.1 Entidad que otorga el decreto: *
           </label>
@@ -386,7 +386,7 @@ const Formulario2A1 = () => {
           {getError("entidad_decreto_otro") && (
             <p className="text-red-500 text-xs mt-1">{getError("entidad_decreto_otro")}</p>
           )}
-        </div>
+        </Campo>
 
         <div className="mt-4">
           <FormInput
@@ -402,7 +402,7 @@ const Formulario2A1 = () => {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
           {/* RUT with auto-verification digit */}
-          <div className="space-y-2">
+          <Campo name="rut" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">3. RUT *</label>
             <div className="flex items-center gap-1">
               <input
@@ -429,7 +429,7 @@ const Formulario2A1 = () => {
               <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
             )}
             <p className="text-xs text-gray-500">El dígito verificador se calcula automáticamente</p>
-          </div>
+          </Campo>
           <FormInput
             label="4. Domicilio"
             name="domicilio"
@@ -475,7 +475,7 @@ const Formulario2A1 = () => {
             </p>
           </div>
 
-          <div className="space-y-2">
+          <Campo name="banco" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
               8. Cuenta Institución *
             </label>
@@ -526,9 +526,9 @@ const Formulario2A1 = () => {
                 )}
               </div>
             </div>
-          </div>
+          </Campo>
 
-          <div className="space-y-2">
+          <Campo name="tipo_cuenta" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
               8.1 Tipo de cuenta *
             </label>
@@ -588,7 +588,7 @@ const Formulario2A1 = () => {
             {getError("tipo_cuenta") && (
               <p className="text-red-500 text-xs mt-1">{getError("tipo_cuenta")}</p>
             )}
-          </div>
+          </Campo>
 
           <FormInput
             label="8.2 Número de cuenta"
@@ -611,7 +611,7 @@ const Formulario2A1 = () => {
           required
         />
 
-        <div className="space-y-4">
+        <Campo name="directiva" className="space-y-4">
           <h3 className="text-lg font-medium text-gray-900">
             10. Miembros de la Directiva: *
           </h3>
@@ -730,7 +730,7 @@ const Formulario2A1 = () => {
           >
             Agregar Fila
           </button>
-        </div>
+        </Campo>
 
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
@@ -738,7 +738,7 @@ const Formulario2A1 = () => {
           </label>
           <p className="text-xs text-gray-500 italic mb-2">El certificado no puede tener más de 6 meses de antigüedad (180 días corridos)</p>
           <div className="grid grid-cols-3 flex-row gap-4">
-            <div>
+            <Campo name="certificado_numero">
               <input
                 type="text"
                 value={localFormData.certificado_numero}
@@ -751,8 +751,8 @@ const Formulario2A1 = () => {
               {getError("certificado_numero") && (
                 <p className="text-red-500 text-xs mt-1">{getError("certificado_numero")}</p>
               )}
-            </div>
-            <div>
+            </Campo>
+            <Campo name="certificado_fecha">
               <input
                 type="date"
                 value={localFormData.certificado_fecha}
@@ -764,8 +764,8 @@ const Formulario2A1 = () => {
               {getError("certificado_fecha") && (
                 <p className="text-red-500 text-xs mt-1">{getError("certificado_fecha")}</p>
               )}
-            </div>
-            <div>
+            </Campo>
+            <Campo name="certificado_institucion">
               <input
                 type="text"
                 value={localFormData.certificado_institucion}
@@ -778,7 +778,7 @@ const Formulario2A1 = () => {
               {getError("certificado_institucion") && (
                 <p className="text-red-500 text-xs mt-1">{getError("certificado_institucion")}</p>
               )}
-            </div>
+            </Campo>
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B6 = () => {
@@ -188,7 +189,7 @@ const Formulario2B6 = () => {
           <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">8. MEDICIÓN DE LOGRO</h3>
           </div>
-          <div className="p-6">
+          <Campo name="resultados" className="p-6">
             {/* Introductory questions */}
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 mb-6">
               <p className="text-sm text-blue-800 font-medium mb-2">
@@ -317,7 +318,7 @@ const Formulario2B6 = () => {
                 + Agregar otra fila
               </button>
             </div>
-          </div>
+          </Campo>
         </div>
 
       

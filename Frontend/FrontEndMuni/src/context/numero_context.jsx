@@ -104,7 +104,7 @@ export const FormProvider = ({ children }) => {
   };
 
     // Funciones globales de ayuda para demos y QA
-    if (typeof window !== 'undefined') {
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
       window.__fillF2A = () => {
         const dummyF2A = {
           paso1: {

@@ -1,3 +1,5 @@
+import Campo from "./Campo";
+
 /**
  * FormInput — Reusable text/email/number input with label and error display.
  * 
@@ -23,7 +25,7 @@ const FormInput = ({
   disabled = false,
 }) => {
   return (
-    <div className={`space-y-2 ${className}`}>
+    <Campo name={name} className={`space-y-2 ${className}`}>
       {label && (
         <label className="block text-sm font-medium text-gray-700">
           {label} {required && "*"}
@@ -43,7 +45,7 @@ const FormInput = ({
         } ${disabled ? "bg-gray-100 cursor-not-allowed" : ""}`}
       />
       {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
-    </div>
+    </Campo>
   );
 };
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B4 = () => {
@@ -214,7 +215,7 @@ const Formulario2B4 = () => {
           <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">4. ORGANIZACIÓN SIN SEDE EN ARICA</h3>
           </div>
-          <div className="p-6">
+          <Campo name="organizacionSinSede" className="p-6">
             <p className="text-gray-700 mb-4">
               <strong>Si la organización no cuenta con sede en la comuna de Arica:</strong> indicar cómo los resultados del proyecto beneficiarán a los habitantes de la comuna de Arica.
             </p>
@@ -235,7 +236,7 @@ const Formulario2B4 = () => {
                 {characterCounts.organizacionSinSede}/2000 caracteres
               </span>
             </div>
-          </div>
+          </Campo>
         </div>
 
         {/* 5. Criterios de selección */}
@@ -263,12 +264,14 @@ const Formulario2B4 = () => {
             {/* Originalidad e innovación */}
             <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('originalidad') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={(localFormData.criteriosSeleccionados || []).includes('originalidad')}
-                  onChange={() => handleCriterioChange('originalidad')}
-                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
-                />
+                <Campo name="criteriosSeleccionados" className="shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={(localFormData.criteriosSeleccionados || []).includes('originalidad')}
+                    onChange={() => handleCriterioChange('originalidad')}
+                    className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
+                  />
+                </Campo>
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Originalidad e innovación</span>
                   <p className="text-sm text-gray-600 mt-1 italic">
@@ -281,7 +284,7 @@ const Formulario2B4 = () => {
                   </div>
                   
                   {(localFormData.criteriosSeleccionados || []).includes('originalidad') && (
-                    <div className="mt-4">
+                    <Campo name="definicionDiagnostico" className="mt-4">
                       <label className="block text-sm font-bold text-gray-700 mb-2">
                         Definición del diagnóstico: *
                       </label>
@@ -302,7 +305,7 @@ const Formulario2B4 = () => {
                           {characterCounts.definicionDiagnostico}/2000 caracteres
                         </span>
                       </div>
-                    </div>
+                    </Campo>
                   )}
                 </div>
               </label>
@@ -311,12 +314,14 @@ const Formulario2B4 = () => {
             {/* Inclusión */}
             <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('inclusion') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={(localFormData.criteriosSeleccionados || []).includes('inclusion')}
-                  onChange={() => handleCriterioChange('inclusion')}
-                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
-                />
+                <Campo name="criteriosSeleccionados" className="shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={(localFormData.criteriosSeleccionados || []).includes('inclusion')}
+                    onChange={() => handleCriterioChange('inclusion')}
+                    className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
+                  />
+                </Campo>
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Inclusión</span>
                   <p className="text-sm text-gray-600 mt-1 italic">
@@ -324,7 +329,7 @@ const Formulario2B4 = () => {
                   </p>
                   
                   {(localFormData.criteriosSeleccionados || []).includes('inclusion') && (
-                    <div className="mt-4 space-y-4">
+                    <Campo name="accionesInclusion" className="mt-4 space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
                           Acción de inclusión 1:
@@ -369,7 +374,7 @@ const Formulario2B4 = () => {
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </Campo>
                   )}
                 </div>
               </label>
@@ -378,12 +383,14 @@ const Formulario2B4 = () => {
             {/* Género */}
             <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('genero') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={(localFormData.criteriosSeleccionados || []).includes('genero')}
-                  onChange={() => handleCriterioChange('genero')}
-                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
-                />
+                <Campo name="criteriosSeleccionados" className="shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={(localFormData.criteriosSeleccionados || []).includes('genero')}
+                    onChange={() => handleCriterioChange('genero')}
+                    className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
+                  />
+                </Campo>
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Enfoque de género</span>
                   <p className="text-sm text-gray-600 mt-1 italic">
@@ -391,7 +398,7 @@ const Formulario2B4 = () => {
                   </p>
                   
                   {(localFormData.criteriosSeleccionados || []).includes('genero') && (
-                    <div className="mt-4">
+                    <Campo name="accionGenero" className="mt-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
                         Acción con enfoque de género:
                       </label>
@@ -412,7 +419,7 @@ const Formulario2B4 = () => {
                           {characterCounts.accionGenero}/2000 caracteres
                         </span>
                       </div>
-                    </div>
+                    </Campo>
                   )}
                 </div>
               </label>
@@ -421,12 +428,14 @@ const Formulario2B4 = () => {
             {/* Ambiental */}
             <div className={`border rounded-lg p-4 ${(localFormData.criteriosSeleccionados || []).includes('ambiental') ? 'border-blue-400 bg-blue-50/30' : 'border-gray-200'}`}>
               <label className="flex items-start space-x-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={(localFormData.criteriosSeleccionados || []).includes('ambiental')}
-                  onChange={() => handleCriterioChange('ambiental')}
-                  className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
-                />
+                <Campo name="criteriosSeleccionados" className="shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={(localFormData.criteriosSeleccionados || []).includes('ambiental')}
+                    onChange={() => handleCriterioChange('ambiental')}
+                    className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500 rounded"
+                  />
+                </Campo>
                 <div className="flex-1">
                   <span className="font-bold text-gray-700">Impacto ambiental</span>
                   <p className="text-sm text-gray-600 mt-1 italic">
@@ -434,7 +443,7 @@ const Formulario2B4 = () => {
                   </p>
                   
                   {(localFormData.criteriosSeleccionados || []).includes('ambiental') && (
-                    <div className="mt-4 space-y-4">
+                    <Campo name="accionesAmbiental" className="mt-4 space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
                           Medida de reducción de impacto ambiental:
@@ -479,7 +488,7 @@ const Formulario2B4 = () => {
                           </span>
                         </div>
                       </div>
-                    </div>
+                    </Campo>
                   )}
                 </div>
               </label>
