@@ -98,13 +98,16 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'form2a_id', 
             'form2b_id',
             'comentarios_admin',
+            'observaciones_campos',
+            'evaluado_por',
+            'fecha_evaluacion',
             'fecha_subsanacion',
             'dias_restantes_subsanacion',
             'fecha_limite_subsanacion',
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
-            'estado', 'codigo_folio', 'comentarios_admin', 
+            'estado', 'codigo_folio', 'comentarios_admin', 'observaciones_campos', 'evaluado_por', 'fecha_evaluacion',
             'fecha_subsanacion', 'dias_restantes_subsanacion', 'fecha_limite_subsanacion'
         ]
 

@@ -2,7 +2,7 @@ import { useNavigate, useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
-import { FormInput, FormSection } from "../../components/forms";
+import { FormInput, FormSection, Campo } from "../../components/forms";
 import { formatRut, formatPhone, isValidEmail, isValidRut, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A2 = () => {
@@ -165,7 +165,7 @@ const Formulario2A2 = () => {
             error={getError("nombre")}
             required
           />
-          <div className="space-y-2">
+          <Campo name="rut" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">2. RUT *</label>
             <div className="flex items-center gap-1">
               <input
@@ -192,7 +192,7 @@ const Formulario2A2 = () => {
               <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
             )}
             <p className="text-xs text-gray-500">El dígito verificador se calcula automáticamente</p>
-          </div>
+          </Campo>
         </div>
 
         {/* --- SMART FILE INPUT --- */}

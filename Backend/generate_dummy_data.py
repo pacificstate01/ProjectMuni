@@ -8,6 +8,10 @@ from django.utils import timezone
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'BackendMuni.settings')
 django.setup()
 
+from django.conf import settings
+if not settings.DEBUG:
+    raise SystemExit('generate_dummy_data.py crea cuentas con contraseñas conocidas: solo se puede usar con DJANGO_DEBUG=True.')
+
 from django.contrib.auth import get_user_model
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission

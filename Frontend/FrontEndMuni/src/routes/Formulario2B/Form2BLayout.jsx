@@ -3,6 +3,8 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
+import { SubsanacionProvider } from "../../context/SubsanacionContext";
+import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
 import { validateForm2B } from "../../utils/formValidators";
 
 
@@ -19,6 +21,8 @@ const Form2BLayout = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [initialLoading, setInitialLoading] = useState(true);
+  // Fields flagged by the reviewer ({ paso2: { rut: { motivo } } }), null when not under field-level subsanación
+  const [camposObservados, setCamposObservados] = useState(null);
   const [dataLoaded, setDataLoaded] = useState(false);
 
   const stepValidationRef = useRef({});
@@ -45,6 +49,7 @@ const Form2BLayout = () => {
 
         const resData2B = response.data.results || response.data;
         let data2B = Array.isArray(resData2B) ? resData2B[0] : resData2B;
+        setCamposObservados(data2B?.campos_observados || null);
 
         if (data2B) {
           if (data2B.estado === "borrador" || data2B.estado === "subsanacion") {
@@ -349,7 +354,8 @@ const Form2BLayout = () => {
                   key={num}
                   type="button"
                   onClick={() => navigateToStep(num)}
-                  className={`w-8 h-8 rounded-full focus:outline-none ${currentStep === `paso${num}`
+                  title={camposObservados?.[`paso${num}`] ? "Este paso tiene campos a corregir" : undefined}
+                  className={`relative w-8 h-8 rounded-full focus:outline-none ${camposObservados?.[`paso${num}`] ? "ring-2 ring-red-500" : ""} ${currentStep === `paso${num}`
                     ? "bg-blue-600 text-white"
                     : "bg-gray-200"
                     } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
@@ -390,6 +396,12 @@ const Form2BLayout = () => {
             </span>
           </div>
         </div>
+        <SubsanacionBanner
+          camposObservados={camposObservados}
+          currentStep={currentStep}
+          onGoToStep={navigateToStep}
+        />
+
         {hasErrors && (
           <div className="bg-red-50 border border-red-200 rounded-md p-4 mx-8 mt-4">
             <h3 className="text-red-800 font-semibold">
@@ -402,7 +414,9 @@ const Form2BLayout = () => {
         )}
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
-          <Outlet context={{ concursoId, stepValidation, setStepValidation }} />
+          <SubsanacionProvider value={{ activo: !!camposObservados, campos: camposObservados?.[currentStep] || {} }}>
+            <Outlet context={{ concursoId, stepValidation, setStepValidation }} />
+          </SubsanacionProvider>
 
           <div className="flex items-center mt-10 px-8 pb-8 border-t border-gray-100 pt-6">
             <div className="w-1/2 flex justify-start">

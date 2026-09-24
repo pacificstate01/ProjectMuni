@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B5 = () => {
@@ -303,7 +304,7 @@ const Formulario2B5 = () => {
           <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">6. PLAN DE ACCIÓN</h3>
           </div>
-          <div className="p-6">
+          <Campo name="actividades" className="p-6">
             <p className="text-gray-700 mb-6">
               Describa las actividades, según orden cronológico en que se
               desarrollarán, las fechas estimadas de realización, la persona
@@ -550,7 +551,7 @@ const Formulario2B5 = () => {
                 </button>
               </div>
             </div>
-          </div>
+          </Campo>
         </div>
 
         {/* 7. PLAN DE DIFUSIÓN Section */}
@@ -558,7 +559,7 @@ const Formulario2B5 = () => {
           <div className="bg-blue-800 text-white px-4 py-2">
             <h3 className="text-lg font-bold">7. PLAN DE DIFUSIÓN</h3>
           </div>
-          <div className="p-6">
+          <Campo name="planDifusion" className="p-6">
             <p className="text-gray-700 mb-4">
               Describa un plan de difusión que contemple registro fotográfico de
               las actividades involucradas al proyecto, los medios de difusión
@@ -664,7 +665,7 @@ const Formulario2B5 = () => {
                 </div>
               </div>
             </div>
-          </div>
+          </Campo>
         </div>
 
         {/* Note: Navigation buttons are now handled by the parent Form2BLayout */}

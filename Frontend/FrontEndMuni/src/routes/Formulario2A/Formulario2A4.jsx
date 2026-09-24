@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Campo } from "../../components/forms";
 import { useNavigate, useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 
@@ -188,7 +189,7 @@ const Formulario2A4 = () => {
         {/* Left Column */}
         <div className="space-y-6">
           {/* Monto Total */}
-          <div className={`border rounded-lg p-4 bg-gray-50 ${getError("monto_total") ? "border-red-500" : "border-gray-300"
+          <Campo name="monto_total" className={`border rounded-lg p-4 bg-gray-50 ${getError("monto_total") ? "border-red-500" : "border-gray-300"
             }`}>
             <div className="flex justify-between items-center mb-2">
               <span className="font-medium text-gray-700">
@@ -208,12 +209,12 @@ const Formulario2A4 = () => {
             {getError("monto_total") && (
               <p className="text-red-500 text-xs mt-1">{getError("monto_total")}</p>
             )}
-          </div>
+          </Campo>
 
 
 
           {/* Plazo máximo */}
-          <div className={`border rounded-lg p-4 bg-gray-50 ${getError("plazo_maximo") ? "border-red-500" : "border-gray-300"
+          <Campo name="plazo_maximo" className={`border rounded-lg p-4 bg-gray-50 ${getError("plazo_maximo") ? "border-red-500" : "border-gray-300"
             }`}>
             <div className="mb-2">
               <span className="font-medium text-gray-700">
@@ -241,11 +242,11 @@ const Formulario2A4 = () => {
             {getError("plazo_maximo") && (
               <p className="text-red-500 text-xs mt-1">{getError("plazo_maximo")}</p>
             )}
-          </div>
+          </Campo>
         </div>
 
         {/* Programa de Caja */}
-        <div className={`border rounded-lg p-4 bg-gray-50 ${getError("programa_caja") ? "border-red-500" : "border-gray-300"
+        <Campo name="programa_caja" className={`border rounded-lg p-4 bg-gray-50 ${getError("programa_caja") ? "border-red-500" : "border-gray-300"
           }`}>
           <h3 className="font-bold mb-4 text-center text-gray-700">
             2. Programa de Caja: *
@@ -290,7 +291,7 @@ const Formulario2A4 = () => {
           {getError("numero_cuotas") && (
             <p className="text-red-500 text-xl mt-2">{getError("numero_cuotas")}</p>
           )}
-        </div>
+        </Campo>
       </div>
 
       {/* Notes Section */}

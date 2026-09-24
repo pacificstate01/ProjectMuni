@@ -258,10 +258,8 @@ const ChangePasswordPage = () => {
           
           <div className="mt-6 text-center">
             <button 
-              onClick={() => {
-                localStorage.removeItem("admin_access_token");
-                localStorage.removeItem("admin_refresh_token");
-                localStorage.removeItem("admin_user");
+              onClick={async () => {
+                await adminAPI.logout();
                 navigate("/admin");
               }}
               className="text-sm font-medium text-gray-500 hover:text-gray-900"

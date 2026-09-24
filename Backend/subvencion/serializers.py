@@ -2,6 +2,7 @@ import typing
 from rest_framework import serializers
 from .models import Form2ASubmission, Form2BSubmission, DocumentoAdjunto
 from backend.models import Concurso  
+from . import subsanacion, archivos, reglas
 
 class DocumentoAdjuntoSerializer(serializers.ModelSerializer):
     archivo_url = serializers.SerializerMethodField()
@@ -47,7 +48,70 @@ class UpsertFormSerializerMixin:
     Subclasses must define `form_model` pointing to their model class.
     """
     form_model: typing.Any = None  # Override in subclass
+    form_key: str = ''  # 'form2a' / 'form2b', key inside Postulacion.observaciones_campos
     context: dict  # Type hint for the IDE/Pyright
+
+    def _restringir_a_campos_observados(self, instance, validated_data):
+        """During subsanación the applicant can only change the fields the reviewer flagged."""
+        campos = subsanacion.get_campos_observados(instance, self.form_key)
+        if campos:
+            subsanacion.aplicar_bloqueo(instance, validated_data, campos)
+        return validated_data
+
+    def get_campos_observados(self, obj):
+        """Flagged fields and reasons, only for the form owner while under subsanación."""
+        request = self.context.get('request')
+        if not request or request.user.id != obj.user_id:
+            return None
+        campos = subsanacion.get_campos_observados(obj, self.form_key)
+        if not campos:
+            return None
+        return {
+            paso: {field: {'motivo': (detalle or {}).get('motivo', '')} for field, detalle in fields.items()}
+            for paso, fields in campos.items()
+        }
+
+    def _validar_periodo(self, concurso, form):
+        """
+        Applicants can fill forms only while the concurso is open. After the close
+        date they can only edit a form the reviewer unlocked, within the subsanación deadline.
+        """
+        from backend.models import Postulacion
+
+        if form is not None and form.estado == 'subsanacion':
+            postulacion = Postulacion.objects.filter(usuario_id=form.user_id, concurso_id=form.concurso_id).first()
+            if not postulacion or postulacion.estado != 'subsanacion':
+                raise serializers.ValidationError({"detail": "Este formulario ya no se puede modificar."})
+            if postulacion.subsanacion_expirada:
+                raise serializers.ValidationError({
+                    "detail": f"El plazo de {Postulacion.DIAS_LIMITE_SUBSANACION} días para subsanar ya venció."
+                })
+            return
+        if concurso is None or not concurso.recibe_postulaciones:
+            raise serializers.ValidationError({"detail": "El concurso no está recibiendo postulaciones (está cerrado o fuera de plazo)."})
+
+    def _normalizar_archivos(self, validated_data, user_id, concurso_id):
+        prefix = archivos.prefijo(self.form_key, concurso_id, user_id)
+        for key in validated_data:
+            if key.startswith('paso') and key.endswith('_data'):
+                validated_data[key] = archivos.normalizar(validated_data[key], prefix)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        prefix = archivos.prefijo(self.form_key, instance.concurso_id, instance.user_id)
+        request = self.context.get('request')
+        for key in data:
+            if key.startswith('paso') and key.endswith('_data'):
+                data[key] = archivos.firmar(data[key], prefix, request)
+        return data
+
+    def update(self, instance, validated_data):
+        # The concurso of an existing form can't be changed
+        validated_data.pop('concurso', None)
+        self._validar_periodo(instance.concurso, instance)
+        self._normalizar_archivos(validated_data, instance.user_id, instance.concurso_id)
+        self._restringir_a_campos_observados(instance, validated_data)
+        return super().update(instance, validated_data)
 
     def get_user_name(self, obj):
         """Build full name from CustomUser's primer_nombre/primer_apellido fields."""
@@ -82,18 +146,25 @@ class UpsertFormSerializerMixin:
                 # Security Check: Prevent modification of submitted forms
                 if existing.estado not in ['borrador', 'subsanacion']:
                     raise serializers.ValidationError({"detail": "Este formulario ya ha sido enviado y no puede ser modificado."})
-                    
+
+                self._validar_periodo(existing.concurso, existing)
+                self._normalizar_archivos(validated_data, existing.user_id, existing.concurso_id)
+                self._restringir_a_campos_observados(existing, validated_data)
                 for key, value in validated_data.items():
                     setattr(existing, key, value)
                 existing.save()
                 return existing
         
+        self._validar_periodo(validated_data.get('concurso'), None)
+        self._normalizar_archivos(validated_data, validated_data['user'].id, validated_data['concurso'].id)
         return super().create(validated_data)
 
 
 class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSerializer):
     form_model = Form2ASubmission
+    form_key = 'form2a'
 
+    campos_observados = serializers.SerializerMethodField()
     user_email = serializers.EmailField(source='user.email', read_only=True)
     user_name = serializers.SerializerMethodField()
     
@@ -146,12 +217,20 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
                 raise serializers.ValidationError({
                     'detail': f"Los siguientes pasos están incompletos o vacíos: {', '.join(missing_steps)}"
                 })
+
+            request = self.context.get('request')
+            archivos_nuevos = set(request.FILES.keys()) if request else set()
+            errores = reglas.errores_form2a(attrs, archivos_nuevos)
+            if errores:
+                raise serializers.ValidationError({'detail': ' '.join(errores)})
         return attrs
 
 
 class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSerializer):
     form_model = Form2BSubmission
+    form_key = 'form2b'
 
+    campos_observados = serializers.SerializerMethodField()
     user_email = serializers.EmailField(source='user.email', read_only=True)
     user_name = serializers.SerializerMethodField()
     

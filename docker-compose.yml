@@ -1,12 +1,46 @@
 version: '3.8'
 
+# Container logs rotate (5 files x 10 MB per service) so they can't fill the disk
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# Shared by the backend and the scheduler
+x-backend-env: &backend-env
+    DB_ENGINE: django.db.backends.postgresql
+    DB_NAME: ${DB_NAME:-projectmuni}
+    DB_USER: ${DB_USER:-muniarica}
+    DB_PASSWORD: ${DB_PASSWORD}
+    DB_HOST: db
+    DB_PORT: "5432"
+    DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+    DJANGO_DEBUG: ${DJANGO_DEBUG:-False}
+    ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1}
+    CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost,http://127.0.0.1}
+    CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:-}
+    DJANGO_HTTPS: ${DJANGO_HTTPS:-False}
+    FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+    EMAIL_BACKEND: ${EMAIL_BACKEND:-console}
+    EMAIL_HOST: ${EMAIL_HOST:-}
+    EMAIL_PORT: ${EMAIL_PORT:-587}
+    EMAIL_USE_TLS: ${EMAIL_USE_TLS:-True}
+    EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
+    EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
+    DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@localhost}
+    USE_MINIO: "True"
+    MINIO_ENDPOINT: minio:9000
+    MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+    MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+    MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-muni-storage}
+
 services:
+  # --- Internal network only: never reachable from outside the VPS ---
   db:
     image: postgres:15-alpine
     container_name: muni_db
     restart: unless-stopped
-    # ports:
-    #   - "5432:5432"  # Descomentar solo para desarrollo local
     environment:
       - POSTGRES_DB=${DB_NAME:-projectmuni}
       - POSTGRES_USER=${DB_USER:-muniarica}
@@ -19,38 +53,75 @@ services:
       timeout: 5s
       retries: 5
     networks:
-      - muni_network
+      - interna
+    logging: *default-logging
 
   minio:
-    image: minio/minio:latest
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
     container_name: muni_minio
     restart: unless-stopped
-    ports:
-      - "9000:9000"
-      # - "9001:9001"  # Consola web de MinIO — descomentar solo para desarrollo local
     environment:
       - MINIO_ROOT_USER=${MINIO_ACCESS_KEY}
       - MINIO_ROOT_PASSWORD=${MINIO_SECRET_KEY}
-    command: server /data --console-address ":9001"
+    command: server /data
     volumes:
       - minio_data:/data
     networks:
-      - muni_network
+      - interna
+    logging: *default-logging
 
   createbuckets:
-    image: minio/mc
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
     container_name: muni_minio_setup
     depends_on:
       - minio
+    # The bucket is private: files are only served through signed backend URLs
     entrypoint: >
       /bin/sh -c "
-      /usr/bin/mc config host add myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY};
+      until /usr/bin/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY}; do sleep 2; done;
       /usr/bin/mc mb myminio/${MINIO_BUCKET_NAME:-muni-storage} --ignore-existing;
-      /usr/bin/mc anonymous set public myminio/${MINIO_BUCKET_NAME:-muni-storage};
+      /usr/bin/mc anonymous set none myminio/${MINIO_BUCKET_NAME:-muni-storage};
       exit 0;
       "
     networks:
-      - muni_network
+      - interna
+
+  # Runs periodic jobs: auto-rejects subsanaciones past the 15-day deadline (hourly)
+    logging: *default-logging
+
+  scheduler:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: muni_scheduler
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["sh", "-c", "while true; do python manage.py expire_subsanaciones; sleep 3600; done"]
+    environment: *backend-env
+    networks:
+      - interna
+
+  # Copies the MinIO bucket to ./backups/minio. Only runs on demand:
+  #   docker compose --profile backup run --rm backup   (see scripts/backup.sh)
+    logging: *default-logging
+
+  backup:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    profiles: ["backup"]
+    volumes:
+      - ./backups:/backups
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} &&
+      /usr/bin/mc mirror --overwrite myminio/${MINIO_BUCKET_NAME:-muni-storage} /backups/minio
+      "
+    networks:
+      - interna
+
+  # --- Backend: bridges both networks, but publishes no port ---
+    logging: *default-logging
 
   backend:
     build:
@@ -63,46 +134,41 @@ services:
         condition: service_healthy
       minio:
         condition: service_started
-    ports:
-      - "8000:8000"
-    environment:
-      - DB_ENGINE=django.db.backends.postgresql
-      - DB_NAME=${DB_NAME:-projectmuni}
-      - DB_USER=${DB_USER:-muniarica}
-      - DB_PASSWORD=${DB_PASSWORD}
-      - DB_HOST=db
-      - DB_PORT=5432
-      - DJANGO_SECRET_KEY=${DJANGO_SECRET_KEY}
-      - DJANGO_DEBUG=${DJANGO_DEBUG:-False}
-      - ALLOWED_HOSTS=${ALLOWED_HOSTS:-localhost,127.0.0.1,backend}
-      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost,http://127.0.0.1}
-      - USE_MINIO=True
-      - MINIO_ENDPOINT=minio:9000
-      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY}
-      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY}
-      - MINIO_BUCKET_NAME=${MINIO_BUCKET_NAME:-muni-storage}
-    # volumes:
-    #   - ./Backend:/app  # Descomentar solo para desarrollo local (hot-reload)
+    expose:
+      - "8000"
+    environment: *backend-env
     networks:
-      - muni_network
+      - interna
+      - publica   # reached by nginx; also gives outbound access for SMTP
+
+  # --- Frontend: the only published service. nginx proxies /api to the backend ---
+    logging: *default-logging
 
   frontend:
     build:
       context: ./Frontend/FrontEndMuni
       dockerfile: Dockerfile
       args:
-        - VITE_API_URL=${VITE_API_URL:-http://localhost:8000}
+        # Empty = same origin (/api through nginx). Only set it for a separate API host.
+        - VITE_API_URL=${VITE_API_URL:-}
     container_name: muni_frontend
     restart: unless-stopped
+    depends_on:
+      - backend
     ports:
       - "80:80"
+      # - "443:443"  # Enable together with the HTTPS server block in nginx.conf
     networks:
-      - muni_network
+      - publica
+    logging: *default-logging
 
 volumes:
   pgdata:
   minio_data:
 
 networks:
-  muni_network:
+  publica:
     driver: bridge
+  interna:
+    driver: bridge
+    internal: true   # no access from or to the outside

@@ -147,10 +147,8 @@ const AnalyticsDashboard = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("admin_access_token");
-    localStorage.removeItem("admin_refresh_token");
-    localStorage.removeItem("admin_user");
+  const handleLogout = async () => {
+    await adminAPI.logout();
     navigate("/admin");
   };
 

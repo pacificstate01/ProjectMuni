@@ -22,13 +22,7 @@ const Login = () => {
 
   const handleForgotPassword = (e) => {
     e.preventDefault();
-    Swal.fire({
-      title: "Recuperar contraseña",
-      text: "Esta función estará disponible próximamente. Por ahora, comuníquese con la Secretaría Comunal de Planificación para restablecer su clave.",
-      icon: "info",
-      confirmButtonColor: "#3085d6",
-      confirmButtonText: "Entendido"
-    });
+    navigate("/recuperar");
   };
 
   const togglePasswordVisibility = () => {

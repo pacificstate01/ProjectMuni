@@ -4,6 +4,14 @@ from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.token_blacklist.models import OutstandingToken, BlacklistedToken
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core.mail import send_mail
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.contrib.auth import authenticate
 from .models import CustomUser
 from .serializers import UserRegistrationSerializer, UserSerializer, PasswordChangeSerializer  
@@ -13,9 +21,33 @@ from django.contrib.auth.hashers import make_password, check_password as hashers
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 
+class LoginRateThrottle(AnonRateThrottle):
+    scope = 'login'
+
+
+class PasswordResetRateThrottle(AnonRateThrottle):
+    scope = 'password_reset'
+
+
+class ThrottledTokenObtainPairView(TokenObtainPairView):
+    """Applicant login, limited per IP against password guessing."""
+    throttle_classes = [LoginRateThrottle]
+
+
+def _tokens_para(user):
+    refresh = RefreshToken.for_user(user)
+    return {'refresh': str(refresh), 'access': str(refresh.access_token)}
+
+
+def _cerrar_todas_las_sesiones(user):
+    """Blacklists every refresh token issued to the user."""
+    for token in OutstandingToken.objects.filter(user=user):
+        BlacklistedToken.objects.get_or_create(token=token)
+
+
 @api_view(['POST'])
 @permission_classes([AllowAny])
-@throttle_classes([AnonRateThrottle])
+@throttle_classes([LoginRateThrottle])
 def register_user(request):
     serializer = UserRegistrationSerializer(data=request.data)
     if serializer.is_valid():
@@ -77,7 +109,10 @@ def change_password(request):
         user.set_password(serializer.validated_data['new_password'])
         user.must_change_password = False
         user.save()
-        return Response({"detail": "Contraseña actualizada correctamente."})
+        # Old tokens stop working (CHECK_REVOKE_TOKEN): close other sessions and
+        # hand this session a fresh pair
+        _cerrar_todas_las_sesiones(user)
+        return Response({"detail": "Contraseña actualizada correctamente.", **_tokens_para(user)})
     return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 @api_view(['POST'])
@@ -167,28 +202,17 @@ logger = logging.getLogger(__name__)
 
 @api_view(['POST'])
 @permission_classes([AllowAny])
-@throttle_classes([AnonRateThrottle])
+@throttle_classes([LoginRateThrottle])
 def admin_login(request):
     email = request.data.get('email', '').strip()
     rut = request.data.get('rut', '').strip()
     password = request.data.get('password')
-    
-    logger.warning(f"DEBUG LOGIN - Email: '{email}', RUT: '{rut}', Password: '{password}'")
 
     user = None
     if email:
-        try:
-            user = CustomUser.objects.get(email__iexact=email)
-            logger.warning(f"DEBUG LOGIN - User by email found: {user.email}")
-        except CustomUser.DoesNotExist:
-            logger.warning("DEBUG LOGIN - User by email not found")
-            pass
+        user = CustomUser.objects.filter(email__iexact=email).first()
     elif rut:
-        try:
-            user = CustomUser.objects.get(rut_completo__iexact=rut)
-        except CustomUser.DoesNotExist:
-            print("DEBUG LOGIN - User by RUT not found")
-            pass
+        user = CustomUser.objects.filter(rut_completo__iexact=rut).first()
 
     # Timing-safe: always perform a password check to prevent user enumeration
     if user is None or not user.is_inspector:
@@ -199,13 +223,13 @@ def admin_login(request):
             status=status.HTTP_401_UNAUTHORIZED
         )
 
-    if not user.is_active:
-        return Response(
-            {'error': 'Esta cuenta ha sido deshabilitada. Contacte al administrador.'},
-            status=status.HTTP_403_FORBIDDEN
-        )
-
     if user.check_password(password):
+        # Only reveal that the account is disabled once the password is proven correct
+        if not user.is_active:
+            return Response(
+                {'error': 'Esta cuenta ha sido deshabilitada. Contacte al administrador.'},
+                status=status.HTTP_403_FORBIDDEN
+            )
         user.last_login = timezone.now()
         user.save(update_fields=['last_login'])
         refresh = RefreshToken.for_user(user)
@@ -239,7 +263,7 @@ def toggle_inspector_status(request, inspector_id):
             status=status.HTTP_403_FORBIDDEN
         )
 
-    inspector_to_update = get_object_or_404(CustomUser, id=inspector_id)
+    inspector_to_update = get_object_or_404(CustomUser, id=inspector_id, is_inspector=True)
 
 
     if inspector_to_update.is_superuser and not request.user.is_superuser:
@@ -255,6 +279,8 @@ def toggle_inspector_status(request, inspector_id):
     previous_status = inspector_to_update.is_active
     inspector_to_update.is_active = not previous_status
     inspector_to_update.save()
+    if not inspector_to_update.is_active:
+        _cerrar_todas_las_sesiones(inspector_to_update)
     action = "activada" if inspector_to_update.is_active else "deshabilitada"
     return Response({
         'message': f'Cuenta {action} exitosamente',
@@ -262,3 +288,69 @@ def toggle_inspector_status(request, inspector_id):
         'id': inspector_to_update.id
     }, status=status.HTTP_200_OK)
 
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def logout(request):
+    """Revokes the session's refresh token so it can't be used again."""
+    try:
+        RefreshToken(request.data.get('refresh', '')).blacklist()
+    except TokenError:
+        pass  # already expired or revoked: the session is closed either way
+    return Response(status=status.HTTP_205_RESET_CONTENT)
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordResetRateThrottle])
+def password_reset_request(request):
+    """
+    Emails a password recovery link. Always answers the same way, so the
+    endpoint doesn't reveal which emails are registered.
+    """
+    email = (request.data.get('email') or '').strip()
+    user = CustomUser.objects.filter(email__iexact=email, is_active=True).first() if email else None
+    if user:
+        uid = urlsafe_base64_encode(force_bytes(user.pk))
+        token = default_token_generator.make_token(user)
+        link = f"{settings.FRONTEND_URL}/restablecer/{uid}/{token}"
+        horas = settings.PASSWORD_RESET_TIMEOUT // 3600
+        try:
+            send_mail(
+                'Recuperación de contraseña - Subvenciones Municipales',
+                f"Hola,\n\nRecibimos una solicitud para restablecer la contraseña de su cuenta.\n"
+                f"Para crear una nueva contraseña ingrese al siguiente enlace (válido por {horas} horas):\n\n{link}\n\n"
+                f"Si usted no hizo esta solicitud, puede ignorar este correo.",
+                None, [user.email],
+            )
+        except Exception:
+            logger.exception("No se pudo enviar el correo de recuperación de contraseña")
+    return Response({'detail': 'Si el correo está registrado, recibirá un enlace para restablecer su contraseña.'})
+
+
+@api_view(['POST'])
+@permission_classes([AllowAny])
+@throttle_classes([PasswordResetRateThrottle])
+def password_reset_confirm(request):
+    invalid = Response({'error': 'El enlace no es válido o ya expiró. Solicite uno nuevo.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        user = CustomUser.objects.get(pk=force_str(urlsafe_base64_decode(request.data.get('uid', ''))))
+    except (CustomUser.DoesNotExist, ValueError, TypeError, OverflowError):
+        return invalid
+    if not user.is_active or not default_token_generator.check_token(user, request.data.get('token', '')):
+        return invalid
+
+    new_password = request.data.get('new_password') or ''
+    if new_password != request.data.get('confirm_password'):
+        return Response({'error': 'Las contraseñas no coinciden.'}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        validate_password(new_password, user)
+    except DjangoValidationError as e:
+        return Response({'error': e.messages[0]}, status=status.HTTP_400_BAD_REQUEST)
+
+    user.set_password(new_password)
+    user.must_change_password = False
+    user.save()
+    _cerrar_todas_las_sesiones(user)
+    return Response({'detail': 'Contraseña actualizada. Ya puede iniciar sesión.'})

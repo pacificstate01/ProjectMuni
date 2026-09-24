@@ -48,6 +48,9 @@ const Admin = () => {
     } catch (err) {
       console.error('Admin login error:', err);
       let errorMsg = err.response?.data?.error || err.response?.data?.detail || 'Error al iniciar sesión. Verifique sus credenciales.';
+      if (err.response?.status === 429) {
+        errorMsg = "Demasiados intentos de inicio de sesión. Espere un minuto e intente nuevamente.";
+      }
       if (errorMsg === "No active account found with the given credentials") {
         errorMsg = "RUT o contraseña incorrectos.";
       }

@@ -1,20 +1,20 @@
 asgiref==3.10.0
-Django==5.2.7
+Django==5.2.17
 django-cors-headers==4.9.0
 django-filter==25.2
-djangorestframework==3.16.1
+djangorestframework==3.17.2
 djangorestframework_simplejwt==5.5.1
-pillow==11.3.0
-psycopg2-binary==2.9.10
-PyJWT==2.10.1
-python-dotenv==1.1.1
+pillow==12.3.0
+psycopg2-binary==2.9.13
+PyJWT==2.15.0
+python-dotenv==1.2.3
 pytz==2025.2
-sqlparse==0.5.3
+sqlparse==0.6.0
 tzdata==2025.2
 openpyxl==3.1.5
 
 django-environ==0.11.2
-django-storages==1.14.2
+django-storages==1.14.6
 boto3==1.34.69
 
 gunicorn==23.0.0

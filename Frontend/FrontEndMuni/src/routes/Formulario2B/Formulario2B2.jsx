@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useNavigate, useOutletContext } from "react-router-dom";
 const Formulario2B2 = () => {
@@ -177,7 +178,7 @@ const Formulario2B2 = () => {
             </div>
 
             {/* OBJETIVO GENERAL */}
-            <div className="border border-gray-200 rounded-lg p-4">
+            <Campo name="objetivoGeneral" className="border border-gray-200 rounded-lg p-4">
               <h4 className="text-md font-bold text-gray-700 mb-3">OBJETIVO GENERAL</h4>
               <p className="text-sm text-gray-600 mb-3 italic">
                 ¿Para qué se quiere realizar? El objetivo general debe estar alineado con la problemática señalada, así mismo debe ser alcanzable, medible y concreto.
@@ -199,10 +200,10 @@ const Formulario2B2 = () => {
                   {characterCounts.objetivoGeneral}/500 caracteres
                 </span>
               </div>
-            </div>
+            </Campo>
 
             {/* OBJETIVOS ESPECÍFICOS */}
-            <div className="border border-gray-200 rounded-lg p-4">
+            <Campo name="objetivosEspecificos" className="border border-gray-200 rounded-lg p-4">
               <h4 className="text-md font-bold text-gray-700 mb-3">OBJETIVOS ESPECÍFICOS</h4>
               <p className="text-sm text-gray-600 mb-3 italic">
                 Describa acciones concretas mediante las cuales se logrará alcanzar el objetivo general. Los objetivos específicos deben permitir la concreción del objetivo general, deben ser concretos y medibles. Así mismo deben estar alineados con el problema planteado.
@@ -252,7 +253,7 @@ const Formulario2B2 = () => {
               >
                 + Agregar Objetivo Específico
               </button>
-            </div>
+            </Campo>
           </div>
         </div>
         <div className="text-center text-gray-600 text-sm">

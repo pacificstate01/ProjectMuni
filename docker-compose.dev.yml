@@ -1,0 +1,7 @@
+# Local development only: publishes the backend on 127.0.0.1:8000 so the Vite
+# dev server (npm run dev) can reach it. Never use this file on the VPS.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+services:
+  backend:
+    ports:
+      - "127.0.0.1:8000:8000"

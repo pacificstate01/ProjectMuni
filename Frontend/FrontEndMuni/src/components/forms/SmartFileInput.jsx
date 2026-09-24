@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import Campo from './Campo';
 
 const SmartFileInput = ({ 
   label, 
@@ -64,7 +65,7 @@ const SmartFileInput = ({
   };
 
   return (
-    <div className="mb-4">
+    <Campo name={name} className="mb-4">
       <label className="block text-sm font-bold text-gray-700 mb-2">
         {label}
       </label>
@@ -141,7 +142,7 @@ const SmartFileInput = ({
         onChange={handleFileChange} 
         className="hidden" 
       />
-    </div>
+    </Campo>
   );
 };
 

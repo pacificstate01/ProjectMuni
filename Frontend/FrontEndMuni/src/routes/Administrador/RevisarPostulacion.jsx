@@ -2,7 +2,34 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
 import { adminAPI } from '../../services/api'; 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+
+const FORM_TITLES = { form2a: "Detalles Formulario F-2.A", form2b: "Detalles Formulario F-2.B" };
+const stepLabel = (form, paso) => `${FORM_TITLES[form]} - ${paso.replace('paso', 'Paso ')}`;
+const verificacionKey = (o) => `${o.form}|${o.paso}|${o.field}`;
+
+const formatFieldName = (key) => {
+    const text = key.replace(/_/g, " ");
+    return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
+// Keys that are derived from or stored alongside another field (RUT body/DV,
+// email confirmation, uploaded files...). They are shown to the reviewer but
+// can't be flagged on their own: flagging the main field unlocks them too.
+const COMPANION_PREFIXES = ['numero_cuotas', 'cotizaciones', 'cotizacion_cat', 'servicios_file_', 'remuneraciones_file_'];
+const isCompanionKey = (key, stepKeys) =>
+    key === 'concurso_id'
+    || COMPANION_PREFIXES.some(p => key.startsWith(p))
+    || stepKeys.some(other => other !== key && key.startsWith(`${other}_`));
+
+// { form2a: { paso2: { rut: x } } } -> [{ form, paso, field, value: x }]
+const flattenCampos = (campos) =>
+    Object.entries(campos || {}).flatMap(([form, pasos]) =>
+        Object.entries(pasos || {}).flatMap(([paso, fields]) =>
+            Object.entries(fields || {}).map(([field, value]) => ({ form, paso, field, value }))
+        )
+    );
+
 const RevisarPostulacion = () => {
   // We use the URL from api.js to ensure consistency
   const { id } = useParams();
@@ -23,21 +50,77 @@ const RevisarPostulacion = () => {
   const [modalTitle, setModalTitle] = useState("");
   const [loadingForm, setLoadingForm] = useState(false);
 
-  // STEP OBSERVATIONS
+  // STEP OBSERVATIONS (free text, keyed by step label)
   const [stepComments, setStepComments] = useState({});
   const [activeStepInput, setActiveStepInput] = useState(null);
 
-  const compileComments = () => {
-      const entries = Object.entries(stepComments);
-      if (entries.length === 0) return "";
-      
-      let text = "Observaciones específicas:\n\n";
-      entries.forEach(([step, comment]) => {
-          if (comment.trim()) {
-              text += `[${step}]:\n${comment}\n\n`;
+  // FIELD CHECKLIST: { form2a: { paso2: { rut: "optional reason" } } }
+  // During subsanación the applicant can only edit these fields.
+  const [fieldIssues, setFieldIssues] = useState({});
+  const [modalForm, setModalForm] = useState(null); // 'form2a' | 'form2b'
+
+  // RE-REVIEW: after a subsanación, the current form data and the reviewer's
+  // verdict for each previously observed field
+  const [formsData, setFormsData] = useState({});
+  const [verificaciones, setVerificaciones] = useState({}); // { "form2a|paso2|rut": "ok" | "mal" }
+
+  const toggleFieldIssue = (form, paso, field, motivo = "") => {
+      setFieldIssues(prev => {
+          const pasoIssues = { ...(prev[form]?.[paso] || {}) };
+          if (field in pasoIssues) {
+              delete pasoIssues[field];
+          } else {
+              pasoIssues[field] = motivo;
           }
+          const formIssues = { ...(prev[form] || {}), [paso]: pasoIssues };
+          if (Object.keys(pasoIssues).length === 0) delete formIssues[paso];
+          const next = { ...prev, [form]: formIssues };
+          if (Object.keys(formIssues).length === 0) delete next[form];
+          return next;
       });
-      return text;
+  };
+
+  const setFieldIssueNote = (form, paso, field, note) => {
+      setFieldIssues(prev => ({
+          ...prev,
+          [form]: { ...(prev[form] || {}), [paso]: { ...(prev[form]?.[paso] || {}), [field]: note } }
+      }));
+  };
+
+  const issuesList = flattenCampos(fieldIssues);
+  const hasObservations = issuesList.length > 0 || Object.values(stepComments).some(comment => comment.trim() !== '');
+
+  // Fields observed in the previous subsanación round, to verify now
+  const enRevision = ['enviada', 'revisando'].includes(postulacion?.estado);
+  const observacionesPrevias = enRevision ? flattenCampos(postulacion?.observaciones_campos) : [];
+  const pendientesVerificar = observacionesPrevias.filter(o => !verificaciones[verificacionKey(o)]).length;
+  const bloqueaAprobar = hasObservations || pendientesVerificar > 0;
+
+  const setVerificacion = (o, verdict) => {
+      setVerificaciones(prev => ({ ...prev, [verificacionKey(o)]: verdict }));
+      const flagged = o.field in (fieldIssues[o.form]?.[o.paso] || {});
+      // "Sigue incorrecto" re-flags the field with the previous reason
+      if ((verdict === 'mal') !== flagged) toggleFieldIssue(o.form, o.paso, o.field, o.value?.motivo || "");
+  };
+
+  const compileComments = () => {
+      const byStep = {};
+      issuesList.forEach(({ form, paso, field, value }) => {
+          const label = stepLabel(form, paso);
+          (byStep[label] ||= []).push(`- ${formatFieldName(field)}: incorrecto${value.trim() ? ` (${value.trim()})` : ""}`);
+      });
+
+      let text = "";
+      [...new Set([...Object.keys(byStep), ...Object.keys(stepComments)])].forEach(label => {
+          const lines = byStep[label] || [];
+          const comment = (stepComments[label] || "").trim();
+          if (lines.length === 0 && !comment) return;
+          text += `[${label}]:\n`;
+          lines.forEach(line => { text += `${line}\n`; });
+          if (comment) text += `${comment}\n`;
+          text += "\n";
+      });
+      return text ? `Observaciones específicas:\n\n${text}` : "";
   };
 
   useEffect(() => {
@@ -58,7 +141,21 @@ const RevisarPostulacion = () => {
         }
       }
 
-      setPostulacion(response.data); 
+      setPostulacion(response.data);
+
+      // Re-review after a subsanación: load the forms to compare old vs new values
+      const enRevisionActual = ['enviada', 'revisando'].includes(response.data.estado);
+      const observadas = enRevisionActual ? response.data.observaciones_campos || {} : {};
+      const loaders = {
+          form2a: () => adminAPI.getForm2ADetail(response.data.form2a_id),
+          form2b: () => adminAPI.getForm2BDetail(response.data.form2b_id),
+      };
+      const entries = await Promise.all(
+          Object.keys(observadas)
+              .filter(form => loaders[form] && response.data[`${form}_id`])
+              .map(async form => [form, (await loaders[form]()).data])
+      );
+      setFormsData(Object.fromEntries(entries));
     } catch (error) {
       console.error("Error loading postulacion:", error);
       Swal.fire("Error", "Error al cargar la postulación", "error");
@@ -71,7 +168,8 @@ const RevisarPostulacion = () => {
   const handleViewForm = async (formType) => {
     setModalOpen(true);
     setLoadingForm(true);
-    setModalTitle(formType === "2A" ? "Detalles Formulario F-2.A" : "Detalles Formulario F-2.B");
+    setModalForm(formType === "2A" ? "form2a" : "form2b");
+    setModalTitle(formType === "2A" ? FORM_TITLES.form2a : FORM_TITLES.form2b);
     setModalContent(null);
 
     try {
@@ -102,9 +200,12 @@ const RevisarPostulacion = () => {
 
   // --- APPROVE WITH SWEETALERT ---
   const handleAprobar = async () => {
-    const hasComments = Object.values(stepComments).some(comment => comment.trim() !== '');
-    if (hasComments) {
+    if (hasObservations) {
         Swal.fire("Acción no permitida", "No puedes aprobar una postulación si has ingresado observaciones. Debes rechazarla o solicitar subsanación.", "warning");
+        return;
+    }
+    if (pendientesVerificar > 0) {
+        Swal.fire("Acción no permitida", "Debes verificar todas las correcciones antes de aprobar.", "warning");
         return;
     }
 
@@ -136,8 +237,10 @@ const RevisarPostulacion = () => {
   const handleOpenDecisionModal = (accion) => {
       // Auto-check unlock options based on step comments if subsanar
       if (accion === 'subsanar') {
-          const hasForm2AComments = Object.keys(stepComments).some(k => k.includes("2.A") && stepComments[k].trim() !== "");
-          const hasForm2BComments = Object.keys(stepComments).some(k => k.includes("2.B") && stepComments[k].trim() !== "");
+          const hasForm2AComments = Object.keys(stepComments).some(k => k.includes("2.A") && stepComments[k].trim() !== "")
+              || !!fieldIssues.form2a;
+          const hasForm2BComments = Object.keys(stepComments).some(k => k.includes("2.B") && stepComments[k].trim() !== "")
+              || !!fieldIssues.form2b;
           setUnlock2A(hasForm2AComments);
           setUnlock2B(hasForm2BComments);
       }
@@ -160,6 +263,11 @@ const RevisarPostulacion = () => {
           return;
       }
       
+      if (!isRechazo && ((fieldIssues.form2a && !unlock2A) || (fieldIssues.form2b && !unlock2B))) {
+          Swal.fire("Atención", "Un formulario con campos marcados como incorrectos debe quedar desbloqueado.", "warning");
+          return;
+      }
+
       if (!isRechazo && !unlock2A && !unlock2B) {
           Swal.fire("Atención", "Para subsanar, debes seleccionar al menos un formulario para desbloquear.", "warning");
           return;
@@ -188,6 +296,7 @@ const RevisarPostulacion = () => {
               accion: decisionModalConfig.accion,
               unlock_form2a: isRechazo ? false : unlock2A,
               unlock_form2b: isRechazo ? false : unlock2B,
+              observaciones: isRechazo ? undefined : fieldIssues,
               comentarios: finalComments.trim()
           });
 
@@ -271,6 +380,58 @@ const RevisarPostulacion = () => {
     return <span>{value}</span>;
   };
 
+  // Renders each field of a step with a one-click "Incorrecto" checkbox
+  const renderStepFields = (form, paso, stepData) => {
+    if (!stepData || typeof stepData !== 'object' || Array.isArray(stepData)) {
+      return renderValue(stepData);
+    }
+
+    const stepIssues = fieldIssues[form]?.[paso] || {};
+    const stepKeys = Object.keys(stepData);
+
+    return (
+      <div className="divide-y divide-gray-100">
+        {Object.entries(stepData).map(([field, value]) => {
+          if (field === 'concurso_id') return null;
+          const isFlagged = field in stepIssues;
+          const canFlag = !isCompanionKey(field, stepKeys);
+          return (
+            <div key={field} className={`py-2 px-2 -mx-2 rounded transition-colors ${isFlagged ? 'bg-red-50' : ''}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div className="text-sm flex-1 min-w-0">
+                  <span className={`font-semibold ${isFlagged ? 'text-red-700' : 'text-gray-700'}`}>
+                    {formatFieldName(field)}:
+                  </span>{" "}
+                  {renderValue(value)}
+                </div>
+                {canFlag && <label className={`flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none shrink-0 px-2 py-1 rounded border ${
+                  isFlagged ? 'bg-red-100 text-red-700 border-red-300' : 'bg-white text-gray-500 border-gray-200 hover:border-red-300 hover:text-red-600'
+                }`}>
+                  <input
+                    type="checkbox"
+                    className="w-3.5 h-3.5 accent-red-600"
+                    checked={isFlagged}
+                    onChange={() => toggleFieldIssue(form, paso, field)}
+                  />
+                  Incorrecto
+                </label>}
+              </div>
+              {isFlagged && (
+                <input
+                  type="text"
+                  className="mt-2 w-full text-sm px-3 py-1.5 border border-red-200 rounded focus:ring-2 focus:ring-red-400 focus:outline-none bg-white"
+                  placeholder="Motivo (opcional)"
+                  value={stepIssues[field]}
+                  onChange={(e) => setFieldIssueNote(form, paso, field, e.target.value)}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
   const renderFormData = (formData) => {
      if (formData.error) return <div className="text-red-600">{formData.error}</div>;
      const keys = Object.keys(formData).filter(k => k.startsWith('paso'));
@@ -288,12 +449,21 @@ const RevisarPostulacion = () => {
                  const stepName = key.replace('_data', '').replace('paso', 'Paso ');
                  const fullStepKey = `${modalTitle} - ${stepName}`;
                  const hasComment = !!stepComments[fullStepKey] && stepComments[fullStepKey].trim() !== "";
+                 const paso = key.replace('_data', '');
+                 const flaggedCount = Object.keys(fieldIssues[modalForm]?.[paso] || {}).length;
                  const isInputActive = activeStepInput === fullStepKey;
 
                  return (
-                 <div key={key} className={`border rounded p-4 relative transition-colors ${hasComment ? 'border-yellow-400 bg-yellow-50/30' : 'hover:border-blue-300'}`}>
+                 <div key={key} className={`border rounded p-4 relative transition-colors ${hasComment || flaggedCount > 0 ? 'border-yellow-400 bg-yellow-50/30' : 'hover:border-blue-300'}`}>
                      <div className="flex justify-between items-center mb-4 border-b pb-2">
-                        <h4 className="font-bold text-blue-800 uppercase">{stepName}</h4>
+                        <h4 className="font-bold text-blue-800 uppercase flex items-center gap-2">
+                            {stepName}
+                            {flaggedCount > 0 && (
+                                <span className="normal-case text-xs font-semibold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
+                                    {flaggedCount} {flaggedCount === 1 ? 'campo incorrecto' : 'campos incorrectos'}
+                                </span>
+                            )}
+                        </h4>
                         <button 
                             onClick={() => setActiveStepInput(isInputActive ? null : fullStepKey)}
                             className={`flex items-center gap-1 text-xs font-semibold px-3 py-1 rounded-full transition-colors ${
@@ -324,7 +494,7 @@ const RevisarPostulacion = () => {
                          </div>
                      )}
 
-                     {renderValue(formData[key])}
+                     {renderStepFields(modalForm, paso, formData[key])}
                  </div>
              )})}
          </div>
@@ -401,7 +571,81 @@ const RevisarPostulacion = () => {
             </div>
         </div>
 
-        {/* DECISION AREA */}
+        {/* CORRECTIONS TO VERIFY (re-review after a subsanación) */}
+        {observacionesPrevias.length > 0 && (
+            <div className="bg-white shadow rounded-lg p-6 border-l-4 border-yellow-400">
+                <div className="flex justify-between items-center mb-1">
+                    <h2 className="text-lg font-bold text-gray-900">Correcciones a verificar</h2>
+                    <span className={`text-xs font-semibold px-2 py-1 rounded-full ${pendientesVerificar > 0 ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800'}`}>
+                        {pendientesVerificar > 0 ? `${pendientesVerificar} por verificar` : 'Todo verificado'}
+                    </span>
+                </div>
+                <p className="text-sm text-gray-500 mb-4">
+                    El postulante solo pudo editar estos campos. Compara el valor anterior con el actual y confirma cada uno.
+                </p>
+                <div className="space-y-3">
+                    {observacionesPrevias.map(o => {
+                        const key = verificacionKey(o);
+                        const verdict = verificaciones[key];
+                        const anterior = o.value?.valor_anterior?.[o.field];
+                        const actual = formsData[o.form]?.[`${o.paso}_data`]?.[o.field];
+                        const sinCambios = formsData[o.form] && JSON.stringify(anterior) === JSON.stringify(actual);
+                        return (
+                            <div key={key} className={`border rounded-lg p-4 transition-colors ${
+                                verdict === 'ok' ? 'border-green-300 bg-green-50/40' : verdict === 'mal' ? 'border-red-300 bg-red-50/40' : 'border-gray-200'
+                            }`}>
+                                <div className="flex flex-wrap justify-between gap-2 mb-3">
+                                    <div>
+                                        <p className="text-xs font-bold text-gray-500 uppercase">{stepLabel(o.form, o.paso).replace('Detalles ', '')}</p>
+                                        <p className="font-semibold text-gray-900">{formatFieldName(o.field)}</p>
+                                        {o.value?.motivo && <p className="text-xs text-red-700 mt-0.5">Observación: {o.value.motivo}</p>}
+                                        {sinCambios && <p className="text-xs font-semibold text-yellow-700 mt-0.5">⚠ El postulante no modificó este campo</p>}
+                                    </div>
+                                    <div className="flex gap-2 shrink-0 items-start">
+                                        <button
+                                            onClick={() => setVerificacion(o, 'ok')}
+                                            className={`text-xs font-semibold px-3 py-1.5 rounded border transition-colors ${
+                                                verdict === 'ok' ? 'bg-green-600 text-white border-green-600' : 'bg-white text-green-700 border-green-300 hover:bg-green-50'
+                                            }`}
+                                        >
+                                            ✓ Corregido
+                                        </button>
+                                        <button
+                                            onClick={() => setVerificacion(o, 'mal')}
+                                            className={`text-xs font-semibold px-3 py-1.5 rounded border transition-colors ${
+                                                verdict === 'mal' ? 'bg-red-600 text-white border-red-600' : 'bg-white text-red-700 border-red-300 hover:bg-red-50'
+                                            }`}
+                                        >
+                                            ✗ Sigue incorrecto
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                    <div className="bg-gray-50 rounded p-2 border border-gray-200 min-w-0">
+                                        <p className="text-xs font-bold text-gray-500 mb-1">ANTES</p>
+                                        {renderValue(anterior)}
+                                    </div>
+                                    <div className="bg-white rounded p-2 border border-blue-200 min-w-0">
+                                        <p className="text-xs font-bold text-blue-600 mb-1">AHORA</p>
+                                        {renderValue(actual)}
+                                    </div>
+                                </div>
+                                {verdict === 'mal' && (
+                                    <input
+                                        type="text"
+                                        className="mt-3 w-full text-sm px-3 py-1.5 border border-red-200 rounded focus:ring-2 focus:ring-red-400 focus:outline-none bg-white"
+                                        placeholder="Motivo (opcional)"
+                                        value={fieldIssues[o.form]?.[o.paso]?.[o.field] ?? ""}
+                                        onChange={(e) => setFieldIssueNote(o.form, o.paso, o.field, e.target.value)}
+                                    />
+                                )}
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        )}
+
         {/* DECISION AREA */}
         <div className="bg-white shadow rounded-lg p-6 mt-4">
             <h2 className="text-lg font-bold text-gray-900 mb-4">Dictamen de Evaluación</h2>
@@ -480,10 +724,10 @@ const RevisarPostulacion = () => {
                 <div className="flex flex-col sm:flex-row gap-4 justify-end mt-4 border-t pt-6">
                     <button 
                         onClick={handleAprobar} 
-                        disabled={Object.values(stepComments).some(comment => comment.trim() !== '')}
-                        title={Object.values(stepComments).some(comment => comment.trim() !== '') ? "No puedes aprobar si hay observaciones" : ""}
+                        disabled={bloqueaAprobar}
+                        title={hasObservations ? "No puedes aprobar si hay observaciones" : pendientesVerificar > 0 ? "Verifica todas las correcciones antes de aprobar" : ""}
                         className={`flex items-center justify-center gap-2 font-semibold py-2.5 px-6 rounded-lg shadow-sm transition-all ${
-                            Object.values(stepComments).some(comment => comment.trim() !== '') 
+                            bloqueaAprobar
                             ? 'bg-gray-400 text-gray-200 cursor-not-allowed' 
                             : 'bg-green-600 hover:bg-green-700 text-white hover:shadow-md hover:-translate-y-0.5'
                         }`}
@@ -566,12 +810,51 @@ const RevisarPostulacion = () => {
                         </div>
                     )}
 
+                    {/* Flagged Fields */}
+                    {Object.keys(fieldIssues).length > 0 && (
+                        <div>
+                            <p className="text-sm font-bold text-gray-800 mb-3 uppercase tracking-wide">Campos marcados como incorrectos:</p>
+                            <div className="space-y-4">
+                                {Object.entries(fieldIssues).flatMap(([form, pasos]) => Object.entries(pasos).map(([paso, fields]) => (
+                                    <div key={`${form}-${paso}`} className="border border-red-200 rounded-lg overflow-hidden">
+                                        <div className="bg-red-50 px-3 py-1.5 border-b border-red-200">
+                                            <span className="text-xs font-bold text-red-700 uppercase">{stepLabel(form, paso)}</span>
+                                        </div>
+                                        <div className="divide-y divide-gray-100">
+                                            {Object.entries(fields).map(([field, note]) => (
+                                                <div key={field} className="flex items-center gap-3 px-3 py-2">
+                                                    <span className="text-sm font-semibold text-gray-700 w-1/3 shrink-0">{formatFieldName(field)}</span>
+                                                    <input
+                                                        type="text"
+                                                        className="flex-1 text-sm px-2 py-1 border border-gray-200 rounded focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                                        placeholder="Motivo (opcional)"
+                                                        value={note}
+                                                        onChange={(e) => setFieldIssueNote(form, paso, field, e.target.value)}
+                                                    />
+                                                    <button
+                                                        onClick={() => toggleFieldIssue(form, paso, field)}
+                                                        title="Quitar marca"
+                                                        className="text-gray-400 hover:text-red-600 text-xl leading-none"
+                                                    >
+                                                        &times;
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )))}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Step Comments */}
                     <div>
                         <p className="text-sm font-bold text-gray-800 mb-3 uppercase tracking-wide">Detalle de Observaciones:</p>
                         {Object.entries(stepComments).filter(([_, comment]) => comment.trim() !== "").length === 0 ? (
                             <div className="text-sm text-gray-500 italic p-4 bg-gray-50 rounded border border-dashed">
-                                No has agregado anotaciones específicas por paso durante la revisión.
+                                {Object.keys(fieldIssues).length > 0
+                                    ? "No has agregado observaciones escritas por paso (solo campos marcados)."
+                                    : "No has agregado anotaciones específicas por paso durante la revisión."}
                             </div>
                         ) : (
                             <div className="space-y-4">

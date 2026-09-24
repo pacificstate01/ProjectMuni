@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
     'users',
     'subvencion',
     'storages',
@@ -80,7 +81,11 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '100/minute',
         'user': '1000/minute',
+        'login': '10/minute',          # login and registration, per IP
+        'password_reset': '5/hour',    # password recovery emails, per IP
     },
+    # Requests arrive through the frontend's nginx: take the client IP from X-Forwarded-For
+    'NUM_PROXIES': 1,
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 50,
 }
@@ -92,7 +97,9 @@ SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
     'ROTATE_REFRESH_TOKENS': True,
-    'BLACKLIST_AFTER_ROTATION': False,
+    'BLACKLIST_AFTER_ROTATION': True,
+    # Changing the password invalidates every token issued before
+    'CHECK_REVOKE_TOKEN': True,
 }
 
 # Logging Configuration
@@ -193,6 +200,15 @@ if DATABASES['default']['ENGINE'] != 'django.db.backends.sqlite3':
 
 
 
+# Shared cache in the database: gunicorn runs several worker processes, and the
+# login throttling counters must be the same for all of them.
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'django_cache',
+    }
+}
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
@@ -243,20 +259,47 @@ if EMAIL_BACKEND_ENV == 'smtp':
     EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 else:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@localhost')
+EMAIL_TIMEOUT = 10
+# Public URL of the site, used in email links
+FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+PASSWORD_RESET_TIMEOUT = 60 * 60 * 2  # recovery links are valid for 2 hours
 
 # MinIO / S3 Storage Settings
+# Uploads are private: MinIO lives on an internal network and the bucket is not
+# public. Files are only served through signed backend URLs (subvencion/archivos.py).
+# Django 5.1+ reads the STORAGES setting (DEFAULT_FILE_STORAGE no longer exists).
 USE_MINIO = os.getenv('USE_MINIO', 'False') == 'True'
 if USE_MINIO:
-    # MinIO configuration
-    AWS_ACCESS_KEY_ID = os.getenv('MINIO_ACCESS_KEY')
-    AWS_SECRET_ACCESS_KEY = os.getenv('MINIO_SECRET_KEY')
-    AWS_STORAGE_BUCKET_NAME = os.getenv('MINIO_BUCKET_NAME', 'muni-storage')
-    AWS_S3_ENDPOINT_URL = 'http://' + os.getenv('MINIO_ENDPOINT', 'minio:9000')
-    
-    # Ensures it uses path style for MinIO (http://minio:9000/bucket/file instead of http://bucket.minio:9000/file)
-    AWS_S3_ADDRESSING_STYLE = 'path' 
-    AWS_S3_FILE_OVERWRITE = False
-    AWS_DEFAULT_ACL = None
-    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+    DEFAULT_STORAGE = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': {
+            'access_key': os.getenv('MINIO_ACCESS_KEY'),
+            'secret_key': os.getenv('MINIO_SECRET_KEY'),
+            'bucket_name': os.getenv('MINIO_BUCKET_NAME', 'muni-storage'),
+            'endpoint_url': 'http://' + os.getenv('MINIO_ENDPOINT', 'minio:9000'),
+            # Path style for MinIO (http://minio:9000/bucket/file instead of http://bucket.minio:9000/file)
+            'addressing_style': 'path',
+            'file_overwrite': False,
+            'default_acl': None,
+            'querystring_auth': True,
+        },
+    }
 else:
-    DEFAULT_FILE_STORAGE = 'django.core.files.storage.FileSystemStorage'
+    DEFAULT_STORAGE = {'BACKEND': 'django.core.files.storage.FileSystemStorage'}
+
+STORAGES = {
+    'default': DEFAULT_STORAGE,
+    'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+}
+
+# --- Reverse proxy / HTTPS ---
+# The backend is only reachable through the frontend's nginx, which forwards
+# the original host and scheme.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+if os.getenv('DJANGO_HTTPS', 'False') == 'True':
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_HSTS_SECONDS = 31536000
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+CSRF_TRUSTED_ORIGINS = [o for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o]

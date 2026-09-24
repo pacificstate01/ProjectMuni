@@ -43,6 +43,10 @@ class Command(BaseCommand):
         parser.add_argument('--clear', action='store_true', help='Clear existing test data before seeding')
 
     def handle(self, *args, **options):
+        from django.conf import settings
+        from django.core.management.base import CommandError
+        if not settings.DEBUG:
+            raise CommandError('seed_test_data solo se puede usar con DJANGO_DEBUG=True.')
         if options['clear']:
             self.stdout.write('Clearing existing data...')
             Postulacion.objects.all().delete()

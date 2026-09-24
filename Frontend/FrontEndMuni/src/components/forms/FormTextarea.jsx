@@ -1,3 +1,5 @@
+import Campo from "./Campo";
+
 /**
  * FormTextarea — Reusable textarea with label and error display.
  */
@@ -15,7 +17,7 @@ const FormTextarea = ({
   disabled = false,
 }) => {
   return (
-    <div className={`space-y-2 ${className}`}>
+    <Campo name={name} className={`space-y-2 ${className}`}>
       {label && (
         <label className="block mb-2 text-sm font-medium text-gray-900">
           {label} {required && "*"}
@@ -34,7 +36,7 @@ const FormTextarea = ({
         } ${disabled ? "bg-gray-100 cursor-not-allowed" : ""}`}
       />
       {error && <p className="text-red-500 text-xs mt-1">{error}</p>}
-    </div>
+    </Campo>
   );
 };
 

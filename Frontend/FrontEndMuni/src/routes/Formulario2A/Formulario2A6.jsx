@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom"; 
 import SmartFileInput from '../../components/forms/SmartFileInput';
@@ -161,6 +162,7 @@ const Formulario2A6 = () => {
             ¿La institución tiene domicilio en la comuna?
           </p>
           
+          <Campo name="no_residente" className="space-y-3">
           {/* Opción 1: Sí tiene */}
           <label className="flex items-center space-x-3 cursor-pointer">
             <input
@@ -184,13 +186,14 @@ const Formulario2A6 = () => {
             />
             <span className="text-gray-700">No tiene domicilio en la comuna</span>
           </label>
+          </Campo>
 
           {/* Conditional address fields for non-residents */}
           {localFormData.no_residente === true && (
             <div className="mt-4 p-4 bg-gray-50 rounded-lg border border-gray-200 space-y-3">
               <p className="text-sm font-medium text-gray-700">Indique la ubicación actual de la institución:</p>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
+                <Campo name="comuna_actual">
                   <label className="block text-sm text-gray-600 mb-1">Comuna actual</label>
                   <input
                     type="text"
@@ -200,8 +203,8 @@ const Formulario2A6 = () => {
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ color: "#000" }}
                   />
-                </div>
-                <div>
+                </Campo>
+                <Campo name="domicilio_actual">
                   <label className="block text-sm text-gray-600 mb-1">Domicilio actual</label>
                   <input
                     type="text"
@@ -211,7 +214,7 @@ const Formulario2A6 = () => {
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ color: "#000" }}
                   />
-                </div>
+                </Campo>
               </div>
             </div>
           )}

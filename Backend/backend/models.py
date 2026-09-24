@@ -42,6 +42,12 @@ class Concurso(models.Model):
     @property
     def activo(self):
         return self.estado == 'activo'
+
+    @property
+    def recibe_postulaciones(self):
+        """Applications are accepted only while the concurso is active and inside its dates."""
+        now = timezone.now()
+        return self.estado == 'activo' and self.fecha_apertura <= now <= self.fecha_cierre
     
     @property
     def total_postulaciones(self):
@@ -92,12 +98,23 @@ class Postulacion(models.Model):
     
     # ADMIN COMMENTS (for rejection / correction requests)
     comentarios_admin = models.TextField(blank=True, default='')
-    
+
+    # FIELD-LEVEL OBSERVATIONS (subsanación)
+    # { "form2a": { "paso2": { "rut": { "motivo": "...", "valor_anterior": {...} } } }, "form2b": {...} }
+    # While estado == 'subsanacion', the applicant can only edit these fields.
+    observaciones_campos = models.JSONField(default=dict, blank=True)
+
     # TIMESTAMPS
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     fecha_envio = models.DateTimeField(null=True, blank=True)  # When user submits
     fecha_subsanacion = models.DateTimeField(null=True, blank=True)  # When admin requests corrections
+
+    # AUDIT: last reviewer decision (aprobar / rechazar / subsanar)
+    evaluado_por = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='postulaciones_evaluadas'
+    )
+    fecha_evaluacion = models.DateTimeField(null=True, blank=True)
     
     
     class Meta:

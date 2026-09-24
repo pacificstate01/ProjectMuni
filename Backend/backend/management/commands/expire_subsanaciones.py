@@ -6,6 +6,8 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from datetime import timedelta
 from backend.models import Postulacion
+from backend import notificaciones
+from subvencion.models import Form2ASubmission, Form2BSubmission
 
 
 class Command(BaseCommand):
@@ -33,6 +35,10 @@ class Command(BaseCommand):
                 f'\n[SISTEMA] Rechazada automáticamente por exceder el plazo de {Postulacion.DIAS_LIMITE_SUBSANACION} días para subsanación.'
             ).strip()
             p.save(update_fields=['estado', 'comentarios_admin', 'fecha_actualizacion'])
+            # Lock the forms too, so the applicant can't keep editing an unlocked form
+            for model in (Form2ASubmission, Form2BSubmission):
+                model.objects.filter(user=p.usuario, concurso=p.concurso).update(estado='rechazada')
+            notificaciones.resultado(p)
             self.stdout.write(f'  Expired: Postulación #{p.id} ({p.usuario.email})')
 
         self.stdout.write(self.style.SUCCESS(f'Auto-rejected {count} expired subsanaciones.'))

@@ -197,10 +197,8 @@ const AdminDashboard = () => {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem("admin_access_token");
-    localStorage.removeItem("admin_refresh_token");
-    localStorage.removeItem("admin_user");
+  const handleLogout = async () => {
+    await adminAPI.logout();
     navigate("/admin");
   };
 
@@ -477,7 +475,8 @@ const AdminDashboard = () => {
                                 >
                                   Editar
                                 </button>
-                                {/* 2. BUTTON LOGIC: Disable if has postulations */}
+                                {/* 2. BUTTON LOGIC: only the Inspector Jefe can delete, and only without postulations */}
+                                {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
                                 <button
                                   onClick={() =>
                                     handleDeleteConcurso(concurso.id)
@@ -498,6 +497,7 @@ const AdminDashboard = () => {
                                 >
                                   Eliminar
                                 </button>
+                                )}
                               </div>
                             </div>
                           </div>

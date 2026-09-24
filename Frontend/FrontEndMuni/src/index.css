@@ -61,3 +61,16 @@ textarea,
 select {
   color: #000 !important;
 }
+/* Subsanación: fields the reviewer did not flag are read-only */
+.campo-bloqueado input,
+.campo-bloqueado select,
+.campo-bloqueado textarea,
+.campo-bloqueado button {
+  background-color: #f3f4f6 !important;
+  cursor: not-allowed !important;
+  opacity: 0.75;
+}
+.campo-bloqueado [class*="cursor-pointer"] {
+  cursor: not-allowed !important;
+  pointer-events: none;
+}

@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from "react";
+import { clearSession } from "./services/api";
 import "./App.css";
 import {
   BrowserRouter,
@@ -16,6 +17,8 @@ import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Login from "./routes/login.jsx";
 import Logout from "./routes/logout.jsx";
 import Registro from "./routes/register.jsx";
+const RecuperarPassword = lazy(() => import("./routes/RecuperarPassword.jsx"));
+const RestablecerPassword = lazy(() => import("./routes/RestablecerPassword.jsx"));
 import SinPermiso from "./routes/SinPermiso.jsx";
 import Admin from "./routes/MainMenu/Admin.jsx";
 
@@ -79,15 +82,14 @@ const ProtectedAdminRoute = () => {
     return <Navigate to="/admin" replace />;
   }
 
-  // Check if token is expired by decoding the JWT payload
+  // The access token lasts 15 minutes and the API interceptor renews it, so the
+  // session only ends when the refresh token itself has expired.
   try {
-    const base64Url = adminToken.split('.')[1];
-    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const refreshToken = localStorage.getItem("admin_refresh_token") || "";
+    const base64 = refreshToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const payload = JSON.parse(atob(base64));
     if (payload.exp && payload.exp * 1000 < Date.now()) {
-      localStorage.removeItem("admin_access_token");
-      localStorage.removeItem("admin_refresh_token");
-      localStorage.removeItem("admin_user");
+      clearSession("admin");
       return <Navigate to="/admin" replace />;
     }
   } catch (e) {
@@ -108,6 +110,8 @@ function App() {
             <Route path="/" element={<Login />} />
             <Route path="/logout" element={<Logout />} /> 
             <Route path="/registro" element={<Registro />} />
+            <Route path="/recuperar" element={<RecuperarPassword />} />
+            <Route path="/restablecer/:uid/:token" element={<RestablecerPassword />} />
             <Route path="/sinpermiso" element={<SinPermiso />}/>
             <Route path="/admin" element={<Admin />} />
     
