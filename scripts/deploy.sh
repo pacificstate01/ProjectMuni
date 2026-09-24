@@ -1,21 +1,16 @@
 #!/bin/bash
+# Despliegue en el VPS. Requiere un .env completo (ver .env.example).
 set -e
 
-echo "🚀 Iniciando despliegue de ProjectMuni (Docker + MinIO)"
+echo "🚀 Iniciando despliegue de ProjectMuni"
 
-echo "📦 1. Construyendo imágenes de Docker..."
+[ -f .env ] || { echo "Falta el archivo .env (copiar .env.example y completarlo)."; exit 1; }
+
+echo "📦 1. Construyendo imágenes..."
 docker compose build
 
-echo "🚢 2. Levantando los contenedores..."
+echo "🚢 2. Levantando contenedores (las migraciones corren al iniciar el backend)..."
 docker compose up -d
 
-echo "⏳ Esperando 5 segundos para que la DB inicialice..."
-sleep 5
-
-echo "🛠️ 3. Ejecutando migraciones de base de datos..."
-docker compose exec backend python manage.py migrate
-
-echo "✅ Despliegue completado con éxito."
-echo "🌍 Frontend disponible en: http://localhost:80"
-echo "🔧 Backend disponible en: http://localhost:8000"
-echo "🪣 MinIO Console en: http://localhost:9001 (Usa tus credenciales MINIO_*)"
+echo "✅ Despliegue completado."
+echo "🌍 Sitio disponible en el puerto 80 del VPS. Backend, base de datos y MinIO no están expuestos."
