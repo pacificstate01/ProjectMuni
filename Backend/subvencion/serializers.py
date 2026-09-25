@@ -256,10 +256,12 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
 
         if estado == 'enviada':
             required_steps = {
-                'paso1_data': ['nombre_proyecto', 'direccion'],
-                'paso2_data': ['diagnostico', 'objetivo_general'],
-                'paso3_data': ['objetivos_especificos'],
-                'paso4_data': ['beneficiarios_directos_hombres', 'beneficiarios_directos_mujeres'],
+                # Keys as stored by the Formulario2B1..7 steps
+                'paso1_data': ['titulo', 'pregunta1', 'pregunta2', 'pregunta3', 'pregunta4'],
+                'paso2_data': ['objetivoGeneral', 'objetivosEspecificos'],
+                'paso3_data': ['numeroBeneficiariosDirectos', 'caracteristicasBeneficiariosDirectos',
+                               'numeroBeneficiariosIndirectos', 'caracteristicasBeneficiariosIndirectos'],
+                'paso4_data': ['criteriosSeleccionados'],
                 'paso5_data': ['actividades'],
                 'paso6_data': ['resultados'],
                 'paso7_data': ['presupuesto']

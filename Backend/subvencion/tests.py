@@ -86,3 +86,42 @@ class ArchivosPrivadosTestCase(TestCase):
         self.form.refresh_from_db()
         self.assertEqual(self.form.paso6_data['doc1'], '')
         self.assertEqual(self.form.paso6_data['doc2'], propia)  # legacy URL normalized to its path
+
+
+class EnvioForm2BTestCase(TestCase):
+    """Form 2B must be submittable with the keys the Formulario2B1..7 steps actually store."""
+
+    def test_envio_con_campos_del_frontend(self):
+        import json
+        from django.contrib.auth import get_user_model
+        from django.utils import timezone
+        from rest_framework.test import APIClient
+        from backend.models import Concurso
+
+        user = get_user_model().objects.create_user(username='vecino', email='v@example.com', password='x')
+        concurso = Concurso.objects.create(
+            nombre='Concurso', descripcion='Test', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        pasos = {
+            'paso1_data': {'titulo': 'Proyecto de prueba', 'pregunta1': 'a' * 30, 'pregunta2': 'b' * 30,
+                           'pregunta3': 'c' * 30, 'pregunta4': 'd' * 30},
+            'paso2_data': {'objetivoGeneral': 'Objetivo general del proyecto', 'objetivosEspecificos': ['Objetivo específico uno']},
+            'paso3_data': {'numeroBeneficiariosDirectos': '40', 'caracteristicasBeneficiariosDirectos': 'x' * 30,
+                           'numeroBeneficiariosIndirectos': '120', 'caracteristicasBeneficiariosIndirectos': 'y' * 30},
+            'paso4_data': {'criteriosSeleccionados': ['genero'], 'accionGenero': 'Acción de género del proyecto'},
+            'paso5_data': {'actividades': [{'actividad': 'Taller inicial', 'fechaInicio': '2026-11',
+                                            'fechaTermino': '2026-12', 'responsable': 'Directiva'}]},
+            'paso6_data': {'resultados': [{'resultado': 'Resultado esperado', 'nivelExito': '80',
+                                           'mediosVerificacion': 'Lista de asistencia'}]},
+            'paso7_data': {'presupuesto': [{'categoria': 'Materiales', 'items': [
+                {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}]},
+        }
+        client = APIClient()
+        client.force_authenticate(user)
+        response = client.post('/api/subvencion/form2b/', {
+            'concurso': concurso.id, 'estado': 'enviada', **{k: json.dumps(v) for k, v in pasos.items()},
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.data['estado'], 'enviada')
