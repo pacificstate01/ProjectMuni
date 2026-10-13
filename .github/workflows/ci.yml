@@ -61,7 +61,7 @@ jobs:
         run: pip-audit -r requirements.txt --progress-spinner off
 
   frontend:
-    name: Frontend (build, dependencias, lint)
+    name: Frontend (lint, build, dependencias)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -79,10 +79,8 @@ jobs:
         run: npm audit --audit-level=high
       - name: Build de producción
         run: npm run build
-      # Existing lint debt (unused variables, hook deps). Reported, not blocking yet.
-      - name: Lint (informativo)
+      - name: Lint
         run: npm run lint
-        continue-on-error: true
 
   stack:
     name: Stack completo (Docker Compose + scripts)
