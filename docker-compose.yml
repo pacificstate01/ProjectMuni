@@ -1,5 +1,3 @@
-version: '3.8'
-
 # Container logs rotate (5 files x 10 MB per service) so they can't fill the disk
 x-logging: &default-logging
   driver: json-file
@@ -85,10 +83,9 @@ services:
       "
     networks:
       - interna
-
-  # Runs periodic jobs: auto-rejects subsanaciones past the 15-day deadline (hourly)
     logging: *default-logging
 
+  # Runs periodic jobs: auto-rejects subsanaciones past the 15-day deadline (hourly)
   scheduler:
     build:
       context: ./Backend
@@ -102,11 +99,10 @@ services:
     environment: *backend-env
     networks:
       - interna
+    logging: *default-logging
 
   # Copies the MinIO bucket to ./backups/minio. Only runs on demand:
   #   docker compose --profile backup run --rm backup   (see scripts/backup.sh)
-    logging: *default-logging
-
   backup:
     image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
     profiles: ["backup"]
@@ -119,10 +115,9 @@ services:
       "
     networks:
       - interna
-
-  # --- Backend: bridges both networks, but publishes no port ---
     logging: *default-logging
 
+  # --- Backend: bridges both networks, but publishes no port ---
   backend:
     build:
       context: ./Backend
@@ -140,10 +135,9 @@ services:
     networks:
       - interna
       - publica   # reached by nginx; also gives outbound access for SMTP
-
-  # --- Frontend: the only published service. nginx proxies /api to the backend ---
     logging: *default-logging
 
+  # --- Frontend: the only published service. nginx proxies /api to the backend ---
   frontend:
     build:
       context: ./Frontend/FrontEndMuni

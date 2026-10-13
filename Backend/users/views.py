@@ -179,9 +179,11 @@ def create_inspector(request):
                 'can_create_admins': user.can_create_admins,
             }
         }, status=status.HTTP_201_CREATED)
-    except Exception as e:
+    except Exception:
+        # The details go to the log, never to the client
+        logger.exception("No se pudo crear el inspector")
         return Response(
-            {'error': f'Error al crear inspector: {str(e)}'},
+            {'error': 'No se pudo crear el inspector. Revise los datos e intente nuevamente.'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
