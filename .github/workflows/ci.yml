@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main, preparacion-produccion]
+  pull_request:
+    branches: [main]
+
+# A newer push to the same branch cancels the run still in progress
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (tests, migraciones, dependencias)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: Backend
+    services:
+      # Same engine and version as production
+      db:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: muniarica
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: projectmuni
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U muniarica -d projectmuni"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-a-secret
+      DJANGO_DEBUG: "False"
+      ALLOWED_HOSTS: testserver,localhost
+      DB_ENGINE: django.db.backends.postgresql
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_NAME: projectmuni
+      DB_USER: muniarica
+      DB_PASSWORD: ci-password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: Backend/requirements.txt
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt pip-audit
+      - name: Migraciones al día con los modelos
+        run: python manage.py makemigrations --check --dry-run
+      - name: Tests
+        run: python manage.py test --noinput
+      - name: Vulnerabilidades conocidas en dependencias
+        run: pip-audit -r requirements.txt --progress-spinner off
+
+  frontend:
+    name: Frontend (build, dependencias, lint)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: Frontend/FrontEndMuni
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: Frontend/FrontEndMuni/package-lock.json
+      - run: npm ci
+      - name: Vulnerabilidades conocidas en dependencias
+        run: npm audit --audit-level=high
+      - name: Build de producción
+        run: npm run build
+      # Existing lint debt (unused variables, hook deps). Reported, not blocking yet.
+      - name: Lint (informativo)
+        run: npm run lint
+        continue-on-error: true
+
+  stack:
+    name: Stack completo (Docker Compose + scripts)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generar .env como en el servidor
+        run: ./scripts/generar_env.sh localhost
+      - name: Construir y levantar
+        run: docker compose build && docker compose up -d
+      - name: Esperar a que el backend esté sano
+        run: |
+          for i in $(seq 1 40); do
+            estado=$(docker inspect -f '{{.State.Health.Status}}' muni_backend 2>/dev/null || echo "sin-contenedor")
+            echo "intento $i: $estado"
+            [ "$estado" = "healthy" ] && exit 0
+            sleep 5
+          done
+          exit 1
+      - name: El sitio y la API responden a través de nginx
+        run: |
+          curl -fsS http://localhost/ -o /dev/null
+          curl -fsS http://localhost/api/health/ | grep -q '"ok"'
+          # Unknown hosts are still rejected
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example' http://localhost/api/auth/token/)" = "400"
+      - name: Los contenedores de la app no corren como root
+        run: |
+          test "$(docker compose exec -T backend id -u)" != "0"
+          test "$(docker compose exec -T scheduler id -u)" != "0"
+      - name: Respaldo
+        run: ./scripts/backup.sh && ls -l backups/db/
+      - name: Logs si algo falló
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Bajar el stack
+        if: always()
+        run: docker compose down -v
