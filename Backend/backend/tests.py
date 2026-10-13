@@ -514,3 +514,21 @@ class ReglasForm2ATestCase(TestCase):
     def test_documento_subido_en_la_misma_peticion_cuenta(self):
         from subvencion.reglas import errores_form2a
         self.assertEqual(errores_form2a(self._datos(paso6_data={'doc1': ''}), archivos_nuevos={'doc1'}), [])
+
+
+class HealthCheckTestCase(TestCase):
+    def test_ok_without_auth_and_with_unknown_host(self):
+        # Docker probes as "localhost", which production's ALLOWED_HOSTS doesn't include
+        response = self.client.get('/api/health/', HTTP_HOST='not-allowed.example')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'status': 'ok'})
+
+    def test_database_down_returns_503(self):
+        from unittest import mock
+        with mock.patch('backend.health.connection.cursor', side_effect=Exception('db down')):
+            response = self.client.get('/api/health/')
+        self.assertEqual(response.status_code, 503)
+
+    def test_other_paths_still_validate_host(self):
+        response = self.client.get('/api/auth/token/', HTTP_HOST='not-allowed.example')
+        self.assertEqual(response.status_code, 400)

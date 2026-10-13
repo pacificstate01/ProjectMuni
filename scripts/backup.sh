@@ -15,8 +15,18 @@ ARCHIVO="backups/db/projectmuni_$FECHA.sql.gz"
 # Se escribe en un temporal y solo se renombra si es válido: un intento fallido
 # nunca pisa ni deja un respaldo a medias
 TEMPORAL="$ARCHIVO.tmp"
-trap 'rm -f "$TEMPORAL"' EXIT
 mkdir -p backups/db
+
+# Aviso opcional (healthchecks.io u otro): BACKUP_PING_URL en el .env.
+# Si el respaldo falla, o deja de correr, el servicio manda un correo.
+PING_URL=$(grep -E '^BACKUP_PING_URL=' .env 2>/dev/null | cut -d= -f2- | tr -d "\"'\r" || true)
+avisar() { [ -z "$PING_URL" ] || curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL$1" || true; }
+al_salir() {
+    local codigo=$?
+    rm -f "$TEMPORAL"
+    if [ $codigo -eq 0 ]; then avisar ""; else avisar "/fail"; fi
+}
+trap al_salir EXIT
 
 echo "[$FECHA] Respaldando base de datos..."
 # pipefail: si pg_dump falla, el script también falla (antes quedaba un .gz vacío)

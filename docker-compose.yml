@@ -64,6 +64,11 @@ services:
     command: server /data
     volumes:
       - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - interna
     logging: *default-logging
@@ -72,7 +77,8 @@ services:
     image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
     container_name: muni_minio_setup
     depends_on:
-      - minio
+      minio:
+        condition: service_healthy
     # The bucket is private: files are only served through signed backend URLs
     entrypoint: >
       /bin/sh -c "
@@ -128,9 +134,16 @@ services:
       db:
         condition: service_healthy
       minio:
-        condition: service_started
+        condition: service_healthy
     expose:
       - "8000"
+    # GET /api/health/ checks the database too (backend/health.py). start_period covers migrations.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     environment: *backend-env
     networks:
       - interna
@@ -149,6 +162,11 @@ services:
     restart: unless-stopped
     depends_on:
       - backend
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
     ports:
       - "80:80"
       # - "443:443"  # Enable together with the HTTPS server block in nginx.conf
