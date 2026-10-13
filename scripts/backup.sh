@@ -9,23 +9,27 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-FECHA=$(date +%F_%H%M)
+FECHA=$(date +%F_%H%M%S)
 DIAS_A_CONSERVAR=14
 ARCHIVO="backups/db/projectmuni_$FECHA.sql.gz"
+# Se escribe en un temporal y solo se renombra si es válido: un intento fallido
+# nunca pisa ni deja un respaldo a medias
+TEMPORAL="$ARCHIVO.tmp"
+trap 'rm -f "$TEMPORAL"' EXIT
 mkdir -p backups/db
 
 echo "[$FECHA] Respaldando base de datos..."
 # pipefail: si pg_dump falla, el script también falla (antes quedaba un .gz vacío)
-if ! docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > "$ARCHIVO"; then
-    rm -f "$ARCHIVO"
+if ! docker compose exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' | gzip > "$TEMPORAL"; then
     echo "[$FECHA] ERROR: falló pg_dump." >&2
     exit 1
 fi
 # Un dump válido siempre termina con esta línea
-if ! gzip -dc "$ARCHIVO" | tail -n 5 | grep -q "PostgreSQL database dump complete"; then
-    echo "[$FECHA] ERROR: el respaldo $ARCHIVO está incompleto." >&2
+if ! gzip -dc "$TEMPORAL" | tail -n 5 | grep -q "PostgreSQL database dump complete"; then
+    echo "[$FECHA] ERROR: el respaldo quedó incompleto." >&2
     exit 1
 fi
+mv "$TEMPORAL" "$ARCHIVO"
 
 echo "[$FECHA] Respaldando documentos (MinIO)..."
 docker compose --profile backup run --rm backup
