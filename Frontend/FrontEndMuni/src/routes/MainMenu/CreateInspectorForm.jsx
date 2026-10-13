@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import Swal from 'sweetalert2';
@@ -19,7 +19,6 @@ const CreateInspectorForm = () => {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [successMessage, setSuccessMessage] = useState(false);
 
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
 
@@ -50,7 +49,7 @@ const CreateInspectorForm = () => {
     }
   };
 
-  const onCancel = (e) => {
+  const onCancel = () => {
     navigate(-1);
   };
 
@@ -294,7 +293,7 @@ const CreateInspectorForm = () => {
                   className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="Juan"
                   required
-                  disabled={loading || successMessage}
+                  disabled={loading}
                 />
               </div>
 
@@ -310,7 +309,7 @@ const CreateInspectorForm = () => {
                   className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                   placeholder="Pérez"
                   required
-                  disabled={loading || successMessage}
+                  disabled={loading}
                 />
               </div>
             </div>
@@ -327,7 +326,7 @@ const CreateInspectorForm = () => {
                 className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                 placeholder="inspector@cultura.cl"
                 required
-                disabled={loading || successMessage}
+                disabled={loading}
               />
             </div>
 
@@ -380,13 +379,13 @@ const CreateInspectorForm = () => {
                     className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
                     placeholder="••••••••"
                     required
-                    disabled={loading || successMessage}
+                    disabled={loading}
                   />
                   <button
                     type="button"
                     onClick={togglePasswordVisibility}
                     className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
-                    disabled={loading || successMessage}
+                    disabled={loading}
                   >
                     {showPassword ? (
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -415,13 +414,13 @@ const CreateInspectorForm = () => {
                     className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
                     placeholder="••••••••"
                     required
-                    disabled={loading || successMessage}
+                    disabled={loading}
                   />
                   <button
                     type="button"
                     onClick={toggleConfirmPasswordVisibility}
                     className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
-                    disabled={loading || successMessage}
+                    disabled={loading}
                   >
                     {showConfirmPassword ? (
                       <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -462,7 +461,7 @@ const CreateInspectorForm = () => {
                   checked={formData.can_create_admins}
                   onChange={handleInputChange}
                   className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mt-1"
-                  disabled={loading || successMessage}
+                  disabled={loading}
                 />
                 <div>
                   <label className="block text-sm font-medium text-gray-700">
@@ -486,7 +485,7 @@ const CreateInspectorForm = () => {
               </button>
               <button
                 type="submit"
-                disabled={loading || successMessage}
+                disabled={loading}
                 className="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
               >
                 {loading ? (

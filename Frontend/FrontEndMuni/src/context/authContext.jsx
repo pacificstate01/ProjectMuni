@@ -107,7 +107,7 @@ export const AuthProvider = ({ children }) => {
           const freshUser = response.data;
           setUser(freshUser);
           localStorage.setItem('user', JSON.stringify(freshUser));
-        } catch (error) {
+        } catch {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
           localStorage.removeItem('user');

@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import Swal from 'sweetalert2';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
-import { formatRut } from '../../utils/formHelpers';
 
 const Admin = () => {
   const navigate = useNavigate();

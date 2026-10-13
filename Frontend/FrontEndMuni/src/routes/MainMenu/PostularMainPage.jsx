@@ -51,6 +51,7 @@ const PostularMainPage = () => {
         setExistingPostulacion(found);
       }
     } catch (error) {
+      console.error("Error checking existing postulación:", error);
     }
   };
 

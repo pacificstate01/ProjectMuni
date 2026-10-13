@@ -78,7 +78,7 @@ const ProtectedAdminRoute = () => {
     if (userData.must_change_password && currentPath !== "/admin/change-password") {
       return <Navigate to="/admin/change-password" replace />;
     }
-  } catch (e) {
+  } catch {
     return <Navigate to="/admin" replace />;
   }
 
@@ -92,7 +92,7 @@ const ProtectedAdminRoute = () => {
       clearSession("admin");
       return <Navigate to="/admin" replace />;
     }
-  } catch (e) {
+  } catch {
     // If token can't be decoded, redirect to login
     return <Navigate to="/admin" replace />;
   }

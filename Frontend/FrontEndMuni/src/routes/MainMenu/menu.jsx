@@ -3,7 +3,7 @@ import { useAuth } from '../../context/authContext';
 
 const MainMenu = () => {
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   const handleNavigation = (path) => (e) => {
     e.preventDefault();

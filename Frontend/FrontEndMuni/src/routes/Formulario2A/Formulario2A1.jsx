@@ -1,18 +1,16 @@
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
-import { formatRut, formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, calculateRutVerificationDigit } from "../../utils/formHelpers";
+import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A1 = () => {
-  const navigate = useNavigate();
   const { updateStepFormData, getFormData } = useForm();
 
   // Get concursoId from outlet context
   const { concursoId } = useOutletContext();
 
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedOption, setSelectedOption] = useState(null);
   const [errors, setErrors] = useState({});
   const existingData = getFormData('form2A').paso1;
 
@@ -216,7 +214,6 @@ const Formulario2A1 = () => {
   const options = ["De ahorro", "Corriente", "A la vista"];
 
   const handleOptionSelect = (option) => {
-    setSelectedOption(option);
 
 
     const updatedData = {

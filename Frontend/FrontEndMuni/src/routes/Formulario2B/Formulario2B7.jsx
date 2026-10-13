@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import Swal from "sweetalert2";
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
@@ -22,7 +22,6 @@ const Formulario2B7 = () => {
   );
   const montoSolicitado = safeParseInt(existingBudget);
   const existingFormData = existingData.formData || {};
-  const contextFiles = existingData.files || {};
   const [openCategories, setOpenCategories] = useState({});
 
 

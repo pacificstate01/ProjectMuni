@@ -1,4 +1,4 @@
-import { isValidEmail, isValidRut, isValidPhone } from "./formHelpers";
+import { isValidEmail, isValidRut } from "./formHelpers";
 
 // --- Validaciones Formulario 2A ---
 
