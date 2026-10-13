@@ -123,6 +123,22 @@ services:
       - interna
     logging: *default-logging
 
+  # Puts ./backups/minio back into the bucket. Only runs on demand (see scripts/restaurar.sh)
+  restore-files:
+    image: minio/mc:RELEASE.2025-08-13T08-35-41Z@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
+    profiles: ["restore"]
+    volumes:
+      - ./backups/minio:/backups/minio:ro
+    entrypoint: >
+      /bin/sh -c "
+      /usr/bin/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} &&
+      /usr/bin/mc mb myminio/${MINIO_BUCKET_NAME:-muni-storage} --ignore-existing &&
+      /usr/bin/mc mirror --overwrite /backups/minio myminio/${MINIO_BUCKET_NAME:-muni-storage}
+      "
+    networks:
+      - interna
+    logging: *default-logging
+
   # --- Backend: bridges both networks, but publishes no port ---
   backend:
     build:
