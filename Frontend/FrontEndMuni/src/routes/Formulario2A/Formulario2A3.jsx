@@ -1,6 +1,5 @@
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import { Campo } from "../../components/forms";
-import styles from "../../css/login.module.css";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 

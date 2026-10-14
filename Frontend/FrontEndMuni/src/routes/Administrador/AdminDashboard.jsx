@@ -13,12 +13,6 @@ const AdminDashboard = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [concursoStatusFilter, setConcursoStatusFilter] = useState('all');
   const [folioFilter, setFolioFilter] = useState("");
-  const [stats, setStats] = useState({
-    totalConcursos: 0,
-    totalPostulaciones: 0,
-    postulacionesPendientes: 0,
-    totalUsuarios: 0,
-  });
 
   const adminUser = JSON.parse(localStorage.getItem("admin_user"));
 
@@ -40,7 +34,7 @@ const AdminDashboard = () => {
               data = concursosData;
             }
             setConcursos(data);
-          } catch (error) {
+          } catch {
             setConcursos([]);
           }
           break;
@@ -71,7 +65,7 @@ const AdminDashboard = () => {
             const response = await adminAPI.listInspectors();
             const inspectorsData = response.data;
             setInspectors(Array.isArray(inspectorsData) ? inspectorsData : []);
-          } catch (error) {
+          } catch {
             setInspectors([]);
           }
           break;
@@ -79,24 +73,6 @@ const AdminDashboard = () => {
           break;
       }
 
-      try {
-        const statsData = await adminAPI.getStats();
-        setStats(
-          statsData || {
-            totalConcursos: 0,
-            totalPostulaciones: 0,
-            postulacionesPendientes: 0,
-            totalUsuarios: 0,
-          }
-        );
-      } catch (error) {
-        setStats({
-          totalConcursos: 0,
-          totalPostulaciones: 0,
-          postulacionesPendientes: 0,
-          totalUsuarios: 0,
-        });
-      }
     } catch (error) {
       console.error("Error loading dashboard data:", error);
     } finally {
@@ -668,7 +644,6 @@ const AdminDashboard = () => {
                       <div className="space-y-4">
                         {inspectors.map((inspector) => {
                           const isCurrentUser = inspector.id === adminUser?.id;
-                          const isSuperAdmin = inspector.is_superuser;
 
                           // Check if the current user has permission to modify this inspector
                           const canModify =

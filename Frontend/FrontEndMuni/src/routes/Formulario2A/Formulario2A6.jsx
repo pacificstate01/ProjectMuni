@@ -75,13 +75,6 @@ const Formulario2A6 = () => {
     }
   };
 
-  const handleDateChange = (field, value) => {
-    const newFecha = { ...localFormData.fecha_presentacion, [field]: value };
-    setLocalFormData(prev => ({ ...prev, fecha_presentacion: newFecha }));
-    updateStepFormData('form2A','paso6', 'fecha_presentacion', newFecha);
-    if (errors.fecha_presentacion) setErrors(prev => ({ ...prev, fecha_presentacion: null }));
-  };
-
   const handleTextChange = (field, value) => {
     setLocalFormData(prev => ({ ...prev, [field]: value }));
     updateStepFormData('form2A', 'paso6', field, value);

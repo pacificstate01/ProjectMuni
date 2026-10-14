@@ -1,4 +1,4 @@
-import { isValidEmail, isValidRut, isValidPhone } from "./formHelpers";
+import { isValidEmail, isValidRut } from "./formHelpers";
 
 // --- Validaciones Formulario 2A ---
 
@@ -133,67 +133,48 @@ export const validateForm2A = (allData) => {
 export const validateForm2B = (allData) => {
   let errors = {};
   
-  // Paso 1
+  // Paso 1 (Formulario2B1)
   const paso1 = allData.paso1?.formData || {};
-  if (!paso1.nombre_proyecto?.trim() || !paso1.direccion?.trim() || !paso1.lugar_ejecucion?.trim()) {
-    errors.paso1 = "El Paso 1 está incompleto (Faltan campos obligatorios)";
+  if (!paso1.titulo?.trim() || ['pregunta1', 'pregunta2', 'pregunta3', 'pregunta4'].some(k => !paso1[k]?.trim())) {
+    errors.paso1 = "El Paso 1 está incompleto (Faltan el título o las respuestas del diagnóstico)";
   }
-  
-  // Paso 2
+
+  // Paso 2 (Formulario2B2)
   const paso2 = allData.paso2?.formData || {};
-  if (!paso2.diagnostico?.trim() || !paso2.problema?.trim() || !paso2.objetivo_general?.trim() || !paso2.justificacion?.trim()) {
-    errors.paso2 = "El Paso 2 está incompleto (Faltan campos obligatorios)";
+  const objetivos = Array.isArray(paso2.objetivosEspecificos) ? paso2.objetivosEspecificos : [];
+  if (!paso2.objetivoGeneral?.trim() || !objetivos.some(o => typeof o === 'string' && o.trim())) {
+    errors.paso2 = "El Paso 2 está incompleto (Faltan el objetivo general o un objetivo específico)";
   }
 
-  // Paso 3
+  // Paso 3 (Formulario2B3)
   const paso3 = allData.paso3?.formData || {};
-  if (!paso3.objetivos_especificos || !Array.isArray(paso3.objetivos_especificos) || paso3.objetivos_especificos.length === 0) {
-    errors.paso3 = "El Paso 3 está incompleto (Al menos un objetivo específico es requerido)";
-  } else {
-    let hasOne = false;
-    paso3.objetivos_especificos.forEach((obj) => {
-      if (obj.objetivo?.trim() && obj.indicador?.trim() && obj.meta?.trim()) {
-        hasOne = true;
-      }
-    });
-    if (!hasOne) errors.paso3 = "El Paso 3 está incompleto (Complete al menos un objetivo específico)";
+  if (['numeroBeneficiariosDirectos', 'caracteristicasBeneficiariosDirectos', 'numeroBeneficiariosIndirectos', 'caracteristicasBeneficiariosIndirectos']
+      .some(k => !paso3[k]?.toString().trim())) {
+    errors.paso3 = "El Paso 3 está incompleto (Faltan datos de beneficiarios)";
   }
 
-  // Paso 4
+  // Paso 4 (Formulario2B4)
   const paso4 = allData.paso4?.formData || {};
-  if (!paso4.beneficiarios_directos_hombres?.toString().trim() || 
-      !paso4.beneficiarios_directos_mujeres?.toString().trim() || 
-      !paso4.beneficiarios_indirectos?.toString().trim() || 
-      !paso4.caracteristicas_beneficiarios?.trim()) {
-    errors.paso4 = "El Paso 4 está incompleto (Faltan beneficiarios)";
+  if (!Array.isArray(paso4.criteriosSeleccionados) || paso4.criteriosSeleccionados.length === 0) {
+    errors.paso4 = "El Paso 4 está incompleto (Debe seleccionar al menos un criterio)";
   }
 
-  // Paso 5
+  // Paso 5 (Formulario2B5)
   const paso5 = allData.paso5?.formData || {};
-  if (!paso5.actividades || !Array.isArray(paso5.actividades) || paso5.actividades.length === 0) {
-    errors.paso5 = "El Paso 5 está incompleto (Al menos una actividad es requerida)";
-  } else {
-    let hasOne = false;
-    paso5.actividades.forEach((act) => {
-      if (act.actividad?.trim() && act.fechaInicio?.trim() && act.fechaTermino?.trim() && act.responsable?.trim()) {
-        hasOne = true;
-      }
-    });
-    if (!hasOne) errors.paso5 = "El Paso 5 está incompleto (Complete todos los campos de al menos una actividad)";
+  const actividadCompleta = (paso5.actividades || []).some(act =>
+    act.actividad?.trim() && act.fechaInicio?.trim() && act.fechaTermino?.trim() && act.responsable?.trim()
+  );
+  if (!actividadCompleta) {
+    errors.paso5 = "El Paso 5 está incompleto (Complete todos los campos de al menos una actividad)";
   }
 
-  // Paso 6
+  // Paso 6 (Formulario2B6)
   const paso6 = allData.paso6?.formData || {};
-  if (!paso6.resultados || !Array.isArray(paso6.resultados) || paso6.resultados.length === 0) {
-    errors.paso6 = "El Paso 6 está incompleto (Al menos un resultado esperado es requerido)";
-  } else {
-    let hasOne = false;
-    paso6.resultados.forEach((res) => {
-      if (res.resultado?.trim() && res.nivelExito?.toString().trim() && res.mediosVerificacion?.trim()) {
-        hasOne = true;
-      }
-    });
-    if (!hasOne) errors.paso6 = "El Paso 6 está incompleto (Complete todos los campos de al menos un resultado esperado)";
+  const resultadoCompleto = (paso6.resultados || []).some(res =>
+    res.resultado?.trim() && res.nivelExito?.toString().trim() && res.mediosVerificacion?.trim()
+  );
+  if (!resultadoCompleto) {
+    errors.paso6 = "El Paso 6 está incompleto (Complete todos los campos de al menos un resultado esperado)";
   }
 
   // Paso 7

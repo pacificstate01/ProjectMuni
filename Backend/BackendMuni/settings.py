@@ -57,6 +57,8 @@ INSTALLED_APPS = [
 ]
 AUTH_USER_MODEL = 'users.CustomUser'
 MIDDLEWARE = [
+    # First: answers /api/health/ before the Host header is validated (see backend/health.py)
+    'backend.health.HealthCheckMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',

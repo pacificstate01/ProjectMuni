@@ -18,7 +18,7 @@ const SmartFileInput = ({
     if (!url) return "Archivo guardado";
     try {
         return url.split('/').pop().split('?')[0];
-    } catch (e) {
+    } catch {
         return "Archivo adjunto";
     }
   };

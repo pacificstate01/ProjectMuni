@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Campo } from "../../components/forms";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 
 const Formulario2A4 = () => {

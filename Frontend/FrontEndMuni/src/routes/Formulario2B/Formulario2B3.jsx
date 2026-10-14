@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 const Formulario2B3 = () => {
   const { updateStepFormData, getFormData } = useForm();
   

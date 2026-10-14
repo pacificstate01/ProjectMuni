@@ -173,8 +173,6 @@ const AnalyticsDashboard = () => {
     { value: 'subsanacion', label: 'Subsanación' },
   ];
 
-  const bankNames = { BE: "Banco Estado", BC: "Banco de Chile", SA: "Santander", BCI: "BCI" };
-
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
@@ -323,7 +321,7 @@ const AnalyticsDashboard = () => {
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie data={statusDist} cx="50%" cy="50%" innerRadius={70} outerRadius={100} paddingAngle={2} dataKey="count" nameKey="label"
-                      label={({ label, percent }) => percent > 0.05 ? `${(percent * 100).toFixed(0)}%` : null}
+                      label={({ percent }) => percent > 0.05 ? `${(percent * 100).toFixed(0)}%` : null}
                       labelLine={false}
                     >
                       {statusDist.map((entry, index) => (

@@ -63,12 +63,6 @@ const Form2ALayout = () => {
             },
           );
           setDataLoaded(true);
-        } else {
-          if (
-            storedConcursoId &&
-            String(storedConcursoId) !== String(concursoId)
-          ) {
-          }
         }
       } catch (error) {
         console.error("Error loading saved form data:", error);

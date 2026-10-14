@@ -70,7 +70,9 @@ const ChangePasswordPage = () => {
               const adminUser = JSON.parse(adminUserStr);
               adminUser.must_change_password = false;
               localStorage.setItem("admin_user", JSON.stringify(adminUser));
-          } catch(e) {}
+          } catch {
+              // Corrupt cached user: it is refreshed on the next login
+          }
       }
 
       await Swal.fire({

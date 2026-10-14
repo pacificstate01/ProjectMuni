@@ -129,7 +129,7 @@ const Form2BLayout = () => {
     }
   }, [currentStep, initialLoading]);
 
-  const handleSiguiente = (e) => {
+  const handleSiguiente = () => {
     const validationEvent = new CustomEvent("validateStep", {
       detail: { step: currentStep },
     });
@@ -149,7 +149,7 @@ const Form2BLayout = () => {
     }, 50);
   };
 
-  const handleAtras = (e) => {
+  const handleAtras = () => {
     const currentStepNumber = parseInt(currentStep.replace("paso", ""));
     const prevStep = currentStepNumber - 1;
     if (prevStep >= 1) navigate(`/form2b/${concursoId}/paso${prevStep}`);
@@ -157,18 +157,6 @@ const Form2BLayout = () => {
 
   const navigateToStep = (stepNum) =>
     navigate(`/form2b/${concursoId}/paso${stepNum}`);
-
-  const showConfirmationDialog = () =>
-    Swal.fire({
-      title: "¿Está seguro de enviar el formulario?",
-      text: "Una vez enviado, no podrá realizar modificaciones.",
-      icon: "question",
-      showCancelButton: true,
-      confirmButtonColor: "#3085d6",
-      cancelButtonColor: "#d33",
-      confirmButtonText: "Sí, enviar formulario",
-      cancelButtonText: "Cancelar",
-    });
 
   const showSuccessAlert = () =>
     Swal.fire({
@@ -264,7 +252,7 @@ const Form2BLayout = () => {
         });
         navigate("/postulaciones");
       }
-    } catch (error) {
+    } catch {
       await Swal.fire({
         title: "Error",
         text: "Error al guardar el borrador",

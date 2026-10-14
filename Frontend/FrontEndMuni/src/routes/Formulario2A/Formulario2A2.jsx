@@ -1,12 +1,11 @@
-import { useNavigate, useOutletContext } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
 import { FormInput, FormSection, Campo } from "../../components/forms";
-import { formatRut, formatPhone, isValidEmail, isValidRut, calculateRutVerificationDigit } from "../../utils/formHelpers";
+import { formatPhone, isValidEmail, isValidRut, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A2 = () => {
-  const navigate = useNavigate();
   const { concursoId } = useOutletContext();
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const [errors, setErrors] = useState({});
