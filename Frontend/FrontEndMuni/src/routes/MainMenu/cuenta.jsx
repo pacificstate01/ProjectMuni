@@ -214,7 +214,7 @@ const Cuenta = () => {
               <div>
                 <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
                 <p className="text-blue-100 text-sm mt-1">
-                  SISTEMA AUTENTIFICACIÓN {user && `| ${getFullName()}`}
+                  Autenticación {user && `| ${getFullName()}`}
                 </p>
               </div>
             </div>

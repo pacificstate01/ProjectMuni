@@ -235,7 +235,7 @@ const Registro = () => {
               <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
               <div>
                 <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
-                <p className="text-blue-100 text-sm mt-1">SISTEMA AUTENTIFICACIÓN</p>
+                <p className="text-blue-100 text-sm mt-1">Autenticación</p>
               </div>
             </div>
             <button
