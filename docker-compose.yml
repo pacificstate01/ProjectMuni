@@ -167,7 +167,10 @@ services:
       timeout: 5s
       retries: 3
     ports:
-      - "127.0.0.1:4000:80"
+      # Host-side binding. Default 80:80 keeps CI and plain VPS installs working;
+      # set FRONTEND_BIND=127.0.0.1:4000:80 in .env when a host proxy (nginx)
+      # owns :80 and terminates TLS in front of the container.
+      - "${FRONTEND_BIND:-80:80}"
       # - "443:443"  # Enable together with the HTTPS server block in nginx.conf
     networks:
       - publica
