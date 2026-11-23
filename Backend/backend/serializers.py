@@ -112,27 +112,11 @@ class PostulacionSerializer(serializers.ModelSerializer):
         ]
 
     def get_form2a_id(self, obj):
-        # Use annotated value from queryset (avoids N+1 queries)
-        if hasattr(obj, '_form2a_id'):
-            return obj._form2a_id
-        # Fallback for non-annotated querysets
-        from subvencion.models import Form2ASubmission
-        form = Form2ASubmission.objects.filter(
-            user=obj.usuario, 
-            concurso=obj.concurso
-        ).order_by('-id').first()
+        form = obj.formulario('form2a')
         return form.id if form else None
 
     def get_form2b_id(self, obj):
-        # Use annotated value from queryset (avoids N+1 queries)
-        if hasattr(obj, '_form2b_id'):
-            return obj._form2b_id
-        # Fallback for non-annotated querysets
-        from subvencion.models import Form2BSubmission
-        form = Form2BSubmission.objects.filter(
-            user=obj.usuario, 
-            concurso=obj.concurso
-        ).order_by('-id').first()
+        form = obj.formulario('form2b')
         return form.id if form else None
     
     def get_usuario_nombre(self, obj):

@@ -8,9 +8,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import Form2ASubmission, Form2BSubmission
 from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer
-from django.utils import timezone
 from . import subsanacion
-from backend import estados
 
 # --- Upload rules ---
 # Field names become part of the storage path, so only plain identifiers are
@@ -46,7 +44,10 @@ def validar_archivos(files):
 def guardar_archivo(instance, folder, field_name, file_obj):
     """Stores an already-validated upload and returns its storage path."""
     ext = os.path.splitext(file_obj.name)[1].lower()
-    file_path = f"uploads/concurso_{instance.concurso_id}/{folder}_user_{instance.user_id}/{field_name}_{instance.id}{ext}"
+    postulacion = instance.postulacion
+    # Same layout as before the forms were linked to the postulación, so existing files keep working
+    file_path = (f"uploads/concurso_{postulacion.concurso_id}/{folder}_user_{postulacion.usuario_id}/"
+                 f"{field_name}_{instance.id}{ext}")
     if default_storage.exists(file_path):
         default_storage.delete(file_path)
     # Store the private storage path; readers get a signed URL (see archivos.py)
@@ -55,8 +56,9 @@ def guardar_archivo(instance, folder, field_name, file_obj):
 
 class BaseFormViewSet(viewsets.ModelViewSet):
     """
-    Shared rules for Form 2A / 2B:
-    - Applicants read and write only their own forms, and only while in borrador/subsanación.
+    Shared rules for Form 2A / 2B (each belongs 1:1 to a postulación):
+    - Applicants read and write only their own forms, and only while the postulación
+      is in borrador / requiere_subsanación and the form wasn't marked complete.
     - Reviewers read every form but can't create, edit or delete them.
     """
     permission_classes = [IsAuthenticated]
@@ -65,13 +67,13 @@ class BaseFormViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        queryset = self.form_model.objects.select_related('user', 'concurso')
+        queryset = self.form_model.objects.select_related('postulacion__usuario', 'postulacion__concurso')
         if not es_revisor(user):
-            queryset = queryset.filter(user=user)
+            queryset = queryset.filter(postulacion__usuario=user)
 
         concurso_id = self.request.query_params.get('concurso')
         if concurso_id:
-            queryset = queryset.filter(concurso_id=concurso_id)
+            queryset = queryset.filter(postulacion__concurso_id=concurso_id)
 
         return queryset.order_by('-id')
 
@@ -79,9 +81,9 @@ class BaseFormViewSet(viewsets.ModelViewSet):
         super().check_object_permissions(request, obj)
         if request.method in ('GET', 'HEAD', 'OPTIONS'):
             return
-        if obj.user_id != request.user.id:
+        if obj.postulacion.usuario_id != request.user.id:
             raise PermissionDenied('No tiene permisos para modificar este formulario.')
-        if obj.estado not in estados.EDITABLES:
+        if not obj.postulacion.formulario_editable(self.form_key):
             raise PermissionDenied('Este formulario ya ha sido enviado y no puede ser modificado.')
 
     def create(self, request, *args, **kwargs):
@@ -98,14 +100,11 @@ class BaseFormViewSet(viewsets.ModelViewSet):
     def _save(self, serializer, **kwargs):
         validar_archivos(self.request.FILES)
         instance = serializer.save(**kwargs)
-        if instance.estado == estados.ENVIADA and not instance.fecha_envio:
-            instance.fecha_envio = timezone.now()
-            instance.save(update_fields=['fecha_envio'])
         if self.request.FILES:
             self._handle_files(self.request, instance)
 
     def perform_create(self, serializer):
-        self._save(serializer, user=self.request.user)
+        self._save(serializer)
 
     def perform_update(self, serializer):
         self._save(serializer)

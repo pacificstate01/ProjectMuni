@@ -9,7 +9,6 @@ from django.utils import timezone
 from django.contrib.auth import get_user_model
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
-from django.db.models.signals import post_save
 from backend import estados
 
 User = get_user_model()
@@ -50,9 +49,10 @@ class Command(BaseCommand):
             raise CommandError('seed_test_data solo se puede usar con DJANGO_DEBUG=True.')
         if options['clear']:
             self.stdout.write('Clearing existing data...')
-            Postulacion.objects.all().delete()
+            # Forms first: they PROTECT their postulación
             Form2ASubmission.objects.all().delete()
             Form2BSubmission.objects.all().delete()
+            Postulacion.objects.all().delete()
             Concurso.objects.all().delete()
             User.objects.filter(email__endswith='@test.muniarica.cl').delete()
             self.stdout.write(self.style.SUCCESS('Cleared.'))
@@ -126,11 +126,6 @@ class Command(BaseCommand):
         self.stdout.write('Creating form submissions and postulaciones...')
         created_count = 0
 
-        # Disconnect signals to prevent auto-creation of Postulacion records
-        from subvencion.signals import handle_form2a_submission, handle_form2b_submission
-        post_save.disconnect(handle_form2a_submission, sender=Form2ASubmission)
-        post_save.disconnect(handle_form2b_submission, sender=Form2BSubmission)
-
         status_distribution = {
             estados.ENVIADA: 8,
             estados.ADMISIBLE: 10,
@@ -187,26 +182,36 @@ class Command(BaseCommand):
                     'duracion_meses': str(random.randint(3, 12)),
                 }
 
-                form_estado = estados.ENVIADA if target_status != estados.BORRADOR else estados.BORRADOR
                 days_ago = random.randint(5, 90)
                 envio_date = now - timedelta(days=days_ago)
+                enviados = target_status != estados.BORRADOR
+                # In a subsanación the reviewer unlocked the F-2.A, so it is no longer complete
+                form2a_completo = enviados and target_status != estados.REQUIERE_SUBSANACION
 
-                # Form 2A
+                postulacion = Postulacion.objects.create(
+                    usuario=user, concurso=concurso,
+                    estado=target_status,
+                    form2a_completado=form2a_completo,
+                    form2b_completado=enviados,
+                    form2a_fecha_completado=envio_date if enviados else None,
+                    form2b_fecha_completado=envio_date if enviados else None,
+                    fecha_envio=envio_date if enviados else None,
+                    comentarios_admin='Documentación incompleta, favor adjuntar certificados.' if target_status in (estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION) else '',
+                    fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == estados.REQUIERE_SUBSANACION else None,
+                )
+
                 Form2ASubmission.objects.create(
-                    user=user, concurso=concurso,
+                    postulacion=postulacion,
                     paso1_data=paso1_data,
                     paso2_data={'representante_nombre': f'{user.primer_nombre} {user.primer_apellido}', 'representante_rut': user.rut_completo or ''},
                     paso3_data={'directorio': [{'cargo': 'Presidente', 'nombre': f'{user.primer_nombre} {user.primer_apellido}'}]},
                     paso4_data={'numero_socios': str(random.randint(10, 200))},
                     paso5_data=paso5_data,
                     paso6_data={'declaracion_jurada': True},
-                    estado=form_estado,
-                    fecha_envio=envio_date if form_estado == estados.ENVIADA else None,
                 )
 
-                # Form 2B
                 Form2BSubmission.objects.create(
-                    user=user, concurso=concurso,
+                    postulacion=postulacion,
                     paso1_data={'tipo_proyecto': random.choice(['Deportivo', 'Cultural', 'Social', 'Educativo', 'Ambiental'])},
                     paso2_data={'descripcion_proyecto': f'Descripción del proyecto de {inst}'},
                     paso3_data={'actividades': [{'nombre': 'Actividad Principal', 'descripcion': 'Desc'}]},
@@ -214,27 +219,8 @@ class Command(BaseCommand):
                     paso5_data={'presupuesto_total': paso5_data['monto_solicitado']},
                     paso6_data={'indicadores': 'Participantes, eventos realizados'},
                     paso7_data={'compromisos': True, 'declaracion': True},
-                    estado=form_estado,
-                    fecha_envio=envio_date if form_estado == estados.ENVIADA else None,
-                )
-
-                # Postulacion
-                Postulacion.objects.create(
-                    usuario=user, concurso=concurso,
-                    estado=target_status,
-                    form2a_completado=form_estado == estados.ENVIADA,
-                    form2b_completado=form_estado == estados.ENVIADA,
-                    form2a_fecha_completado=envio_date if form_estado == estados.ENVIADA else None,
-                    form2b_fecha_completado=envio_date if form_estado == estados.ENVIADA else None,
-                    fecha_envio=envio_date if target_status != estados.BORRADOR else None,
-                    comentarios_admin='Documentación incompleta, favor adjuntar certificados.' if target_status in (estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION) else '',
-                    fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == estados.REQUIERE_SUBSANACION else None,
                 )
                 created_count += 1
-
-        # Reconnect signals
-        post_save.connect(handle_form2a_submission, sender=Form2ASubmission)
-        post_save.connect(handle_form2b_submission, sender=Form2BSubmission)
 
         self.stdout.write(self.style.SUCCESS(
             f'  {created_count} postulaciones created across {len(concursos)} concursos.'

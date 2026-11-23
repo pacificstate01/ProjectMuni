@@ -3,7 +3,7 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
-import { ESTADOS, EDITABLES } from "../../constants/estados";
+import { ESTADOS } from "../../constants/estados";
 
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
 import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
@@ -54,7 +54,7 @@ const Form2BLayout = () => {
         setCamposObservados(data2B?.campos_observados || null);
 
         if (data2B) {
-          if (EDITABLES.includes(data2B.estado)) {
+          if (data2B.editable) {
             [
               "paso1",
               "paso2",

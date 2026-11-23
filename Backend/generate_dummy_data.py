@@ -116,30 +116,18 @@ def create_dummy_data():
             
             if form_type == '2A':
                 form, _ = Form2ASubmission.objects.get_or_create(
-                    user=user,
-                    concurso=concurso,
-                    defaults={
-                        'estado': estado,
-                        'paso1_data': paso1_data,
-                        'fecha_creacion': fecha_creacion,
-                        'fecha_envio': fecha_envio
-                    }
+                    postulacion=postulacion,
+                    defaults={'paso1_data': paso1_data}
                 )
                 Form2ASubmission.objects.filter(id=form.id).update(fecha_creacion=fecha_creacion)
-                postulacion.form2a_completado = (estado != estados.BORRADOR)
+                postulacion.marcar_formulario('form2a', estado != estados.BORRADOR, fecha_envio)
             else:
                 form, _ = Form2BSubmission.objects.get_or_create(
-                    user=user,
-                    concurso=concurso,
-                    defaults={
-                        'estado': estado,
-                        'paso1_data': paso1_data,
-                        'fecha_creacion': fecha_creacion,
-                        'fecha_envio': fecha_envio
-                    }
+                    postulacion=postulacion,
+                    defaults={'paso1_data': paso1_data}
                 )
                 Form2BSubmission.objects.filter(id=form.id).update(fecha_creacion=fecha_creacion)
-                postulacion.form2b_completado = (estado != estados.BORRADOR)
+                postulacion.marcar_formulario('form2b', estado != estados.BORRADOR, fecha_envio)
             
             postulacion.save()
             total_postulaciones += 1

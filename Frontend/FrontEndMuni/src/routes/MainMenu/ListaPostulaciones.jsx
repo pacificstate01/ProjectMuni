@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
-import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado } from "../../constants/estados";
+import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado, estadoFormulario } from "../../constants/estados";
 
 // UI-only states for concursos without a postulación yet (not postulación states)
 const EN_PROCESO = "en_proceso";
@@ -184,7 +184,7 @@ const ListaPostulaciones = () => {
           }
           formsByConcurso[concursoId].form2a.push({
             id: form.id,
-            estado: form.estado || ESTADOS.BORRADOR,
+            estado: estadoFormulario(form) || ESTADOS.BORRADOR,
           });
         }
       });
@@ -205,7 +205,7 @@ const ListaPostulaciones = () => {
           }
           formsByConcurso[concursoId].form2b.push({
             id: form.id,
-            estado: form.estado || ESTADOS.BORRADOR,
+            estado: estadoFormulario(form) || ESTADOS.BORRADOR,
           });
         }
       });

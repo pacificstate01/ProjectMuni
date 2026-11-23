@@ -3,7 +3,7 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
-import { ESTADOS, EDITABLES } from "../../constants/estados";
+import { ESTADOS } from "../../constants/estados";
 
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
 import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
@@ -53,7 +53,7 @@ const Form2ALayout = () => {
 
         if (
           data &&
-          EDITABLES.includes(data.estado)
+          data.editable
         ) {
           ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(
             (step) => {

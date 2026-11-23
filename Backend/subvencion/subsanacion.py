@@ -42,16 +42,10 @@ def get_campos_observados(form_instance, form_key):
     Returns { paso: { field: {...} } } when the form is under field-level
     subsanación, or None when the applicant is not restricted to specific fields.
     """
-    from backend.models import Postulacion
     from backend import estados
 
-    postulacion = (
-        Postulacion.objects
-        .filter(usuario_id=form_instance.user_id, concurso_id=form_instance.concurso_id)
-        .only('estado', 'observaciones_campos')
-        .first()
-    )
-    if not postulacion or postulacion.estado != estados.REQUIERE_SUBSANACION:
+    postulacion = form_instance.postulacion
+    if postulacion.estado != estados.REQUIERE_SUBSANACION:
         return None
     return (postulacion.observaciones_campos or {}).get(form_key) or None
 

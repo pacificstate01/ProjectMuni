@@ -251,6 +251,10 @@ export const formsAPI = {
 };
 // Add this at the bottom of api.js with your other exports
 export const postulacionAPI = {
+  // Returns the applicant's postulación for the concurso, creating it in borrador
+  iniciar: (concursoId) =>
+    api.post("/postulaciones/iniciar/", { concurso_id: concursoId }),
+
   // Checks if forms are complete (for the "Postular" button state)
   checkReadiness: (concursoId) =>
     api.get(`/postulaciones/check_readiness/?concurso=${concursoId}`),

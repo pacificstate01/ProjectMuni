@@ -20,10 +20,8 @@ FIRMA = "\n\nSubvenciones Municipales\nEste es un mensaje automático, por favor
 
 def _destinatarios(postulacion):
     """The account email plus the institution email entered in Form 2A, if different."""
-    from subvencion.models import Form2ASubmission
-
     emails = [postulacion.usuario.email]
-    form2a = Form2ASubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first()
+    form2a = postulacion.formulario('form2a')
     correo_institucion = ((form2a.paso1_data or {}).get('correo') if form2a else '') or ''
     if correo_institucion.strip():
         emails.append(correo_institucion.strip())

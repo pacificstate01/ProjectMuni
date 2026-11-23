@@ -55,3 +55,22 @@ export const ACCIONES = Object.freeze({
 });
 
 export const etiquetaEstado = (estado) => ETIQUETAS_ESTADO[estado] || estado || "";
+
+/**
+ * Situation of a F-2.A / F-2.B as returned by the API. Forms have no state of
+ * their own: it comes from their postulación (postulacion_estado) plus the
+ * form's `completado` / `editable` flags.
+ *   editable            -> borrador, or requiere_subsanacion if it was unlocked for corrections
+ *   completado          -> enviada while not resolved, otherwise the verdict
+ *   locked, incomplete  -> the postulación's state
+ */
+export const estadoFormulario = (form) => {
+  if (!form) return null;
+  if (form.editable) {
+    return form.postulacion_estado === ESTADOS.REQUIERE_SUBSANACION
+      ? ESTADOS.REQUIERE_SUBSANACION
+      : ESTADOS.BORRADOR;
+  }
+  if (!form.completado) return form.postulacion_estado;
+  return RESUELTOS.includes(form.postulacion_estado) ? form.postulacion_estado : ESTADOS.ENVIADA;
+};

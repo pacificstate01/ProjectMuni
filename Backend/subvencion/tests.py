@@ -14,7 +14,7 @@ class ArchivosPrivadosTestCase(TestCase):
         from django.utils import timezone
         from django.contrib.auth import get_user_model
         from rest_framework.test import APIClient
-        from backend.models import Concurso
+        from backend.models import Concurso, Postulacion
         from subvencion.models import Form2ASubmission
 
         self._media = tempfile.TemporaryDirectory()
@@ -34,8 +34,10 @@ class ArchivosPrivadosTestCase(TestCase):
             fecha_apertura=timezone.now() - timezone.timedelta(days=1),
             fecha_cierre=timezone.now() + timezone.timedelta(days=10),
         )
-        self.form = Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado=estados.BORRADOR)
-        self.otro_form = Form2ASubmission.objects.create(user=self.otro, concurso=self.concurso, estado=estados.BORRADOR)
+        self.form = Form2ASubmission.objects.create(
+            postulacion=Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso))
+        self.otro_form = Form2ASubmission.objects.create(
+            postulacion=Postulacion.objects.create(usuario=self.otro, concurso=self.concurso))
 
     def tearDown(self):
         self._override.disable()
@@ -121,8 +123,9 @@ class EnvioForm2BTestCase(TestCase):
                 {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}],
                 'incluyeServiciosHonorarios': False},
         }
+        from backend.models import Postulacion
         from subvencion.models import Form2ASubmission
-        Form2ASubmission.objects.create(user=user, concurso=concurso, estado=estados.BORRADOR,
+        Form2ASubmission.objects.create(postulacion=Postulacion.objects.create(usuario=user, concurso=concurso),
                                         paso4_data={'monto_total': '50.000'})
         client = APIClient()
         client.force_authenticate(user)
@@ -130,4 +133,6 @@ class EnvioForm2BTestCase(TestCase):
             'concurso': concurso.id, 'estado': estados.ENVIADA, **{k: json.dumps(v) for k, v in pasos.items()},
         })
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(response.data['estado'], estados.ENVIADA)
+        self.assertTrue(response.data['completado'])
+        self.assertFalse(response.data['editable'])
+        self.assertEqual(response.data['postulacion_estado'], estados.BORRADOR)

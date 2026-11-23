@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
-import { ESTADOS, EDITABLES, etiquetaEstado } from '../../constants/estados';
+import { ESTADOS, EDITABLES, etiquetaEstado, estadoFormulario } from '../../constants/estados';
 
 import { formsAPI, postulacionAPI } from "../../services/api"; 
 import Swal from "sweetalert2";
-
-// Form states that count as 'sent' for the step cards (kept as before: in-review and
-// subsanación forms are handled by the global lock instead)
-const FORM_ENVIADO = [ESTADOS.ENVIADA, ESTADOS.ADMISIBLE, ESTADOS.NO_ADMISIBLE];
 
 const PostularMainPage = () => {
   const { concursoId } = useParams();
@@ -46,6 +42,14 @@ const PostularMainPage = () => {
   };
 
   const checkExistingPostulacion = async () => {
+    // Picking the concurso starts the postulación (in borrador) if it doesn't exist yet
+    try {
+      const response = await postulacionAPI.iniciar(concursoId);
+      setExistingPostulacion(response.data);
+      return;
+    } catch {
+      // Closed concurso without a postulación: fall back to the list (nothing to start)
+    }
     try {
       const response = await postulacionAPI.getMyPostulaciones();
       let list = [];
@@ -83,16 +87,16 @@ const PostularMainPage = () => {
 
       setFormsStatus({
         form2A: {
-          hasDraft: latest2A && EDITABLES.includes(latest2A.estado),
-          hasEnviada: latest2A && FORM_ENVIADO.includes(latest2A.estado),
+          hasDraft: Boolean(latest2A?.editable),
+          hasEnviada: Boolean(latest2A?.completado),
           draftId: latest2A?.id,
-          status: latest2A?.estado // Saved for unlock logic
+          status: estadoFormulario(latest2A) // Saved for unlock logic
         },
         form2B: {
-          hasDraft: latest2B && EDITABLES.includes(latest2B.estado),
-          hasEnviada: latest2B && FORM_ENVIADO.includes(latest2B.estado),
+          hasDraft: Boolean(latest2B?.editable),
+          hasEnviada: Boolean(latest2B?.completado),
           draftId: latest2B?.id,
-          status: latest2B?.estado // Saved for unlock logic
+          status: estadoFormulario(latest2B) // Saved for unlock logic
         },
       });
 

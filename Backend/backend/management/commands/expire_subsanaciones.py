@@ -8,7 +8,6 @@ from django.utils import timezone
 from datetime import timedelta
 from backend.models import Postulacion
 from backend import notificaciones, estados
-from subvencion.models import Form2ASubmission, Form2BSubmission
 
 
 class Command(BaseCommand):
@@ -37,10 +36,8 @@ class Command(BaseCommand):
                 f'\n[SISTEMA] Declarada no admisible automáticamente por exceder el plazo de '
                 f'{Postulacion.DIAS_LIMITE_SUBSANACION} días para subsanación.'
             ).strip()
+            # The forms lock themselves: they are only editable while the postulación is
             p.save(update_fields=['estado', 'comentarios_admin', 'fecha_actualizacion'])
-            # Lock the forms too, so the applicant can't keep editing an unlocked form
-            for model in (Form2ASubmission, Form2BSubmission):
-                model.objects.filter(user=p.usuario, concurso=p.concurso).update(estado=destino)
             notificaciones.resultado(p)
             self.stdout.write(f'  Expired: Postulación #{p.id} ({p.usuario.email})')
 

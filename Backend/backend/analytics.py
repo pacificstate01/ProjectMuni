@@ -61,8 +61,10 @@ def _get_date_filters(request, prefix=''):
             filters[f'{prefix}fecha_creacion__year__in'] = years_list
     return filters
 
-# Form states counted in form insights (kept as before: excludes en_revision)
+# Postulación states whose forms are counted in form insights (kept as before: excludes en_revision)
 _FORMS_PRESENTADOS = (estados.ENVIADA, estados.ADMISIBLE, estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION)
+# Form querysets are filtered through their postulación (concurso, estado, dates)
+_VIA_POSTULACION = 'postulacion__'
 
 
 def _filter_postulaciones(queryset, request, prefix=''):
@@ -270,7 +272,7 @@ def form_insights(request):
         from django.db.models import TextField
         
         institutions_qs = (
-            _filter_postulaciones(Form2ASubmission.objects, request).filter(estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__institucion='')
+            _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(postulacion__estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__institucion='')
             .values(name=models.F('paso1_data__institucion'))
             .annotate(count=Count('id'))
             .order_by('-count')[:10]
@@ -278,7 +280,7 @@ def form_insights(request):
         top_institutions = [{'name': r['name'], 'count': r['count']} for r in institutions_qs if r['name']]
 
         banks_qs = (
-            _filter_postulaciones(Form2ASubmission.objects, request).filter(estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__banco='')
+            _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(postulacion__estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__banco='')
             .values(name=models.F('paso1_data__banco'))
             .annotate(count=Count('id'))
             .order_by('-count')
@@ -286,7 +288,7 @@ def form_insights(request):
         bank_distribution = [{'name': r['name'], 'count': r['count']} for r in banks_qs if r['name']]
 
         acct_qs = (
-            _filter_postulaciones(Form2ASubmission.objects, request).filter(estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__tipo_cuenta='')
+            _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(postulacion__estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__tipo_cuenta='')
             .values(name=models.F('paso1_data__tipo_cuenta'))
             .annotate(count=Count('id'))
             .order_by('-count')
@@ -297,8 +299,8 @@ def form_insights(request):
         institutions = {}
         banks = {}
         account_types = {}
-        for paso1 in _filter_postulaciones(Form2ASubmission.objects, request).filter(
-            estado__in=_FORMS_PRESENTADOS
+        for paso1 in _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(
+            postulacion__estado__in=_FORMS_PRESENTADOS
         ).values_list('paso1_data', flat=True):
             if isinstance(paso1, dict):
                 inst = paso1.get('institucion', '').strip()
@@ -315,14 +317,24 @@ def form_insights(request):
         acct_distribution = [{'name': n, 'count': c} for n, c in sorted(account_types.items(), key=lambda x: x[1], reverse=True)]
 
     # Subsanación frequency by form type
-    form2a_subsanaciones = _filter_postulaciones(Form2ASubmission.objects, request).filter(estado=estados.REQUIERE_SUBSANACION).count()
-    form2b_subsanaciones = _filter_postulaciones(Form2BSubmission.objects, request).filter(estado=estados.REQUIERE_SUBSANACION).count()
+    # A form under subsanación is one the reviewer unlocked (no longer marked complete)
+    def _contar(model, **filtros):
+        return _filter_postulaciones(model.objects, request, _VIA_POSTULACION).filter(**filtros).count()
 
-    # Completion funnel
-    form2a_borradores = _filter_postulaciones(Form2ASubmission.objects, request).filter(estado=estados.BORRADOR).count()
-    form2a_enviadas = _filter_postulaciones(Form2ASubmission.objects, request).filter(estado=estados.ENVIADA).count()
-    form2b_borradores = _filter_postulaciones(Form2BSubmission.objects, request).filter(estado=estados.BORRADOR).count()
-    form2b_enviadas = _filter_postulaciones(Form2BSubmission.objects, request).filter(estado=estados.ENVIADA).count()
+    form2a_subsanaciones = _contar(Form2ASubmission, postulacion__estado=estados.REQUIERE_SUBSANACION,
+                                   postulacion__form2a_completado=False)
+    form2b_subsanaciones = _contar(Form2BSubmission, postulacion__estado=estados.REQUIERE_SUBSANACION,
+                                   postulacion__form2b_completado=False)
+
+    # Completion funnel: forms still being filled vs. forms already sent (in a postulación not yet evaluated)
+    form2a_borradores = _contar(Form2ASubmission, postulacion__estado=estados.BORRADOR,
+                                postulacion__form2a_completado=False)
+    form2a_enviadas = _contar(Form2ASubmission, postulacion__estado__in=(estados.BORRADOR, estados.ENVIADA),
+                              postulacion__form2a_completado=True)
+    form2b_borradores = _contar(Form2BSubmission, postulacion__estado=estados.BORRADOR,
+                                postulacion__form2b_completado=False)
+    form2b_enviadas = _contar(Form2BSubmission, postulacion__estado__in=(estados.BORRADOR, estados.ENVIADA),
+                              postulacion__form2b_completado=True)
 
     return Response({
         'top_institutions': top_institutions,

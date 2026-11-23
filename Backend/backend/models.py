@@ -172,16 +172,41 @@ class Postulacion(models.Model):
     
     @property
     def puede_enviar(self):
-        return self.completa and self.estado == estados.BORRADOR
-    
-    def enviar(self):
-        if self.puede_enviar:
-            self.estado = estados.ENVIADA
-            self.fecha_envio = timezone.now()
-            self.save()
-            return True
-        return False
-    
+        return self.completa and estados.puede(estados.ENVIAR, self.estado)
+
+    FORM_KEYS = ('form2a', 'form2b')
+
+    @classmethod
+    def iniciar(cls, usuario, concurso):
+        """
+        Returns the applicant's postulación for the concurso, creating it in
+        borrador the first time. Returns (postulacion, created).
+        """
+        return cls.objects.get_or_create(
+            usuario=usuario, concurso=concurso, defaults={'estado': estados.BORRADOR},
+        )
+
+    def formulario(self, form_key):
+        """The Form 2A / 2B of this postulación, or None if it wasn't started."""
+        return getattr(self, form_key, None)
+
+    def formulario_completado(self, form_key):
+        return bool(getattr(self, f'{form_key}_completado'))
+
+    def formulario_editable(self, form_key):
+        """
+        A form is editable while the postulación is editable (borrador or
+        requiere_subsanación) and the form was not marked complete. Requesting a
+        subsanación clears the completion flag of every form it unlocks.
+        """
+        return self.estado in estados.EDITABLES and not self.formulario_completado(form_key)
+
+    def marcar_formulario(self, form_key, completado, cuando=None):
+        """Sets the completion flag (and first completion date) of a form. Doesn't save."""
+        setattr(self, f'{form_key}_completado', completado)
+        if completado and not getattr(self, f'{form_key}_fecha_completado'):
+            setattr(self, f'{form_key}_fecha_completado', cuando or timezone.now())
+
     @property
     def fecha_limite_subsanacion(self):
         """Returns the deadline date for corrections, or None."""
