@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
+import { ESTADOS, EDITABLES, etiquetaEstado } from '../../constants/estados';
+
 import { formsAPI, postulacionAPI } from "../../services/api"; 
 import Swal from "sweetalert2";
+
+// Form states that count as 'sent' for the step cards (kept as before: in-review and
+// subsanación forms are handled by the global lock instead)
+const FORM_ENVIADO = [ESTADOS.ENVIADA, ESTADOS.ADMISIBLE, ESTADOS.NO_ADMISIBLE];
 
 const PostularMainPage = () => {
   const { concursoId } = useParams();
@@ -77,14 +83,14 @@ const PostularMainPage = () => {
 
       setFormsStatus({
         form2A: {
-          hasDraft: latest2A && (latest2A.estado === 'borrador' || latest2A.estado === 'subsanacion'),
-          hasEnviada: latest2A && (latest2A.estado === 'enviada' || latest2A.estado === 'aprobada' || latest2A.estado === 'rechazada'),
+          hasDraft: latest2A && EDITABLES.includes(latest2A.estado),
+          hasEnviada: latest2A && FORM_ENVIADO.includes(latest2A.estado),
           draftId: latest2A?.id,
           status: latest2A?.estado // Saved for unlock logic
         },
         form2B: {
-          hasDraft: latest2B && (latest2B.estado === 'borrador' || latest2B.estado === 'subsanacion'),
-          hasEnviada: latest2B && (latest2B.estado === 'enviada' || latest2B.estado === 'aprobada' || latest2B.estado === 'rechazada'),
+          hasDraft: latest2B && EDITABLES.includes(latest2B.estado),
+          hasEnviada: latest2B && FORM_ENVIADO.includes(latest2B.estado),
           draftId: latest2B?.id,
           status: latest2B?.estado // Saved for unlock logic
         },
@@ -96,7 +102,7 @@ const PostularMainPage = () => {
   };
 
   const handleCrearPostulacionFinal = async () => {
-    const isResubmit = existingPostulacion?.estado === 'subsanacion';
+    const isResubmit = existingPostulacion?.estado === ESTADOS.REQUIERE_SUBSANACION;
     
     const result = await Swal.fire({
       title: isResubmit ? '¿Enviar Correcciones?' : '¿Enviar Postulación Final?',
@@ -147,31 +153,28 @@ const PostularMainPage = () => {
   // --- THE FIX ---
   // Global Lock is active if:
   // 1. Postulation exists
-  // 2. Postulation is NOT in correction mode (subsanacion)
-  // 3. Postulation is NOT in draft mode (borrador)
-  const globalLock = existingPostulacion && 
-                     existingPostulacion.estado !== 'subsanacion' && 
-                     existingPostulacion.estado !== 'borrador';
+  // 2. Postulation is NOT editable (borrador / requiere subsanación)
+  const globalLock = existingPostulacion && !EDITABLES.includes(existingPostulacion.estado);
 
   // Helper to check if a specific form is individually open for correction
   const isFormUnlocked = (formStatus) => {
       // If global lock is off, everything is open
       if (!globalLock) return true;
-      // If global lock is on, ONLY open if this specific form is 'subsanacion'
-      return formStatus === 'subsanacion';
+      // If global lock is on, ONLY open if this specific form requires subsanación
+      return formStatus === ESTADOS.REQUIERE_SUBSANACION;
   };
 
   const isForm2BEnabled = formsStatus.form2A.hasEnviada;
 
   const getBannerConfig = (estado) => {
     switch(estado) {
-      case 'subsanacion': return { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-800', title: '⚠ Corrección Requerida' };
-      case 'rechazada': return { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-800', title: '❌ Postulación Rechazada' };
-      case 'aprobada': return { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-800', title: '✅ Postulación Aprobada' };
-      case 'revisando': return { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-800', title: '🔍 En Revisión' };
-      case 'borrador': return { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-800', title: '📝 Postulación en Borrador' };
-      case 'enviada':
-      default: return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-800', title: 'ℹ Postulación Enviada' };
+      case ESTADOS.REQUIERE_SUBSANACION: return { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-800', title: '⚠ Requiere subsanación' };
+      case ESTADOS.NO_ADMISIBLE: return { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-800', title: '❌ Postulación no admisible' };
+      case ESTADOS.ADMISIBLE: return { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-800', title: '✅ Postulación admisible' };
+      case ESTADOS.EN_REVISION: return { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-800', title: '🔍 En revisión' };
+      case ESTADOS.BORRADOR: return { bg: 'bg-yellow-50', border: 'border-yellow-200', text: 'text-yellow-800', title: '📝 Postulación en borrador' };
+      case ESTADOS.ENVIADA:
+      default: return { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-800', title: 'ℹ Postulación enviada' };
     }
   };
 
@@ -223,22 +226,22 @@ const PostularMainPage = () => {
                     {bannerConfig.title}
                 </h3>
                 <p className="text-sm">
-                    {existingPostulacion.estado === 'subsanacion' 
+                    {existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION
                         ? 'El administrador ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
-                        : existingPostulacion.estado === 'borrador'
+                        : existingPostulacion.estado === ESTADOS.BORRADOR
                         ? 'Tienes una postulación en proceso. Completa ambos formularios para enviarla.'
-                        : `Tu postulación fue enviada el ${formatDate(existingPostulacion.fecha_envio)}. Estado actual: ${existingPostulacion.estado.toUpperCase()}`
+                        : `Tu postulación fue enviada el ${formatDate(existingPostulacion.fecha_envio)}. Estado actual: ${etiquetaEstado(existingPostulacion.estado)}${existingPostulacion.estado === ESTADOS.ADMISIBLE ? ' (cumple los requisitos y continúa en evaluación; aún no significa que la subvención esté aprobada)' : ''}`
                     }
                 </p>
                 
-                {(existingPostulacion.estado === 'subsanacion' || existingPostulacion.estado === 'rechazada') && existingPostulacion.comentarios_admin && (
+                {(existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION || existingPostulacion.estado === ESTADOS.NO_ADMISIBLE) && existingPostulacion.comentarios_admin && (
                     <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
                         <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del Inspector:</p>
                         <p className="text-sm text-gray-800 whitespace-pre-wrap">{existingPostulacion.comentarios_admin}</p>
                     </div>
                 )}
 
-                {existingPostulacion.estado === 'subsanacion' && (
+                {existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION && (
                     <div className="mt-5">
                         <button onClick={handleCrearPostulacionFinal} disabled={enviando} className="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-8 rounded-full shadow transition-transform hover:scale-105">
                             {enviando ? 'Enviando...' : 'Volver a Enviar Postulación'}
@@ -370,7 +373,7 @@ const PostularMainPage = () => {
             </div>
 
             {/* Paso 3: Envío Final */}
-            {formsStatus.form2A.hasEnviada && formsStatus.form2B.hasEnviada && (!existingPostulacion || existingPostulacion.estado === 'borrador') && (
+            {formsStatus.form2A.hasEnviada && formsStatus.form2B.hasEnviada && (!existingPostulacion || existingPostulacion.estado === ESTADOS.BORRADOR) && (
               <div className="bg-white rounded-xl shadow-lg border-2 border-green-400 p-8 flex flex-col items-center justify-center relative overflow-hidden transform transition-all">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-green-400 to-green-600"></div>
                 <div className="bg-green-100 rounded-full p-4 mb-4">

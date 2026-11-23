@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
+import { ESTADOS, etiquetaEstado } from "../../constants/estados";
 import Swal from 'sweetalert2';
 
 const AdminDashboard = () => {
@@ -494,11 +495,11 @@ const AdminDashboard = () => {
                   {/* Status Filter Cards */}
                   <div className="grid grid-cols-5 gap-2 mb-6">
                     {[
-                      { key: 'enviada', label: 'Sin Revisar', baseColor: 'yellow' },
-                      { key: 'revisando', label: 'Revisando', baseColor: 'purple' },
-                      { key: 'subsanacion', label: 'Subsanación', baseColor: 'orange' },
-                      { key: 'aprobada', label: 'Aprobadas', baseColor: 'green' },
-                      { key: 'rechazada', label: 'Rechazadas', baseColor: 'red' },
+                      { key: ESTADOS.ENVIADA, label: etiquetaEstado(ESTADOS.ENVIADA), baseColor: 'yellow' },
+                      { key: ESTADOS.EN_REVISION, label: etiquetaEstado(ESTADOS.EN_REVISION), baseColor: 'purple' },
+                      { key: ESTADOS.REQUIERE_SUBSANACION, label: etiquetaEstado(ESTADOS.REQUIERE_SUBSANACION), baseColor: 'orange' },
+                      { key: ESTADOS.ADMISIBLE, label: etiquetaEstado(ESTADOS.ADMISIBLE), baseColor: 'green' },
+                      { key: ESTADOS.NO_ADMISIBLE, label: etiquetaEstado(ESTADOS.NO_ADMISIBLE), baseColor: 'red' },
                     ].map((card) => {
                       const count = postulaciones.filter((p) => p.estado === card.key).length;
                       
@@ -581,24 +582,16 @@ const AdminDashboard = () => {
                                 <span
                                   className={`px-2 py-1 rounded text-xs font-semibold ${
                                     {
-                                      borrador: "bg-yellow-100 text-yellow-800",
-                                      enviada: "bg-blue-100 text-blue-800",
-                                      revisando: "bg-purple-100 text-purple-800",
-                                      subsanacion: "bg-orange-100 text-orange-800",
-                                      aprobada: "bg-green-100 text-green-800",
-                                      adjudicada: "bg-emerald-100 text-emerald-800",
-                                      rechazada: "bg-red-100 text-red-800"
+                                      [ESTADOS.BORRADOR]: "bg-yellow-100 text-yellow-800",
+                                      [ESTADOS.ENVIADA]: "bg-blue-100 text-blue-800",
+                                      [ESTADOS.EN_REVISION]: "bg-purple-100 text-purple-800",
+                                      [ESTADOS.REQUIERE_SUBSANACION]: "bg-orange-100 text-orange-800",
+                                      [ESTADOS.ADMISIBLE]: "bg-green-100 text-green-800",
+                                      [ESTADOS.NO_ADMISIBLE]: "bg-red-100 text-red-800"
                                     }[postulacion.estado] || "bg-gray-100 text-gray-800"
                                   }`}
                                 >
-                                  {{
-                                    borrador: "✏️ En Progreso",
-                                    enviada: "Enviada",
-                                    revisando: "Revisando",
-                                    subsanacion: "Subsanación",
-                                    aprobada: "Aprobada",
-                                    rechazada: "Rechazada"
-                                  }[postulacion.estado] || postulacion.estado}
+                                  {etiquetaEstado(postulacion.estado)}
                                 </span>
                               </div>
                             </div>

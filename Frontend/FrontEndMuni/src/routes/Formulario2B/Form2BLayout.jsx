@@ -3,6 +3,8 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
+import { ESTADOS, EDITABLES } from "../../constants/estados";
+
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
 import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
 import { validateForm2B } from "../../utils/formValidators";
@@ -52,7 +54,7 @@ const Form2BLayout = () => {
         setCamposObservados(data2B?.campos_observados || null);
 
         if (data2B) {
-          if (data2B.estado === "borrador" || data2B.estado === "subsanacion") {
+          if (EDITABLES.includes(data2B.estado)) {
             [
               "paso1",
               "paso2",
@@ -210,7 +212,7 @@ const Form2BLayout = () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const submissionData = prepareSubmissionPayload("enviada");
+      const submissionData = prepareSubmissionPayload(ESTADOS.ENVIADA);
 
       const response = await formsAPI.submitForm2B(submissionData);
       if (response.status === 201 || response.status === 200) {
@@ -241,7 +243,7 @@ const Form2BLayout = () => {
     if (!result.isConfirmed) return;
 
     try {
-      const draftData = prepareSubmissionPayload("borrador");
+      const draftData = prepareSubmissionPayload(ESTADOS.BORRADOR);
 
       const response = await formsAPI.saveForm2BDraft(draftData);
       if (response.status === 201 || response.status === 200) {

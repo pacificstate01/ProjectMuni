@@ -2,6 +2,8 @@ from django.db import models
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
+from . import estados
+
 User = get_user_model()
 
 class Concurso(models.Model):
@@ -55,16 +57,9 @@ class Concurso(models.Model):
 
 
 class Postulacion(models.Model):
-    ESTADOS_POSTULACION = [
-        ('borrador', 'Borrador'),
-        ('enviada', 'Enviada'),
-        ('revisando', 'Revisando'),
-        ('aprobada', 'Aprobada'),
-        ('rechazada', 'Rechazada'),
-        ('subsanacion', 'Subsanación'),
-    ]
-    
-    DIAS_LIMITE_SUBSANACION = 15  # Auto-reject after 15 days
+    ESTADOS_POSTULACION = estados.ESTADOS_POSTULACION
+
+    DIAS_LIMITE_SUBSANACION = 15  # Declared no admisible after 15 days without corrections
     
     concurso = models.ForeignKey(
         Concurso, 
@@ -80,8 +75,8 @@ class Postulacion(models.Model):
     # STATUS
     estado = models.CharField(
         max_length=20, 
-        choices=ESTADOS_POSTULACION, 
-        default='borrador'
+        choices=estados.ESTADOS_POSTULACION,
+        default=estados.BORRADOR
     )
     
     # FOLIO CODE — auto-generated on submission
@@ -101,7 +96,7 @@ class Postulacion(models.Model):
 
     # FIELD-LEVEL OBSERVATIONS (subsanación)
     # { "form2a": { "paso2": { "rut": { "motivo": "...", "valor_anterior": {...} } } }, "form2b": {...} }
-    # While estado == 'subsanacion', the applicant can only edit these fields.
+    # While estado == requiere_subsanacion, the applicant can only edit these fields.
     observaciones_campos = models.JSONField(default=dict, blank=True)
 
     # TIMESTAMPS
@@ -110,7 +105,7 @@ class Postulacion(models.Model):
     fecha_envio = models.DateTimeField(null=True, blank=True)  # When user submits
     fecha_subsanacion = models.DateTimeField(null=True, blank=True)  # When admin requests corrections
 
-    # AUDIT: last reviewer decision (aprobar / rechazar / subsanar)
+    # AUDIT: last reviewer decision (admisible / no admisible / subsanación)
     evaluado_por = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name='postulaciones_evaluadas'
     )
@@ -177,11 +172,11 @@ class Postulacion(models.Model):
     
     @property
     def puede_enviar(self):
-        return self.completa and self.estado == 'borrador'
+        return self.completa and self.estado == estados.BORRADOR
     
     def enviar(self):
         if self.puede_enviar:
-            self.estado = 'enviada'
+            self.estado = estados.ENVIADA
             self.fecha_envio = timezone.now()
             self.save()
             return True
@@ -190,7 +185,7 @@ class Postulacion(models.Model):
     @property
     def fecha_limite_subsanacion(self):
         """Returns the deadline date for corrections, or None."""
-        if self.estado == 'subsanacion' and self.fecha_subsanacion:
+        if self.estado == estados.REQUIERE_SUBSANACION and self.fecha_subsanacion:
             return self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
         return None
     
@@ -206,6 +201,6 @@ class Postulacion(models.Model):
     @property
     def subsanacion_expirada(self):
         """Returns True if the 15-day correction window has expired."""
-        if self.estado == 'subsanacion' and self.fecha_subsanacion:
+        if self.estado == estados.REQUIERE_SUBSANACION and self.fecha_subsanacion:
             return timezone.now() > self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
         return False

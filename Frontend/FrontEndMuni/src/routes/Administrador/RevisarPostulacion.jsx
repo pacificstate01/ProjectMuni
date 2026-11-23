@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
-import { adminAPI } from '../../services/api'; 
+import { adminAPI } from '../../services/api';
+import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, etiquetaEstado } from '../../constants/estados';
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 const FORM_TITLES = { form2a: "Detalles Formulario F-2.A", form2b: "Detalles Formulario F-2.B" };
@@ -91,10 +92,10 @@ const RevisarPostulacion = () => {
   const hasObservations = issuesList.length > 0 || Object.values(stepComments).some(comment => comment.trim() !== '');
 
   // Fields observed in the previous subsanación round, to verify now
-  const enRevision = ['enviada', 'revisando'].includes(postulacion?.estado);
+  const enRevision = EN_EVALUACION.includes(postulacion?.estado);
   const observacionesPrevias = enRevision ? flattenCampos(postulacion?.observaciones_campos) : [];
   const pendientesVerificar = observacionesPrevias.filter(o => !verificaciones[verificacionKey(o)]).length;
-  const bloqueaAprobar = hasObservations || pendientesVerificar > 0;
+  const bloqueaAdmisible = hasObservations || pendientesVerificar > 0;
 
   const setVerificacion = (o, verdict) => {
       setVerificaciones(prev => ({ ...prev, [verificacionKey(o)]: verdict }));
@@ -131,11 +132,11 @@ const RevisarPostulacion = () => {
     try {
       const response = await adminAPI.getPostulacion(id);
       
-      // If the postulation is newly opened, set it to "revisando"
-      if (response.data.estado === 'enviada') {
+      // If the postulation is newly opened, set it to "en revisión"
+      if (response.data.estado === ESTADOS.ENVIADA) {
         try {
-          await adminAPI.evaluatePostulacion(id, { accion: 'iniciar_revision' });
-          response.data.estado = 'revisando';
+          await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.INICIAR_REVISION });
+          response.data.estado = ESTADOS.EN_REVISION;
         } catch (e) {
           console.error("Failed to automatically start revision status:", e);
         }
@@ -144,7 +145,7 @@ const RevisarPostulacion = () => {
       setPostulacion(response.data);
 
       // Re-review after a subsanación: load the forms to compare old vs new values
-      const enRevisionActual = ['enviada', 'revisando'].includes(response.data.estado);
+      const enRevisionActual = EN_EVALUACION.includes(response.data.estado);
       const observadas = enRevisionActual ? response.data.observaciones_campos || {} : {};
       const loaders = {
           form2a: () => adminAPI.getForm2ADetail(response.data.form2a_id),
@@ -198,36 +199,36 @@ const RevisarPostulacion = () => {
     }
   };
 
-  // --- APPROVE WITH SWEETALERT ---
-  const handleAprobar = async () => {
+  // --- DECLARE ADMISIBLE WITH SWEETALERT ---
+  const handleAdmisible = async () => {
     if (hasObservations) {
-        Swal.fire("Acción no permitida", "No puedes aprobar una postulación si has ingresado observaciones. Debes rechazarla o solicitar subsanación.", "warning");
+        Swal.fire("Acción no permitida", "No puedes declarar admisible una postulación si has ingresado observaciones. Debes declararla no admisible o solicitar subsanación.", "warning");
         return;
     }
     if (pendientesVerificar > 0) {
-        Swal.fire("Acción no permitida", "Debes verificar todas las correcciones antes de aprobar.", "warning");
+        Swal.fire("Acción no permitida", "Debes verificar todas las correcciones antes de declarar la postulación admisible.", "warning");
         return;
     }
 
     const result = await Swal.fire({
-      title: '¿Aprobar Postulación?',
-      text: "La postulación pasará a estado Aprobado.",
+      title: '¿Declarar admisible?',
+      text: "La postulación pasará a estado Admisible: cumple los requisitos y continúa en evaluación. Esto no aprueba la subvención.",
       icon: 'question',
       showCancelButton: true,
       confirmButtonColor: '#10B981',
       cancelButtonColor: '#3085d6',
-      confirmButtonText: 'Sí, Aprobar',
+      confirmButtonText: 'Sí, declarar admisible',
       cancelButtonText: 'Cancelar'
     });
 
     if (result.isConfirmed) {
         try {
             Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
-            await adminAPI.evaluatePostulacion(id, { accion: 'aprobar', comentarios: "" });
-            await Swal.fire('Aprobada', 'La postulación ha sido aprobada exitosamente.', 'success');
+            await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.DECLARAR_ADMISIBLE, comentarios: "" });
+            await Swal.fire('Admisible', 'La postulación fue declarada admisible.', 'success');
             navigate('/admin/dashboard'); 
         } catch (error) {
-            console.error(`Error al aprobar:`, error);
+            console.error(`Error al declarar admisible:`, error);
             Swal.fire("Error", "Hubo un error al procesar la solicitud.", "error");
         }
     }
@@ -235,8 +236,8 @@ const RevisarPostulacion = () => {
 
   // --- UNIFIED MODAL LOGIC ---
   const handleOpenDecisionModal = (accion) => {
-      // Auto-check unlock options based on step comments if subsanar
-      if (accion === 'subsanar') {
+      // Auto-check unlock options based on step comments when requesting a subsanación
+      if (accion === ACCIONES.SOLICITAR_SUBSANACION) {
           const hasForm2AComments = Object.keys(stepComments).some(k => k.includes("2.A") && stepComments[k].trim() !== "")
               || !!fieldIssues.form2a;
           const hasForm2BComments = Object.keys(stepComments).some(k => k.includes("2.B") && stepComments[k].trim() !== "")
@@ -249,7 +250,7 @@ const RevisarPostulacion = () => {
 
   // --- UNIFIED SUBMIT HANDLER ---
   const handleSubmitDecision = async () => {
-      const isRechazo = decisionModalConfig.accion === 'rechazar';
+      const isNoAdmisible = decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE;
       
       // Compile final text
       let finalComments = compileComments();
@@ -263,23 +264,23 @@ const RevisarPostulacion = () => {
           return;
       }
       
-      if (!isRechazo && ((fieldIssues.form2a && !unlock2A) || (fieldIssues.form2b && !unlock2B))) {
+      if (!isNoAdmisible && ((fieldIssues.form2a && !unlock2A) || (fieldIssues.form2b && !unlock2B))) {
           Swal.fire("Atención", "Un formulario con campos marcados como incorrectos debe quedar desbloqueado.", "warning");
           return;
       }
 
-      if (!isRechazo && !unlock2A && !unlock2B) {
+      if (!isNoAdmisible && !unlock2A && !unlock2B) {
           Swal.fire("Atención", "Para subsanar, debes seleccionar al menos un formulario para desbloquear.", "warning");
           return;
       }
 
       // FINAL CONFIRMATION MODAL
       const confirmResult = await Swal.fire({
-          title: isRechazo ? '¿Rechazar Definitivamente?' : '¿Enviar Solicitud de Corrección?',
+          title: isNoAdmisible ? '¿Declarar no admisible?' : '¿Enviar Solicitud de Corrección?',
           text: "¿Estás seguro de que deseas proceder con esta acción? Revisa que los comentarios sean correctos.",
           icon: 'warning',
           showCancelButton: true,
-          confirmButtonColor: isRechazo ? '#d33' : '#eab308',
+          confirmButtonColor: isNoAdmisible ? '#d33' : '#eab308',
           cancelButtonColor: '#6b7280',
           confirmButtonText: 'Sí, estoy seguro',
           cancelButtonText: 'Cancelar'
@@ -292,10 +293,10 @@ const RevisarPostulacion = () => {
       try {
           Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
 
-          await adminAPI.evaluatePostulacion(id, isRechazo
-              ? { accion: 'rechazar', comentarios: finalComments.trim() }
+          await adminAPI.evaluatePostulacion(id, isNoAdmisible
+              ? { accion: ACCIONES.DECLARAR_NO_ADMISIBLE, comentarios: finalComments.trim() }
               : {
-                  accion: 'subsanar',
+                  accion: ACCIONES.SOLICITAR_SUBSANACION,
                   unlock_form2a: unlock2A,
                   unlock_form2b: unlock2B,
                   observaciones: fieldIssues,
@@ -305,8 +306,8 @@ const RevisarPostulacion = () => {
           setDecisionModalConfig({ isOpen: false, accion: null });
           
           await Swal.fire(
-              isRechazo ? 'Rechazada' : 'Solicitud Enviada', 
-              isRechazo ? 'La postulación ha sido rechazada exitosamente.' : 'El usuario ha sido notificado y los formularios desbloqueados.', 
+              isNoAdmisible ? 'No admisible' : 'Solicitud Enviada', 
+              isNoAdmisible ? 'La postulación fue declarada no admisible.' : 'El usuario ha sido notificado y los formularios desbloqueados.', 
               'success'
           );
 
@@ -520,7 +521,7 @@ const RevisarPostulacion = () => {
         </button>
         <div className="text-right">
           <h1 className="text-2xl font-bold text-gray-900">Revisión #{postulacion.id}</h1>
-          <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${postulacion.estado === 'enviada' ? 'bg-blue-100 text-blue-800' : 'bg-gray-100'}`}>{postulacion.estado}</span>
+          <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${postulacion.estado === ESTADOS.ENVIADA ? 'bg-blue-100 text-blue-800' : 'bg-gray-100'}`}>{etiquetaEstado(postulacion.estado)}</span>
         </div>
       </div>
 
@@ -652,16 +653,16 @@ const RevisarPostulacion = () => {
         <div className="bg-white shadow rounded-lg p-6 mt-4">
             <h2 className="text-lg font-bold text-gray-900 mb-4">Dictamen de Evaluación</h2>
             
-            {/* SCENARIO 1: FINALIZED (Approved or Rejected) */}
-            {['aprobada', 'adjudicada', 'rechazada'].includes(postulacion.estado) ? (
+            {/* SCENARIO 1: FINALIZED (admisible / no admisible) */}
+            {RESUELTOS.includes(postulacion.estado) ? (
                 <div className={`border-l-4 p-4 rounded-r ${
-                    postulacion.estado === 'rechazada' 
+                    postulacion.estado === ESTADOS.NO_ADMISIBLE 
                     ? 'bg-red-50 border-red-500' 
                     : 'bg-green-50 border-green-500'
                 }`}>
                     <div className="flex items-start">
                         <div className="flex-shrink-0">
-                            {postulacion.estado === 'rechazada' ? (
+                            {postulacion.estado === ESTADOS.NO_ADMISIBLE ? (
                                 <svg className="h-5 w-5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
                                     <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
                                 </svg>
@@ -673,21 +674,21 @@ const RevisarPostulacion = () => {
                         </div>
                         <div className="ml-3">
                             <h3 className={`text-lg font-medium ${
-                                postulacion.estado === 'rechazada' ? 'text-red-800' : 'text-green-800'
+                                postulacion.estado === ESTADOS.NO_ADMISIBLE ? 'text-red-800' : 'text-green-800'
                             }`}>
-                                Postulación {postulacion.estado === 'rechazada' ? 'Rechazada' : 'Aprobada'}
+                                Postulación {etiquetaEstado(postulacion.estado)}
                             </h3>
                             <div className={`mt-2 text-sm ${
-                                postulacion.estado === 'rechazada' ? 'text-red-700' : 'text-green-700'
+                                postulacion.estado === ESTADOS.NO_ADMISIBLE ? 'text-red-700' : 'text-green-700'
                             }`}>
                                 <p>
-                                    Este dictamen es definitivo. 
-                                    {postulacion.estado === 'rechazada' 
-                                        ? ' Se ha notificado al usuario del rechazo.' 
-                                        : ' El concurso ha sido adjudicado.'}
+                                    Este dictamen de admisibilidad es definitivo.
+                                    {postulacion.estado === ESTADOS.NO_ADMISIBLE
+                                        ? ' Se notificó al postulante que su postulación no es admisible.'
+                                        : ' La postulación cumple los requisitos y continúa en evaluación; esto no implica que la subvención esté aprobada.'}
                                 </p>
                                 {postulacion.comentarios_admin && (
-                                    <div className={`mt-4 p-3 bg-white bg-opacity-60 rounded border ${postulacion.estado === 'rechazada' ? 'border-red-200 text-red-900' : 'border-green-200 text-green-900'}`}>
+                                    <div className={`mt-4 p-3 bg-white bg-opacity-60 rounded border ${postulacion.estado === ESTADOS.NO_ADMISIBLE ? 'border-red-200 text-red-900' : 'border-green-200 text-green-900'}`}>
                                         <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo / Comentarios del Evaluador:</p>
                                         <p className="whitespace-pre-wrap font-medium">{postulacion.comentarios_admin}</p>
                                     </div>
@@ -697,7 +698,7 @@ const RevisarPostulacion = () => {
                     </div>
                 </div>
 
-            ) : postulacion.estado === 'subsanacion' ? (
+            ) : postulacion.estado === ESTADOS.REQUIERE_SUBSANACION ? (
                 /* SCENARIO 2: WAITING FOR CORRECTION */
                 <div className="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r">
                     <div className="flex items-start">
@@ -725,29 +726,29 @@ const RevisarPostulacion = () => {
                 /* SCENARIO 3: ACTIVE (Show Buttons) */
                 <div className="flex flex-col sm:flex-row gap-4 justify-end mt-4 border-t pt-6">
                     <button 
-                        onClick={handleAprobar} 
-                        disabled={bloqueaAprobar}
-                        title={hasObservations ? "No puedes aprobar si hay observaciones" : pendientesVerificar > 0 ? "Verifica todas las correcciones antes de aprobar" : ""}
+                        onClick={handleAdmisible}
+                        disabled={bloqueaAdmisible}
+                        title={hasObservations ? "No puedes declarar admisible si hay observaciones" : pendientesVerificar > 0 ? "Verifica todas las correcciones antes de declarar admisible" : ""}
                         className={`flex items-center justify-center gap-2 font-semibold py-2.5 px-6 rounded-lg shadow-sm transition-all ${
-                            bloqueaAprobar
+                            bloqueaAdmisible
                             ? 'bg-gray-400 text-gray-200 cursor-not-allowed' 
                             : 'bg-green-600 hover:bg-green-700 text-white hover:shadow-md hover:-translate-y-0.5'
                         }`}
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
-                        Aprobar Postulación
+                        Declarar admisible
                     </button>
                     
                     <button 
-                        onClick={() => handleOpenDecisionModal('rechazar')} 
+                        onClick={() => handleOpenDecisionModal(ACCIONES.DECLARAR_NO_ADMISIBLE)} 
                         className="flex items-center justify-center gap-2 bg-red-600 text-white border border-red-700 hover:bg-red-700 font-semibold py-2.5 px-6 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                        Rechazar
+                        Declarar no admisible
                     </button>
 
                     <button 
-                        onClick={() => handleOpenDecisionModal('subsanar')} 
+                        onClick={() => handleOpenDecisionModal(ACCIONES.SOLICITAR_SUBSANACION)} 
                         className="flex items-center justify-center gap-2 bg-yellow-500 text-white border border-yellow-600 hover:bg-yellow-600 font-semibold py-2.5 px-6 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
@@ -786,9 +787,9 @@ const RevisarPostulacion = () => {
             <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh]">
                 
                 {/* Header */}
-                <div className={`flex justify-between items-center p-5 border-b rounded-t-xl ${decisionModalConfig.accion === 'rechazar' ? 'bg-red-50' : 'bg-yellow-50'}`}>
-                    <h3 className={`text-xl font-bold ${decisionModalConfig.accion === 'rechazar' ? 'text-red-700' : 'text-yellow-700'}`}>
-                        {decisionModalConfig.accion === 'rechazar' ? 'Rechazar Postulación' : 'Solicitar Corrección'}
+                <div className={`flex justify-between items-center p-5 border-b rounded-t-xl ${decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE ? 'bg-red-50' : 'bg-yellow-50'}`}>
+                    <h3 className={`text-xl font-bold ${decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE ? 'text-red-700' : 'text-yellow-700'}`}>
+                        {decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE ? 'Declarar no admisible' : 'Solicitar Corrección'}
                     </h3>
                     <button onClick={() => setDecisionModalConfig({ isOpen: false, accion: null })} className="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
                 </div>
@@ -796,7 +797,7 @@ const RevisarPostulacion = () => {
                 {/* Body */}
                 <div className="p-6 overflow-y-auto flex-1 space-y-6">
                     {/* Checkboxes (Only for Subsanar) */}
-                    {decisionModalConfig.accion === 'subsanar' && (
+                    {decisionModalConfig.accion === ACCIONES.SOLICITAR_SUBSANACION && (
                         <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
                             <p className="text-sm font-bold text-gray-800 mb-3 uppercase tracking-wide">Formularios a desbloquear:</p>
                             <div className="flex flex-col sm:flex-row gap-4">
@@ -885,7 +886,7 @@ const RevisarPostulacion = () => {
                          <p className="text-sm font-bold text-gray-800 mb-2 uppercase tracking-wide">Comentario General / Adicional:</p>
                          <textarea 
                             className="w-full border border-gray-300 rounded-lg p-3 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent resize-y shadow-sm" 
-                            placeholder={decisionModalConfig.accion === 'rechazar' ? "Indique aquí la razón general del rechazo definitivo..." : "Indique un comentario general, saludo o instrucción final para el vecino..."}
+                            placeholder={decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE ? "Indique aquí el motivo general de la no admisibilidad..." : "Indique un comentario general, saludo o instrucción final para el vecino..."}
                             rows="3"
                             value={generalComment} 
                             onChange={(e) => setGeneralComment(e.target.value)} 
@@ -901,10 +902,10 @@ const RevisarPostulacion = () => {
                     <button 
                         onClick={handleSubmitDecision} 
                         className={`font-bold px-6 py-2.5 rounded-lg shadow-sm hover:shadow-md transition-all hover:-translate-y-0.5 text-white ${
-                            decisionModalConfig.accion === 'rechazar' ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-500 hover:bg-yellow-600'
+                            decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE ? 'bg-red-600 hover:bg-red-700' : 'bg-yellow-500 hover:bg-yellow-600'
                         }`}
                     >
-                        {decisionModalConfig.accion === 'rechazar' ? 'Rechazar Definitivamente' : 'Enviar Solicitud'}
+                        {decisionModalConfig.accion === ACCIONES.DECLARAR_NO_ADMISIBLE ? 'Declarar no admisible' : 'Enviar Solicitud'}
                     </button>
                 </div>
             </div>

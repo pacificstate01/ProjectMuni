@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
+import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado } from "../../constants/estados";
+
+// UI-only states for concursos without a postulación yet (not postulación states)
+const EN_PROCESO = "en_proceso";
+const NO_INICIADA = "no_iniciada";
+// Form states that count as a completed form (kept as before)
+const FORM_COMPLETADO = [ESTADOS.ENVIADA, ESTADOS.ADMISIBLE, ESTADOS.NO_ADMISIBLE];
 
 const ListaPostulaciones = () => {
   const currentYear = new Date().getFullYear();
@@ -113,8 +120,8 @@ const ListaPostulaciones = () => {
       const statusMap = {};
 
       postulacionesData.forEach((post) => {
-        if (post.estado !== "borrador" && post.concurso) {
-          // Store the ACTUAL status string ('aprobada', 'rechazada', etc.)
+        if (post.estado !== ESTADOS.BORRADOR && post.concurso) {
+          // Store the ACTUAL status string (admisible, no_admisible, etc.)
           statusMap[post.concurso.toString()] = post.estado;
         }
       });
@@ -153,7 +160,7 @@ const ListaPostulaciones = () => {
             }
             postulacionesMap[String(p.concurso)] = {
               codigo_folio: p.codigo_folio || null,
-              estado_real: p.estado || "borrador"
+              estado_real: p.estado || ESTADOS.BORRADOR
             };
           });
         }
@@ -177,7 +184,7 @@ const ListaPostulaciones = () => {
           }
           formsByConcurso[concursoId].form2a.push({
             id: form.id,
-            estado: form.estado || "borrador",
+            estado: form.estado || ESTADOS.BORRADOR,
           });
         }
       });
@@ -198,7 +205,7 @@ const ListaPostulaciones = () => {
           }
           formsByConcurso[concursoId].form2b.push({
             id: form.id,
-            estado: form.estado || "borrador",
+            estado: form.estado || ESTADOS.BORRADOR,
           });
         }
       });
@@ -229,14 +236,9 @@ const ListaPostulaciones = () => {
         const calculatedStatus = calculateOverallStatus(formsForConcurso);
         const estado = postMeta?.estado_real 
             ? postMeta.estado_real 
-            : (calculatedStatus === "enviada" ? "borrador" : calculatedStatus);
+            : (calculatedStatus === ESTADOS.ENVIADA ? ESTADOS.BORRADOR : calculatedStatus);
 
-        const terminalStates = [
-          "enviada",
-          "aprobada",
-          "adjudicada",
-          "rechazada",
-        ];
+        const terminalStates = FORM_COMPLETADO;
 
         return {
           concurso_id: id,
@@ -253,16 +255,16 @@ const ListaPostulaciones = () => {
             terminalStates.includes(f.estado)
           ),
           form2a_borrador: formsForConcurso.form2a.some(
-            (f) => f.estado === "borrador"
+            (f) => f.estado === ESTADOS.BORRADOR
           ),
           form2b_borrador: formsForConcurso.form2b.some(
-            (f) => f.estado === "borrador"
+            (f) => f.estado === ESTADOS.BORRADOR
           ),
           form2a_subsanacion: formsForConcurso.form2a.some(
-            (f) => f.estado === "subsanacion"
+            (f) => f.estado === ESTADOS.REQUIERE_SUBSANACION
           ),
           form2b_subsanacion: formsForConcurso.form2b.some(
-            (f) => f.estado === "subsanacion"
+            (f) => f.estado === ESTADOS.REQUIERE_SUBSANACION
           ),
           total_forms:
             formsForConcurso.form2a.length + formsForConcurso.form2b.length,
@@ -288,22 +290,15 @@ const ListaPostulaciones = () => {
   };
 
   const calculateOverallStatus = (forms) => {
-    const hasSubsanacion =
-      forms.form2a.some((f) => f.estado === "subsanacion") ||
-      forms.form2b.some((f) => f.estado === "subsanacion");
-    if (hasSubsanacion) return "subsanacion";
+    const tieneEstado = (estado) =>
+      forms.form2a.some((f) => f.estado === estado) ||
+      forms.form2b.some((f) => f.estado === estado);
 
-    const isApproved =
-      forms.form2a.some((f) => ["aprobada", "adjudicada"].includes(f.estado)) ||
-      forms.form2b.some((f) => ["aprobada", "adjudicada"].includes(f.estado));
-    if (isApproved) return "aprobada";
+    if (tieneEstado(ESTADOS.REQUIERE_SUBSANACION)) return ESTADOS.REQUIERE_SUBSANACION;
+    if (tieneEstado(ESTADOS.ADMISIBLE)) return ESTADOS.ADMISIBLE;
+    if (tieneEstado(ESTADOS.NO_ADMISIBLE)) return ESTADOS.NO_ADMISIBLE;
 
-    const isRejected =
-      forms.form2a.some((f) => f.estado === "rechazada") ||
-      forms.form2b.some((f) => f.estado === "rechazada");
-    if (isRejected) return "rechazada";
-
-    const terminalStates = ["enviada", "aprobada", "adjudicada", "rechazada"];
+    const terminalStates = FORM_COMPLETADO;
     const form2aReady = forms.form2a.some((f) =>
       terminalStates.includes(f.estado)
     );
@@ -311,17 +306,13 @@ const ListaPostulaciones = () => {
       terminalStates.includes(f.estado)
     );
 
-    if (form2aReady && form2bReady) return "enviada";
+    if (form2aReady && form2bReady) return ESTADOS.ENVIADA;
 
-    const hasAnyBorrador =
-      forms.form2a.some((f) => f.estado === "borrador") ||
-      forms.form2b.some((f) => f.estado === "borrador");
+    if (tieneEstado(ESTADOS.BORRADOR)) return ESTADOS.BORRADOR;
 
-    if (hasAnyBorrador) return "borrador";
+    if (forms.form2a.length > 0 || forms.form2b.length > 0) return EN_PROCESO;
 
-    if (forms.form2a.length > 0 || forms.form2b.length > 0) return "en_proceso";
-
-    return "no_iniciada";
+    return NO_INICIADA;
   };
 
   const applyFilters = () => {
@@ -365,24 +356,21 @@ const ListaPostulaciones = () => {
   };
 
   const StatusBadge = ({ estado }) => {
-    const config = {
-      enviada: { color: "bg-green-100 text-green-800", text: "Enviada" },
-      borrador: { color: "bg-yellow-100 text-yellow-800", text: "Borrador" },
-      subsanacion: {
-        color: "bg-orange-100 text-orange-800",
-        text: "Corrección Requerida",
-      },
-      en_proceso: { color: "bg-blue-100 text-blue-800", text: "En Proceso" },
-      revisando: {
-        color: "bg-purple-100 text-purple-800",
-        text: "En Revisión",
-      },
-      aprobada: { color: "bg-green-100 text-green-800", text: "Aprobada" },
-      rechazada: { color: "bg-red-100 text-red-800", text: "Rechazada" },
-      no_iniciada: { color: "bg-gray-100 text-gray-800", text: "No Iniciada" },
+    const colores = {
+      [ESTADOS.ENVIADA]: "bg-green-100 text-green-800",
+      [ESTADOS.BORRADOR]: "bg-yellow-100 text-yellow-800",
+      [ESTADOS.REQUIERE_SUBSANACION]: "bg-orange-100 text-orange-800",
+      [ESTADOS.EN_REVISION]: "bg-purple-100 text-purple-800",
+      [ESTADOS.ADMISIBLE]: "bg-green-100 text-green-800",
+      [ESTADOS.NO_ADMISIBLE]: "bg-red-100 text-red-800",
+      [EN_PROCESO]: "bg-blue-100 text-blue-800",
     };
+    const textos = { [EN_PROCESO]: "En Proceso", [NO_INICIADA]: "No Iniciada" };
 
-    const statusConfig = config[estado] || config.no_iniciada;
+    const statusConfig = {
+      color: colores[estado] || "bg-gray-100 text-gray-800",
+      text: textos[estado] || (colores[estado] ? etiquetaEstado(estado) : textos[NO_INICIADA]),
+    };
 
     return (
       <span
@@ -393,9 +381,9 @@ const ListaPostulaciones = () => {
     );
   };
   const getFormLabel = (isCompleted, isSubsanacion, isDraft, count, overallEstado) => {
-    // If the overall Postulacion is already enviada, aprobada, adjudicada, or revisando, 
+    // If the overall Postulacion is already sent, in review or resolved, 
     // force the UI to show 'Completado' even if the user bypassed form creation during testing.
-    const isLockedState = overallEstado && !['borrador', 'subsanacion'].includes(overallEstado);
+    const isLockedState = overallEstado && !EDITABLES.includes(overallEstado);
 
     if (isSubsanacion)
       return (
@@ -596,10 +584,10 @@ const ListaPostulaciones = () => {
                               
                               <div>
                                 {isCompleted ? (
-                                  myStatus === "aprobada" || myStatus === "adjudicada" ? (
-                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-green-100 text-green-800 uppercase tracking-wide">Aprobada</span>
-                                  ) : myStatus === "rechazada" ? (
-                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-red-100 text-red-800 uppercase tracking-wide">Rechazada</span>
+                                  myStatus === ESTADOS.ADMISIBLE ? (
+                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-green-100 text-green-800 uppercase tracking-wide">{etiquetaEstado(ESTADOS.ADMISIBLE)}</span>
+                                  ) : myStatus === ESTADOS.NO_ADMISIBLE ? (
+                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-red-100 text-red-800 uppercase tracking-wide">{etiquetaEstado(ESTADOS.NO_ADMISIBLE)}</span>
                                   ) : (
                                     <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-blue-100 text-blue-800 uppercase tracking-wide">En Revisión</span>
                                   )
@@ -636,7 +624,7 @@ const ListaPostulaciones = () => {
                             <div className="w-full">
                               {isCompleted ? (
                                 <span className="block w-full text-center bg-gray-50 text-gray-500 font-semibold py-2.5 rounded-lg border border-gray-200 text-sm cursor-default select-none capitalize">
-                                  {myStatus === "adjudicada" ? "Aprobada" : myStatus}
+                                  {etiquetaEstado(myStatus)}
                                 </span>
                               ) : (
                                 <button
@@ -746,13 +734,13 @@ const ListaPostulaciones = () => {
                           {/* Accent Line for Status */}
                           <div
                             className={`absolute top-0 left-0 w-full h-1 ${
-                              item.estado === "subsanacion"
+                              item.estado === ESTADOS.REQUIERE_SUBSANACION
                                 ? "bg-orange-500"
-                                : item.estado === "borrador" || item.estado === "en_proceso"
+                                : item.estado === ESTADOS.BORRADOR || item.estado === EN_PROCESO
                                 ? "bg-yellow-500"
-                                : ["aprobada", "adjudicada"].includes(item.estado)
+                                : item.estado === ESTADOS.ADMISIBLE
                                 ? "bg-green-500"
-                                : item.estado === "rechazada"
+                                : item.estado === ESTADOS.NO_ADMISIBLE
                                 ? "bg-red-500"
                                 : "bg-blue-500"
                             }`}
@@ -802,26 +790,22 @@ const ListaPostulaciones = () => {
                           </div>
 
                           <div className="mt-4 pt-4 border-t border-gray-100 w-full">
-                            {item.estado === "borrador" ||
-                            item.estado === "en_proceso" ||
-                            item.estado === "subsanacion" ? (
+                            {EDITABLES.includes(item.estado) || item.estado === EN_PROCESO ? (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
                                 className={`block w-full text-center font-bold py-2.5 rounded-lg transition-all text-sm shadow-sm ${
-                                  item.estado === "subsanacion"
+                                  item.estado === ESTADOS.REQUIERE_SUBSANACION
                                     ? "bg-yellow-500 hover:bg-orange-500 text-white hover:shadow-md"
                                     : "bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md"
                                 }`}
                               >
-                                {item.estado === "subsanacion"
+                                {item.estado === ESTADOS.REQUIERE_SUBSANACION
                                   ? "Corregir Formularios"
-                                  : item.estado === "borrador"
+                                  : item.estado === ESTADOS.BORRADOR
                                   ? "Continuar Postulación"
                                   : "Completar Postulación"}
                               </button>
-                            ) : ["enviada", "aprobada", "adjudicada", "rechazada", "revisando"].includes(
-                                item.estado
-                              ) ? (
+                            ) : PRESENTADOS.includes(item.estado) ? (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
                                 className="block w-full text-center bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-lg border border-gray-200 transition-colors text-sm"
@@ -858,7 +842,7 @@ const ListaPostulaciones = () => {
                     Enviados:{" "}
                     <span className="font-semibold text-green-600">
                       {
-                        misPostulaciones.filter((p) => p.estado === "enviada")
+                        misPostulaciones.filter((p) => p.estado === ESTADOS.ENVIADA)
                           .length
                       }
                     </span>
@@ -867,7 +851,7 @@ const ListaPostulaciones = () => {
                     Borradores:{" "}
                     <span className="font-semibold text-yellow-600">
                       {
-                        misPostulaciones.filter((p) => p.estado === "borrador")
+                        misPostulaciones.filter((p) => p.estado === ESTADOS.BORRADOR)
                           .length
                       }
                     </span>

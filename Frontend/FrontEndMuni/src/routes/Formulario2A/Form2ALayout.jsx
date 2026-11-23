@@ -3,6 +3,8 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
+import { ESTADOS, EDITABLES } from "../../constants/estados";
+
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
 import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
 import { validateForm2A } from "../../utils/formValidators";
@@ -51,7 +53,7 @@ const Form2ALayout = () => {
 
         if (
           data &&
-          (data.estado === "borrador" || data.estado === "subsanacion")
+          EDITABLES.includes(data.estado)
         ) {
           ["paso1", "paso2", "paso3", "paso4", "paso5", "paso6"].forEach(
             (step) => {
@@ -154,7 +156,7 @@ const Form2ALayout = () => {
 
     if (!result.isConfirmed) return;
     try {
-      const draftData = prepareSubmissionPayload("borrador");
+      const draftData = prepareSubmissionPayload(ESTADOS.BORRADOR);
       const response = await formsAPI.saveForm2ADraft(draftData);
 
       if (response.status === 201 || response.status === 200) {
@@ -179,7 +181,7 @@ const Form2ALayout = () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const submissionData = prepareSubmissionPayload("enviada");
+      const submissionData = prepareSubmissionPayload(ESTADOS.ENVIADA);
       const response = await formsAPI.submitForm2A(submissionData);
 
       if (response.status === 201 || response.status === 200) {

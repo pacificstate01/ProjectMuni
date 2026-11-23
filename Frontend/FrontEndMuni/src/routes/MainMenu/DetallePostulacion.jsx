@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import api, { formsAPI } from "../../services/api";
+import { etiquetaEstado } from "../../constants/estados";
 
 const DetallePostulacion = () => {
   const { concursoId } = useParams();
@@ -206,7 +207,7 @@ const DetallePostulacion = () => {
         <div className="bg-blue-50 border border-blue-100 p-4 rounded-lg flex justify-between items-center">
             <div>
                 <p className="text-xs text-blue-600 font-bold uppercase">Estado</p>
-                <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-800 uppercase">{formData.estado}</span>
+                <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-800 uppercase">{etiquetaEstado(formData.estado)}</span>
             </div>
             <div className="text-right">
                 <p className="text-xs text-blue-600 font-bold uppercase">Actualizado</p>

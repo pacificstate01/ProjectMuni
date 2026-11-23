@@ -1,17 +1,12 @@
 from django.db import models
 from django.conf import settings
-from backend.models import Concurso,Postulacion  
+from backend.models import Concurso, Postulacion
+from backend import estados
 from django.utils import timezone
 
 class Form2ASubmission(models.Model):
-    ESTADOS = (
-        ('borrador', 'Borrador'),
-        ('enviada', 'Enviada'),
-        ('revisando', 'En Revisión'),
-        ('subsanacion', 'Periodo de Subsanación'),
-        ('aprobada', 'Aprobada'),
-        ('rechazada', 'Rechazada'),
-    )
+    # Same states as the postulación: a form mirrors its postulación's state
+    ESTADOS = estados.ESTADOS_POSTULACION
     
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -31,7 +26,7 @@ class Form2ASubmission(models.Model):
     paso5_data = models.JSONField(default=dict)  
     paso6_data = models.JSONField(default=dict)  
     
-    estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
+    estado = models.CharField(max_length=20, choices=ESTADOS, default=estados.BORRADOR)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     fecha_envio = models.DateTimeField(null=True, blank=True)
@@ -55,14 +50,8 @@ class Form2ASubmission(models.Model):
 
 
 class Form2BSubmission(models.Model):
-    ESTADOS = (
-        ('borrador', 'Borrador'),
-        ('enviada', 'Enviada'),
-        ('revisando', 'En Revisión'),
-        ('subsanacion', 'Periodo de Subsanación'),
-        ('aprobada', 'Aprobada'),
-        ('rechazada', 'Rechazada'),
-    )
+    # Same states as the postulación: a form mirrors its postulación's state
+    ESTADOS = estados.ESTADOS_POSTULACION
     
     id = models.AutoField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -85,7 +74,7 @@ class Form2BSubmission(models.Model):
     paso6_data = models.JSONField(default=dict)
     paso7_data = models.JSONField(default=dict)
     
-    estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
+    estado = models.CharField(max_length=20, choices=ESTADOS, default=estados.BORRADOR)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     fecha_envio = models.DateTimeField(null=True, blank=True)

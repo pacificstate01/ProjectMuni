@@ -10,6 +10,7 @@ from .models import Form2ASubmission, Form2BSubmission
 from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer
 from django.utils import timezone
 from . import subsanacion
+from backend import estados
 
 # --- Upload rules ---
 # Field names become part of the storage path, so only plain identifiers are
@@ -80,7 +81,7 @@ class BaseFormViewSet(viewsets.ModelViewSet):
             return
         if obj.user_id != request.user.id:
             raise PermissionDenied('No tiene permisos para modificar este formulario.')
-        if obj.estado not in ['borrador', 'subsanacion']:
+        if obj.estado not in estados.EDITABLES:
             raise PermissionDenied('Este formulario ya ha sido enviado y no puede ser modificado.')
 
     def create(self, request, *args, **kwargs):
@@ -97,7 +98,7 @@ class BaseFormViewSet(viewsets.ModelViewSet):
     def _save(self, serializer, **kwargs):
         validar_archivos(self.request.FILES)
         instance = serializer.save(**kwargs)
-        if instance.estado == 'enviada' and not instance.fecha_envio:
+        if instance.estado == estados.ENVIADA and not instance.fecha_envio:
             instance.fecha_envio = timezone.now()
             instance.save(update_fields=['fecha_envio'])
         if self.request.FILES:

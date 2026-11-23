@@ -3,7 +3,7 @@ Field-level locking for forms under subsanación.
 
 When a reviewer requests corrections, the flagged fields are stored in
 Postulacion.observaciones_campos as { form_key: { paso: { field: {...} } } }.
-While the postulación is in 'subsanacion', the applicant may only change those
+While the postulación is in 'requiere_subsanacion', the applicant may only change those
 fields; every other value is kept from the database.
 
 A flagged field also covers its companion keys: flagging "rut" allows
@@ -43,6 +43,7 @@ def get_campos_observados(form_instance, form_key):
     subsanación, or None when the applicant is not restricted to specific fields.
     """
     from backend.models import Postulacion
+    from backend import estados
 
     postulacion = (
         Postulacion.objects
@@ -50,7 +51,7 @@ def get_campos_observados(form_instance, form_key):
         .only('estado', 'observaciones_campos')
         .first()
     )
-    if not postulacion or postulacion.estado != 'subsanacion':
+    if not postulacion or postulacion.estado != estados.REQUIERE_SUBSANACION:
         return None
     return (postulacion.observaciones_campos or {}).get(form_key) or None
 

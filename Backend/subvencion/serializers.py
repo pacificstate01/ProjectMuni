@@ -1,7 +1,8 @@
 import typing
 from rest_framework import serializers
 from .models import Form2ASubmission, Form2BSubmission, DocumentoAdjunto
-from backend.models import Concurso  
+from backend.models import Concurso
+from backend import estados
 from . import subsanacion, archivos, reglas
 
 class DocumentoAdjuntoSerializer(serializers.ModelSerializer):
@@ -78,9 +79,9 @@ class UpsertFormSerializerMixin:
         """
         from backend.models import Postulacion
 
-        if form is not None and form.estado == 'subsanacion':
+        if form is not None and form.estado == estados.REQUIERE_SUBSANACION:
             postulacion = Postulacion.objects.filter(usuario_id=form.user_id, concurso_id=form.concurso_id).first()
-            if not postulacion or postulacion.estado != 'subsanacion':
+            if not postulacion or postulacion.estado != estados.REQUIERE_SUBSANACION:
                 raise serializers.ValidationError({"detail": "Este formulario ya no se puede modificar."})
             if postulacion.subsanacion_expirada:
                 raise serializers.ValidationError({
@@ -144,7 +145,7 @@ class UpsertFormSerializerMixin:
             
             if existing:
                 # Security Check: Prevent modification of submitted forms
-                if existing.estado not in ['borrador', 'subsanacion']:
+                if existing.estado not in estados.EDITABLES:
                     raise serializers.ValidationError({"detail": "Este formulario ya ha sido enviado y no puede ser modificado."})
 
                 self._validar_periodo(existing.concurso, existing)
@@ -181,14 +182,14 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     def validate(self, attrs):
         """Server-side validation: state transition + ensure data exists for each step on final submission."""
         # --- State Transition Guard ---
-        POSTULANTE_ALLOWED_STATES = {'borrador', 'enviada'}
-        estado = attrs.get('estado', 'borrador')
+        POSTULANTE_ALLOWED_STATES = {estados.BORRADOR, estados.ENVIADA}
+        estado = attrs.get('estado', estados.BORRADOR)
         if estado not in POSTULANTE_ALLOWED_STATES:
             raise serializers.ValidationError({
                 'estado': f'No tiene permisos para establecer el estado "{estado}".'
             })
 
-        if estado == 'enviada':
+        if estado == estados.ENVIADA:
             required_steps = {
                 'paso1_data': ['institucion', 'numero_decreto', 'rut'],
                 'paso2_data': ['nombre', 'rut'],
@@ -225,7 +226,7 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
             # If the F-2.B is already locked, its budget can no longer change, so
             # the requested amount here must match it or the pair becomes unfixable.
             form2b = _form_hermano(self, attrs, Form2BSubmission)
-            if form2b and form2b.estado not in ('borrador', 'subsanacion'):
+            if form2b and form2b.estado not in estados.EDITABLES:
                 error_montos = reglas.error_coincidencia_montos(attrs.get('paso4_data'), form2b.paso7_data)
                 if error_montos:
                     errores.append(f'Paso 4: {error_montos}')
@@ -255,14 +256,14 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
     def validate(self, attrs):
         """Server-side validation: state transition + ensure data exists for each step on final submission."""
         # --- State Transition Guard ---
-        POSTULANTE_ALLOWED_STATES = {'borrador', 'enviada'}
-        estado = attrs.get('estado', 'borrador')
+        POSTULANTE_ALLOWED_STATES = {estados.BORRADOR, estados.ENVIADA}
+        estado = attrs.get('estado', estados.BORRADOR)
         if estado not in POSTULANTE_ALLOWED_STATES:
             raise serializers.ValidationError({
                 'estado': f'No tiene permisos para establecer el estado "{estado}".'
             })
 
-        if estado == 'enviada':
+        if estado == estados.ENVIADA:
             required_steps = {
                 # Keys as stored by the Formulario2B1..7 steps
                 'paso1_data': ['titulo', 'pregunta1', 'pregunta2', 'pregunta3', 'pregunta4'],

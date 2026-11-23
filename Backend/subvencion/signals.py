@@ -4,6 +4,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
 from .models import Form2ASubmission, Form2BSubmission
+from backend import estados
 
 logger = logging.getLogger(__name__)
 
@@ -30,16 +31,16 @@ def handle_form2a_submission(sender, instance, created, **kwargs):
                 concurso=instance.concurso,
                 usuario=instance.user,
                 defaults={
-                    'form2a_completado': instance.estado == 'enviada',
+                    'form2a_completado': instance.estado == estados.ENVIADA,
                     'form2a_fecha_completado': instance.fecha_envio or instance.fecha_actualizacion,
-                    'estado': 'borrador'
+                    'estado': estados.BORRADOR
                 }
             )
             
             # If it already exists and isn't already submitted, update form2a status
             if not was_created:
                 # Only update form completion status; don't downgrade a submitted postulacion
-                if instance.estado == 'enviada':
+                if instance.estado == estados.ENVIADA:
                     postulacion.form2a_completado = True
                     postulacion.form2a_fecha_completado = instance.fecha_envio or instance.fecha_actualizacion
                     postulacion.save()
@@ -65,15 +66,15 @@ def handle_form2b_submission(sender, instance, created, **kwargs):
                 concurso=instance.concurso,
                 usuario=instance.user,
                 defaults={
-                    'form2b_completado': instance.estado == 'enviada',
+                    'form2b_completado': instance.estado == estados.ENVIADA,
                     'form2b_fecha_completado': instance.fecha_envio or instance.fecha_actualizacion,
-                    'estado': 'borrador'
+                    'estado': estados.BORRADOR
                 }
             )
             
             # If it already exists and isn't already submitted, update form2b status
             if not was_created:
-                if instance.estado == 'enviada':
+                if instance.estado == estados.ENVIADA:
                     postulacion.form2b_completado = True
                     postulacion.form2b_fecha_completado = instance.fecha_envio or instance.fecha_actualizacion
                     postulacion.save()

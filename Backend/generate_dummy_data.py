@@ -13,6 +13,7 @@ if not settings.DEBUG:
     raise SystemExit('generate_dummy_data.py crea cuentas con contraseñas conocidas: solo se puede usar con DJANGO_DEBUG=True.')
 
 from django.contrib.auth import get_user_model
+from backend import estados
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
 
@@ -70,7 +71,7 @@ def create_dummy_data():
     print(f"[OK] {len(concursos)} concursos creados.")
 
     # 3. Create Postulaciones and Forms
-    estados_posibles = ['borrador', 'enviada', 'revisando', 'aprobada', 'rechazada', 'subsanacion']
+    estados_posibles = [valor for valor, _ in estados.ESTADOS_POSTULACION]
     instituciones = ["Junta de Vecinos", "Club Deportivo", "Agrupación Folclórica", "Centro de Madres", "Club de Adulto Mayor", "Corporación Cultural"]
     bancos = ["BE", "BC", "SA", "BCI"]
     tipos_cuenta = ["Corriente", "Vista", "RUT", "Ahorro"]
@@ -83,12 +84,13 @@ def create_dummy_data():
         selected_users = random.sample(users, num_postulaciones)
         
         for user in selected_users:
-            estado = random.choices(estados_posibles, weights=[15, 20, 15, 30, 10, 10])[0]
+            # borrador, enviada, en_revision, requiere_subsanacion, admisible, no_admisible
+            estado = random.choices(estados_posibles, weights=[15, 20, 15, 10, 30, 10])[0]
             
             # Postulacion dates
             dias_atras = random.randint(1, 100)
             fecha_creacion = timezone.now() - timedelta(days=dias_atras)
-            fecha_envio = fecha_creacion + timedelta(days=random.randint(1, 5)) if estado != 'borrador' else None
+            fecha_envio = fecha_creacion + timedelta(days=random.randint(1, 5)) if estado != estados.BORRADOR else None
             
             postulacion, created = Postulacion.objects.get_or_create(
                 concurso=concurso,
@@ -124,7 +126,7 @@ def create_dummy_data():
                     }
                 )
                 Form2ASubmission.objects.filter(id=form.id).update(fecha_creacion=fecha_creacion)
-                postulacion.form2a_completado = (estado != 'borrador')
+                postulacion.form2a_completado = (estado != estados.BORRADOR)
             else:
                 form, _ = Form2BSubmission.objects.get_or_create(
                     user=user,
@@ -137,7 +139,7 @@ def create_dummy_data():
                     }
                 )
                 Form2BSubmission.objects.filter(id=form.id).update(fecha_creacion=fecha_creacion)
-                postulacion.form2b_completado = (estado != 'borrador')
+                postulacion.form2b_completado = (estado != estados.BORRADOR)
             
             postulacion.save()
             total_postulaciones += 1

@@ -1,5 +1,7 @@
 from django.test import TestCase
 
+from backend import estados
+
 # Create your tests here.
 
 
@@ -32,8 +34,8 @@ class ArchivosPrivadosTestCase(TestCase):
             fecha_apertura=timezone.now() - timezone.timedelta(days=1),
             fecha_cierre=timezone.now() + timezone.timedelta(days=10),
         )
-        self.form = Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='borrador')
-        self.otro_form = Form2ASubmission.objects.create(user=self.otro, concurso=self.concurso, estado='borrador')
+        self.form = Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado=estados.BORRADOR)
+        self.otro_form = Form2ASubmission.objects.create(user=self.otro, concurso=self.concurso, estado=estados.BORRADOR)
 
     def tearDown(self):
         self._override.disable()
@@ -120,12 +122,12 @@ class EnvioForm2BTestCase(TestCase):
                 'incluyeServiciosHonorarios': False},
         }
         from subvencion.models import Form2ASubmission
-        Form2ASubmission.objects.create(user=user, concurso=concurso, estado='borrador',
+        Form2ASubmission.objects.create(user=user, concurso=concurso, estado=estados.BORRADOR,
                                         paso4_data={'monto_total': '50.000'})
         client = APIClient()
         client.force_authenticate(user)
         response = client.post('/api/subvencion/form2b/', {
-            'concurso': concurso.id, 'estado': 'enviada', **{k: json.dumps(v) for k, v in pasos.items()},
+            'concurso': concurso.id, 'estado': estados.ENVIADA, **{k: json.dumps(v) for k, v in pasos.items()},
         })
         self.assertEqual(response.status_code, 201, response.content)
-        self.assertEqual(response.data['estado'], 'enviada')
+        self.assertEqual(response.data['estado'], estados.ENVIADA)

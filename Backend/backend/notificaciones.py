@@ -11,6 +11,8 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
+from . import estados
+
 logger = logging.getLogger(__name__)
 
 FIRMA = "\n\nSubvenciones Municipales\nEste es un mensaje automático, por favor no responda a este correo."
@@ -76,19 +78,23 @@ def subsanacion_solicitada(postulacion):
         f"La municipalidad revisó su postulación al concurso \"{postulacion.concurso.nombre}\" "
         f"y solicita correcciones.\n\n{campos}{comentarios}"
         f"Plazo para enviar las correcciones: hasta el {_fecha(postulacion.fecha_limite_subsanacion)}. "
-        f"Si no las envía dentro del plazo, la postulación será rechazada automáticamente.\n\n"
+        f"Si no las envía dentro del plazo, la postulación será declarada no admisible automáticamente.\n\n"
         f"Ingrese a {settings.FRONTEND_URL} para corregir su postulación."
     ))
 
 
 def resultado(postulacion):
-    if postulacion.estado == 'aprobada':
-        asunto = "Postulación aprobada"
-        cuerpo = f"Su postulación al concurso \"{postulacion.concurso.nombre}\" fue aprobada."
-    else:
-        asunto = "Postulación rechazada"
+    if postulacion.estado == estados.ADMISIBLE:
+        asunto = "Postulación admisible"
         cuerpo = (
-            f"Su postulación al concurso \"{postulacion.concurso.nombre}\" fue rechazada.\n\n"
+            f"Su postulación al concurso \"{postulacion.concurso.nombre}\" fue declarada admisible: "
+            f"cumple los requisitos de presentación y continúa en el proceso de evaluación.\n\n"
+            f"Esta declaración no significa que la subvención haya sido aprobada ni asignada."
+        )
+    else:
+        asunto = "Postulación no admisible"
+        cuerpo = (
+            f"Su postulación al concurso \"{postulacion.concurso.nombre}\" fue declarada no admisible.\n\n"
             f"Motivo:\n{postulacion.comentarios_admin}"
         )
     _enviar(postulacion, asunto, cuerpo + f"\n\nPuede ver el detalle en {settings.FRONTEND_URL}")

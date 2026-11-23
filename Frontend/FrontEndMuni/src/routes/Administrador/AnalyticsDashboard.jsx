@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { analyticsAPI, adminAPI } from "../../services/api";
+import { ESTADOS, LISTA_ESTADOS, etiquetaEstado } from "../../constants/estados";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, Label,
@@ -9,12 +10,12 @@ import {
 
 // Corporate / Municipal aligned modern palette
 const STATUS_COLORS = {
-  borrador: "#64748B",     // Slate 500 (Soft neutral)
-  enviada: "#0EA5E9",      // Sky 500 (Municipal blue)
-  revisando: "#F59E0B",    // Amber 500 (Warm yellow/gold)
-  aprobada: "#10B981",     // Emerald 500 (Clean green)
-  rechazada: "#F43F5E",    // Rose 500 (Soft red)
-  subsanacion: "#8B5CF6",  // Violet 500 (Distinct purple)
+  [ESTADOS.BORRADOR]: "#64748B",             // Slate 500 (Soft neutral)
+  [ESTADOS.ENVIADA]: "#0EA5E9",              // Sky 500 (Municipal blue)
+  [ESTADOS.EN_REVISION]: "#F59E0B",          // Amber 500 (Warm yellow/gold)
+  [ESTADOS.ADMISIBLE]: "#10B981",            // Emerald 500 (Clean green)
+  [ESTADOS.NO_ADMISIBLE]: "#F43F5E",         // Rose 500 (Soft red)
+  [ESTADOS.REQUIERE_SUBSANACION]: "#8B5CF6", // Violet 500 (Distinct purple)
 };
 
 const AnalyticsDashboard = () => {
@@ -164,14 +165,7 @@ const AnalyticsDashboard = () => {
   const currentYear = new Date().getFullYear();
   const availableYears = Array.from({ length: (currentYear + 2) - 2025 + 1 }, (_, i) => 2025 + i);
 
-  const ESTADOS_OPCIONES = [
-    { value: 'borrador', label: 'Borrador' },
-    { value: 'enviada', label: 'Enviada' },
-    { value: 'revisando', label: 'En Revisión' },
-    { value: 'aprobada', label: 'Aprobada' },
-    { value: 'rechazada', label: 'Rechazada' },
-    { value: 'subsanacion', label: 'Subsanación' },
-  ];
+  const ESTADOS_OPCIONES = LISTA_ESTADOS.map((value) => ({ value, label: etiquetaEstado(value) }));
 
   if (loading) {
     return (
@@ -201,18 +195,18 @@ const AnalyticsDashboard = () => {
     );
   }
 
-  const tasaAprobacion = dashboard?.tasa_aprobacion || 0;
-  const tasaRechazo = dashboard?.tasa_rechazo || 0;
+  const tasaAdmisibilidad = dashboard?.tasa_admisibilidad || 0;
+  const tasaNoAdmisibilidad = dashboard?.tasa_no_admisibilidad || 0;
 
   // Perfect Math Logic for the Funnel
   const enviadas = dashboard?.enviadas_pendientes || 0;
-  const revisando = dashboard?.revisando || 0;
-  const subsanacion = dashboard?.en_subsanacion || 0;
-  const aprobadas = dashboard?.aprobadas || 0;
-  const rechazadas = dashboard?.rechazadas || 0;
+  const enRevision = dashboard?.en_revision || 0;
+  const subsanacion = dashboard?.requiere_subsanacion || 0;
+  const admisibles = dashboard?.admisibles || 0;
+  const noAdmisibles = dashboard?.no_admisibles || 0;
 
-  const porRevisar = enviadas + revisando; // Todo lo que la Muni tiene que mirar
-  const totalEvaluadas = aprobadas + rechazadas; // Todo lo que ya tiene dictamen final
+  const porRevisar = enviadas + enRevision; // Todo lo que la Muni tiene que mirar
+  const totalEvaluadas = admisibles + noAdmisibles; // Todo lo que ya tiene dictamen de admisibilidad
   const totalRecibidas = porRevisar + subsanacion + totalEvaluadas; // El 100% de lo que entró a la Muni (excluye borradores)
 
   // Indice de Errores (Subsanaciones Históricas)
@@ -366,19 +360,19 @@ const AnalyticsDashboard = () => {
               <p className="text-4xl font-bold text-gray-900 tabular-nums">{dashboard?.promedio_revision_dias != null ? `${dashboard.promedio_revision_dias} d` : "—"}</p>
               <p className="text-xs text-slate-600 mt-1">tiempo promedio por postulación</p>
             </div>
-            {/* Tasa de Aprobación */}
+            {/* Tasa de Admisibilidad */}
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 border-l-4 border-l-emerald-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
-              <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wide mb-1">Tasa de Aprobación</p>
+              <p className="text-xs font-semibold text-emerald-800 uppercase tracking-wide mb-1">Tasa de Admisibilidad</p>
               <div className="flex items-end gap-2">
-                <p className="text-4xl font-bold text-emerald-600 tabular-nums leading-none">{tasaAprobacion}%</p>
+                <p className="text-4xl font-bold text-emerald-600 tabular-nums leading-none">{tasaAdmisibilidad}%</p>
                 <p className="text-xs text-emerald-700 mb-1">del total evaluado</p>
               </div>
             </div>
-            {/* Tasa de Rechazo */}
+            {/* Tasa de No Admisibilidad */}
             <div className="bg-rose-50 border border-rose-200 rounded-xl p-5 border-l-4 border-l-rose-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
-              <p className="text-xs font-semibold text-rose-800 uppercase tracking-wide mb-1">Tasa de Rechazo</p>
+              <p className="text-xs font-semibold text-rose-800 uppercase tracking-wide mb-1">Tasa de No Admisibilidad</p>
               <div className="flex items-end gap-2">
-                <p className="text-4xl font-bold text-rose-600 tabular-nums leading-none">{tasaRechazo}%</p>
+                <p className="text-4xl font-bold text-rose-600 tabular-nums leading-none">{tasaNoAdmisibilidad}%</p>
                 <p className="text-xs text-rose-700 mb-1">del total evaluado</p>
               </div>
             </div>
@@ -516,7 +510,7 @@ const AnalyticsDashboard = () => {
             <ResponsiveContainer width="100%" height={340}>
               <BarChart 
                 data={[...porConcurso].map((c) => {
-                  const total = (c.enviadas || 0) + (c.revisando || 0) + (c.aprobadas || 0) + (c.rechazadas || 0) + (c.subsanacion || 0) + (c.borrador || 0);
+                  const total = (c.enviadas || 0) + (c.en_revision || 0) + (c.admisibles || 0) + (c.no_admisibles || 0) + (c.requiere_subsanacion || 0) + (c.borrador || 0);
                   const shortName = c.nombre.length > 25 ? c.nombre.slice(0, 25) + "…" : c.nombre;
                   return { ...c, total, shortName };
                 }).sort((a, b) => b.total - a.total)} 
@@ -536,12 +530,12 @@ const AnalyticsDashboard = () => {
                   }}
                 />
                 <Legend verticalAlign="top" align="right" iconType="circle" wrapperStyle={{ paddingBottom: "20px", fontSize: "12px", color: "#374151" }} />
-                <Bar dataKey="enviadas" stackId="a" fill={STATUS_COLORS.enviada} name="Enviadas" />
-                <Bar dataKey="revisando" stackId="a" fill={STATUS_COLORS.revisando} name="Revisando" />
-                <Bar dataKey="aprobadas" stackId="a" fill={STATUS_COLORS.aprobada} name="Aprobadas" />
-                <Bar dataKey="rechazadas" stackId="a" fill={STATUS_COLORS.rechazada} name="Rechazadas" />
-                <Bar dataKey="subsanacion" stackId="a" fill={STATUS_COLORS.subsanacion} name="Subsanación" />
-                <Bar dataKey="borrador" stackId="a" fill={STATUS_COLORS.borrador} name="Borrador" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="enviadas" stackId="a" fill={STATUS_COLORS[ESTADOS.ENVIADA]} name={etiquetaEstado(ESTADOS.ENVIADA)} />
+                <Bar dataKey="en_revision" stackId="a" fill={STATUS_COLORS[ESTADOS.EN_REVISION]} name={etiquetaEstado(ESTADOS.EN_REVISION)} />
+                <Bar dataKey="admisibles" stackId="a" fill={STATUS_COLORS[ESTADOS.ADMISIBLE]} name={etiquetaEstado(ESTADOS.ADMISIBLE)} />
+                <Bar dataKey="no_admisibles" stackId="a" fill={STATUS_COLORS[ESTADOS.NO_ADMISIBLE]} name={etiquetaEstado(ESTADOS.NO_ADMISIBLE)} />
+                <Bar dataKey="requiere_subsanacion" stackId="a" fill={STATUS_COLORS[ESTADOS.REQUIERE_SUBSANACION]} name={etiquetaEstado(ESTADOS.REQUIERE_SUBSANACION)} />
+                <Bar dataKey="borrador" stackId="a" fill={STATUS_COLORS[ESTADOS.BORRADOR]} name={etiquetaEstado(ESTADOS.BORRADOR)} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -580,12 +574,12 @@ const AnalyticsDashboard = () => {
 
             {/* Concursos más difíciles */}
             <div className="bg-white border border-gray-200 rounded-lg p-5">
-              <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Concursos con Mayor Tasa de Rechazo</h3>
+              <h3 className="text-sm font-semibold text-gray-700 uppercase tracking-wide mb-4">Concursos con Mayor Tasa de No Admisibilidad</h3>
               {(() => {
                 const concursosDificiles = porConcurso
                   .map(c => {
-                    const evaluadas = c.aprobadas + c.rechazadas;
-                    const tasa = evaluadas > 0 ? (c.rechazadas / evaluadas) * 100 : 0;
+                    const evaluadas = c.admisibles + c.no_admisibles;
+                    const tasa = evaluadas > 0 ? (c.no_admisibles / evaluadas) * 100 : 0;
                     return { ...c, tasa, evaluadas };
                   })
                   .filter(c => c.evaluadas > 0)
@@ -605,7 +599,7 @@ const AnalyticsDashboard = () => {
                         <div className="w-full bg-gray-100 rounded h-1.5">
                           <div className="bg-rose-500 h-1.5 rounded transition-all duration-500" style={{ width: `${c.tasa}%` }}></div>
                         </div>
-                        <p className="text-[10.5px] text-gray-400 mt-1 text-right leading-none">{c.rechazadas} rechazadas de {c.evaluadas} evaluadas</p>
+                        <p className="text-[10.5px] text-gray-400 mt-1 text-right leading-none">{c.no_admisibles} no admisibles de {c.evaluadas} evaluadas</p>
                       </div>
                     ))}
                   </div>

@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
 from django.db.models.signals import post_save
+from backend import estados
 
 User = get_user_model()
 
@@ -131,12 +132,12 @@ class Command(BaseCommand):
         post_save.disconnect(handle_form2b_submission, sender=Form2BSubmission)
 
         status_distribution = {
-            'enviada': 8,
-            'aprobada': 10,
-            'rechazada': 5,
-            'subsanacion': 4,
-            'borrador': 6,
-            'revisando': 3,
+            estados.ENVIADA: 8,
+            estados.ADMISIBLE: 10,
+            estados.NO_ADMISIBLE: 5,
+            estados.REQUIERE_SUBSANACION: 4,
+            estados.BORRADOR: 6,
+            estados.EN_REVISION: 3,
         }
 
         status_pool = []
@@ -186,7 +187,7 @@ class Command(BaseCommand):
                     'duracion_meses': str(random.randint(3, 12)),
                 }
 
-                form_estado = 'enviada' if target_status != 'borrador' else 'borrador'
+                form_estado = estados.ENVIADA if target_status != estados.BORRADOR else estados.BORRADOR
                 days_ago = random.randint(5, 90)
                 envio_date = now - timedelta(days=days_ago)
 
@@ -200,7 +201,7 @@ class Command(BaseCommand):
                     paso5_data=paso5_data,
                     paso6_data={'declaracion_jurada': True},
                     estado=form_estado,
-                    fecha_envio=envio_date if form_estado == 'enviada' else None,
+                    fecha_envio=envio_date if form_estado == estados.ENVIADA else None,
                 )
 
                 # Form 2B
@@ -214,20 +215,20 @@ class Command(BaseCommand):
                     paso6_data={'indicadores': 'Participantes, eventos realizados'},
                     paso7_data={'compromisos': True, 'declaracion': True},
                     estado=form_estado,
-                    fecha_envio=envio_date if form_estado == 'enviada' else None,
+                    fecha_envio=envio_date if form_estado == estados.ENVIADA else None,
                 )
 
                 # Postulacion
                 Postulacion.objects.create(
                     usuario=user, concurso=concurso,
                     estado=target_status,
-                    form2a_completado=form_estado == 'enviada',
-                    form2b_completado=form_estado == 'enviada',
-                    form2a_fecha_completado=envio_date if form_estado == 'enviada' else None,
-                    form2b_fecha_completado=envio_date if form_estado == 'enviada' else None,
-                    fecha_envio=envio_date if target_status != 'borrador' else None,
-                    comentarios_admin='Documentación incompleta, favor adjuntar certificados.' if target_status in ['rechazada', 'subsanacion'] else '',
-                    fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == 'subsanacion' else None,
+                    form2a_completado=form_estado == estados.ENVIADA,
+                    form2b_completado=form_estado == estados.ENVIADA,
+                    form2a_fecha_completado=envio_date if form_estado == estados.ENVIADA else None,
+                    form2b_fecha_completado=envio_date if form_estado == estados.ENVIADA else None,
+                    fecha_envio=envio_date if target_status != estados.BORRADOR else None,
+                    comentarios_admin='Documentación incompleta, favor adjuntar certificados.' if target_status in (estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION) else '',
+                    fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == estados.REQUIERE_SUBSANACION else None,
                 )
                 created_count += 1
 
