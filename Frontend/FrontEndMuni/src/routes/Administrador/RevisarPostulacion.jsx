@@ -292,13 +292,15 @@ const RevisarPostulacion = () => {
       try {
           Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
 
-          await adminAPI.evaluatePostulacion(id, {
-              accion: decisionModalConfig.accion,
-              unlock_form2a: isRechazo ? false : unlock2A,
-              unlock_form2b: isRechazo ? false : unlock2B,
-              observaciones: isRechazo ? undefined : fieldIssues,
-              comentarios: finalComments.trim()
-          });
+          await adminAPI.evaluatePostulacion(id, isRechazo
+              ? { accion: 'rechazar', comentarios: finalComments.trim() }
+              : {
+                  accion: 'subsanar',
+                  unlock_form2a: unlock2A,
+                  unlock_form2b: unlock2B,
+                  observaciones: fieldIssues,
+                  comentarios: finalComments.trim()
+              });
 
           setDecisionModalConfig({ isOpen: false, accion: null });
           

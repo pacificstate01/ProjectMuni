@@ -147,8 +147,9 @@ export const adminAPI = {
   },
   getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`),
   evaluatePostulacion: (id, data) => {
-    // If it is a correction request (has checkboxes), use the specific endpoint
-    if (data.accion === "subsanar" || data.unlock_form2a !== undefined) {
+    // Route strictly by action: a rejection must never reach the correction
+    // endpoint, even if it carries unlock flags.
+    if (data.accion === "subsanar") {
       return adminApi.post(`/postulaciones/${id}/solicitar-correccion/`, {
         unlock_form2a: data.unlock_form2a,
         unlock_form2b: data.unlock_form2b,
