@@ -148,6 +148,7 @@ export const adminAPI = {
   },
   getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`),
   getHistorial: (id) => adminApi.get(`/postulaciones/${id}/historial/`),
+  anularPostulacion: (id, motivo) => adminApi.post(`/postulaciones/${id}/anular/`, { motivo }),
   evaluatePostulacion: (id, data) => {
     // Route strictly by action: a rejection must never reach the correction
     // endpoint, even if it carries unlock flags.

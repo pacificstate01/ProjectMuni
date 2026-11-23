@@ -59,3 +59,38 @@ def form2b(titulo, monto):
             {'detalle': 'Gasto', 'cantidad': '1', 'precioUnitario': str(monto), 'valorTotal': str(monto)}]}],
             'incluyeServiciosHonorarios': False},
     }
+
+
+def postulacion(usuario, concurso, estado, fecha_envio=None, fecha_creacion=None, comentarios='', **campos):
+    """
+    A demo postulación in any state that satisfies the DB integrity constraints
+    (submission date and folio once sent, evaluator on a verdict, ...). It is
+    created as a draft and moved with a single UPDATE: fecha_creacion is
+    auto_now_add and the constraints are checked on the final row. Only for
+    the DEBUG seed scripts: real state changes go through the state machine.
+    """
+    from datetime import timedelta
+    from django.db import transaction
+    from django.utils import timezone
+    from backend import estados
+    from backend.maquina_estados import usuario_sistema
+    from backend.models import Postulacion
+
+    with transaction.atomic():
+        p = Postulacion.objects.create(usuario=usuario, concurso=concurso)
+        if fecha_creacion:
+            campos['fecha_creacion'] = fecha_creacion
+        if estado != estados.BORRADOR:
+            fecha_envio = fecha_envio or timezone.now()
+            campos.update(estado=estado, fecha_envio=fecha_envio, comentarios_admin=comentarios,
+                          fecha_creacion=min(campos.get('fecha_creacion', p.fecha_creacion), fecha_envio))
+            if estado in estados.ENVIADOS:
+                campos['codigo_folio'] = Postulacion.generate_folio(concurso)
+            if estado == estados.REQUIERE_SUBSANACION or estado in estados.RESUELTOS:
+                campos.update(evaluado_por=usuario_sistema(), fecha_evaluacion=fecha_envio + timedelta(days=1))
+            if estado == estados.REQUIERE_SUBSANACION:
+                campos['fecha_subsanacion'] = fecha_envio + timedelta(days=1)
+        if campos:
+            Postulacion.objects.filter(pk=p.pk).update(**campos)
+            p.refresh_from_db()
+    return p

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import { ESTADOS, etiquetaEstado } from "../../constants/estados";
+import { ESTADOS, ANULABLES, etiquetaEstado, anularConMotivo } from "../../constants/estados";
 import Swal from 'sweetalert2';
 
 const AdminDashboard = () => {
@@ -493,13 +493,14 @@ const AdminDashboard = () => {
                   </h2>
 
                   {/* Status Filter Cards */}
-                  <div className="grid grid-cols-5 gap-2 mb-6">
+                  <div className="grid grid-cols-6 gap-2 mb-6">
                     {[
                       { key: ESTADOS.ENVIADA, label: etiquetaEstado(ESTADOS.ENVIADA), baseColor: 'yellow' },
                       { key: ESTADOS.EN_REVISION, label: etiquetaEstado(ESTADOS.EN_REVISION), baseColor: 'purple' },
                       { key: ESTADOS.REQUIERE_SUBSANACION, label: etiquetaEstado(ESTADOS.REQUIERE_SUBSANACION), baseColor: 'orange' },
                       { key: ESTADOS.ADMISIBLE, label: etiquetaEstado(ESTADOS.ADMISIBLE), baseColor: 'green' },
                       { key: ESTADOS.NO_ADMISIBLE, label: etiquetaEstado(ESTADOS.NO_ADMISIBLE), baseColor: 'red' },
+                      { key: ESTADOS.ANULADA, label: etiquetaEstado(ESTADOS.ANULADA), baseColor: 'gray' },
                     ].map((card) => {
                       const count = postulaciones.filter((p) => p.estado === card.key).length;
                       
@@ -587,7 +588,8 @@ const AdminDashboard = () => {
                                       [ESTADOS.EN_REVISION]: "bg-purple-100 text-purple-800",
                                       [ESTADOS.REQUIERE_SUBSANACION]: "bg-orange-100 text-orange-800",
                                       [ESTADOS.ADMISIBLE]: "bg-green-100 text-green-800",
-                                      [ESTADOS.NO_ADMISIBLE]: "bg-red-100 text-red-800"
+                                      [ESTADOS.NO_ADMISIBLE]: "bg-red-100 text-red-800",
+                                      [ESTADOS.ANULADA]: "bg-gray-200 text-gray-700 line-through"
                                     }[postulacion.estado] || "bg-gray-100 text-gray-800"
                                   }`}
                                 >
@@ -595,14 +597,28 @@ const AdminDashboard = () => {
                                 </span>
                               </div>
                             </div>
-                            <button
-                              onClick={() =>
-                                handleReviewPostulacion(postulacion.id)
-                              }
-                              className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm"
-                            >
-                              Revisar
-                            </button>
+                            <div className="flex gap-2">
+                              {(adminUser?.is_superuser || adminUser?.can_create_admins) &&
+                                ANULABLES.includes(postulacion.estado) && (
+                                <button
+                                  onClick={async () => {
+                                    if (await anularConMotivo(Swal, adminAPI, postulacion.id)) loadDashboardData();
+                                  }}
+                                  className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-2 rounded text-sm"
+                                  title="Solo Inspector-Jefe"
+                                >
+                                  Anular
+                                </button>
+                              )}
+                              <button
+                                onClick={() =>
+                                  handleReviewPostulacion(postulacion.id)
+                                }
+                                className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm"
+                              >
+                                Revisar
+                              </button>
+                            </div>
                           </div>
                         </div>
                       ))}

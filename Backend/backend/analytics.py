@@ -103,6 +103,7 @@ def analytics_dashboard(request):
     no_admisibles = base_qs.filter(estado=estados.NO_ADMISIBLE).count()
     requiere_subsanacion = base_qs.filter(estado=estados.REQUIERE_SUBSANACION).count()
     enviadas = base_qs.filter(estado=estados.ENVIADA).count()
+    anuladas = base_qs.filter(estado=estados.ANULADA).count()
 
     # Average review time (from fecha_envio to fecha_actualizacion for resolved postulaciones)
     resolved = base_qs.filter(
@@ -146,6 +147,8 @@ def analytics_dashboard(request):
         'tasa_subsanacion': pct(requiere_subsanacion),
         'tasa_borrador': pct(borrador),
         'tasa_en_revision': pct(en_revision),
+        'anuladas': anuladas,
+        'tasa_anuladas': pct(anuladas),
         'promedio_revision_dias': avg_review_days,
         'usuarios_activos_30d': active_users,
         'total_usuarios': User.objects.count(),
@@ -173,6 +176,7 @@ def postulaciones_por_concurso(request):
         admisibles=Count('id', filter=Q(estado=estados.ADMISIBLE)),
         no_admisibles=Count('id', filter=Q(estado=estados.NO_ADMISIBLE)),
         requiere_subsanacion=Count('id', filter=Q(estado=estados.REQUIERE_SUBSANACION)),
+        anuladas=Count('id', filter=Q(estado=estados.ANULADA)),
     ).order_by('-total')
 
     result = []
@@ -188,6 +192,7 @@ def postulaciones_por_concurso(request):
                 'admisibles': c['admisibles'],
                 'no_admisibles': c['no_admisibles'],
                 'requiere_subsanacion': c['requiere_subsanacion'],
+                'anuladas': c['anuladas'],
             })
     return Response(result)
 

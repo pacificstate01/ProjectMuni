@@ -83,26 +83,19 @@ def create_dummy_data():
         selected_users = random.sample(users, num_postulaciones)
         
         for user in selected_users:
-            # borrador, enviada, en_revision, requiere_subsanacion, admisible, no_admisible
-            estado = random.choices(estados_posibles, weights=[15, 20, 15, 10, 30, 10])[0]
+            # borrador, enviada, en_revision, requiere_subsanacion, admisible, no_admisible, anulada
+            estado = random.choices(estados_posibles, weights=[15, 20, 15, 10, 30, 10, 3])[0]
             
             # Postulacion dates
             dias_atras = random.randint(1, 100)
             fecha_creacion = timezone.now() - timedelta(days=dias_atras)
             fecha_envio = fecha_creacion + timedelta(days=random.randint(1, 5)) if estado != estados.BORRADOR else None
             
-            postulacion, created = Postulacion.objects.get_or_create(
-                concurso=concurso,
-                usuario=user,
-                defaults={
-                    'estado': estado,
-                    'fecha_creacion': fecha_creacion,
-                    'fecha_envio': fecha_envio
-                }
-            )
-            # Update auto_now_add via ORM update hack to force past dates
-            Postulacion.objects.filter(id=postulacion.id).update(fecha_creacion=fecha_creacion)
-            
+            postulacion = Postulacion.objects.filter(concurso=concurso, usuario=user).first()
+            if postulacion is None:
+                postulacion = datos_ejemplo.postulacion(user, concurso, estado, fecha_envio=fecha_envio,
+                                                        fecha_creacion=fecha_creacion)
+
             # 4. Generate Associated Forms
             form_type = random.choice(['2A', '2B'])
             

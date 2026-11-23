@@ -96,3 +96,11 @@ def resultado(postulacion):
             f"Motivo:\n{postulacion.comentarios_admin}"
         )
     _enviar(postulacion, asunto, cuerpo + f"\n\nPuede ver el detalle en {settings.FRONTEND_URL}")
+
+
+def anulada(postulacion):
+    _enviar(postulacion, "Postulación anulada", (
+        f"Su postulación al concurso \"{postulacion.concurso.nombre}\" fue anulada por la municipalidad.\n\n"
+        f"Motivo:\n{postulacion.comentarios_admin}\n\n"
+        f"Puede ver el detalle en {settings.FRONTEND_URL}"
+    ))

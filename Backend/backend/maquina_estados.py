@@ -1,13 +1,15 @@
 """
 The ONLY code allowed to change Postulacion.estado.
 
-cambiar_estado() validates the change against estados.TRANSICIONES, locks the
-postulación row (select_for_update) so two simultaneous decisions can't both
-win, updates the fields tied to the new state, writes a HistorialEstado row and
-schedules the applicant's email after the transaction commits.
+cambiar_estado() validates the change against estados.TRANSICIONES (and the
+role / reason some states require), locks the postulación row
+(select_for_update) so two simultaneous decisions can't both win, updates the
+fields tied to the new state, writes a HistorialEstado row and schedules the
+applicant's email after the transaction commits.
 """
 import logging
 
+from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -16,9 +18,25 @@ from .models import HistorialEstado, Postulacion
 
 logger = logging.getLogger(__name__)
 
+SISTEMA_EMAIL = 'sistema@sistema.invalid'
 
-class TransicionInvalida(Exception):
+
+class ErrorDeDominio(Exception):
+    """Base of the state machine errors; the API maps each one to its HTTP status."""
+    http_status = 400
+
+
+class PermisoInsuficiente(ErrorDeDominio):
+    http_status = 403
+
+
+class MotivoObligatorio(ErrorDeDominio):
+    http_status = 400
+
+
+class TransicionInvalida(ErrorDeDominio):
     """The requested change is not allowed from the postulación's current state."""
+    http_status = 409
 
     def __init__(self, estado_actual, estado_nuevo):
         self.estado_actual = estado_actual
@@ -29,18 +47,41 @@ class TransicionInvalida(Exception):
         )
 
 
+def usuario_sistema():
+    """
+    Inactive technical user recorded as evaluado_por when the system closes a
+    postulación without a known reviewer (the DB requires a verdict to have an
+    evaluator). It can't log in. History rows still use usuario=None.
+    """
+    user, _ = get_user_model().objects.get_or_create(
+        email=SISTEMA_EMAIL,
+        defaults={'username': 'sistema', 'is_active': False, 'primer_nombre': 'Sistema', 'password': '!'},
+    )
+    return user
+
+
+def es_inspector_jefe(usuario):
+    return bool(usuario) and (usuario.is_superuser or getattr(usuario, 'can_create_admins', False))
+
+
 def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estados.ORIGEN_MANUAL,
                    observaciones=None, desbloquear=()):
     """
     Moves `postulacion` to `nuevo_estado` and returns the updated instance (the
     passed object is refreshed too). Raises TransicionInvalida if the state
-    machine doesn't allow it, evaluated on the row as locked, not as loaded.
+    machine doesn't allow it, evaluated on the row as locked, not as loaded;
+    PermisoInsuficiente / MotivoObligatorio for anulación.
 
     - observaciones / desbloquear: only for requiere_subsanacion (field-level
       observations and the form keys to unlock).
     - usuario: None for the system (scheduled command).
     """
     motivo = (motivo or '').strip()
+    if nuevo_estado in estados.REQUIEREN_JEFE and not es_inspector_jefe(usuario):
+        raise PermisoInsuficiente('Solo un Inspector-Jefe puede anular una postulación.')
+    if nuevo_estado in estados.REQUIEREN_MOTIVO and not motivo:
+        raise MotivoObligatorio('Debe indicar el motivo de la anulación.')
+
     with transaction.atomic():
         p = Postulacion.objects.select_for_update().get(pk=postulacion.pk)
         anterior = p.estado
@@ -65,11 +106,16 @@ def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estad
         elif nuevo_estado in estados.RESUELTOS:
             if origen == estados.ORIGEN_SISTEMA_VENCIMIENTO:
                 p.comentarios_admin = f'{p.comentarios_admin}\n{motivo}'.strip()
+                # The verdict keeps the reviewer who asked for the corrections
+                p.fecha_evaluacion = ahora
+                p.evaluado_por = p.evaluado_por or usuario_sistema()
             else:
                 p.evaluado_por = usuario
                 p.fecha_evaluacion = ahora
                 if motivo:
                     p.comentarios_admin = motivo
+        elif nuevo_estado == estados.ANULADA:
+            p.comentarios_admin = motivo
 
         if nuevo_estado == estados.ENVIADA:
             _guardar_con_folio(p)
@@ -103,6 +149,9 @@ def _notificar(postulacion, nuevo_estado, es_reenvio):
         notificaciones.subsanacion_solicitada(postulacion)
     elif nuevo_estado in estados.RESUELTOS:
         notificaciones.resultado(postulacion)
+    elif nuevo_estado == estados.ANULADA and postulacion.fecha_envio:
+        # A draft that was never submitted doesn't get an email
+        notificaciones.anulada(postulacion)
 
 
 def _guardar_con_folio(postulacion, intentos=3):

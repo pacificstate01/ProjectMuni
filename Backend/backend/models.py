@@ -32,7 +32,13 @@ class Concurso(models.Model):
     
     class Meta:
         ordering = ['-fecha_creacion']
-    
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fecha_cierre__gte=models.F('fecha_apertura')),
+                name='concurso_cierre_despues_de_apertura',
+            ),
+        ]
+
     def clean(self):
         from django.core.exceptions import ValidationError
         if self.fecha_cierre and self.fecha_apertura and self.fecha_cierre <= self.fecha_apertura:
@@ -56,6 +62,30 @@ class Concurso(models.Model):
         return self.postulaciones.count()
 
 
+class BorradoNoPermitido(Exception):
+    """Only empty drafts can be physically deleted; anything else is annulled instead."""
+
+
+class PostulacionQuerySet(models.QuerySet):
+    def delete(self):
+        """Bulk delete goes through the same rule as a single delete (e.g. admin actions)."""
+        total = 0
+        for postulacion in self:
+            total += postulacion.delete()[0]
+        return total, {self.model._meta.label: total}
+
+    def eliminar_datos_de_prueba(self):
+        """
+        Physical delete WITHOUT the rules, for the DEBUG-only seed command. Never
+        call it from application code.
+        """
+        from subvencion.models import Form2ASubmission, Form2BSubmission
+        Form2ASubmission.objects.filter(postulacion__in=self).delete()
+        Form2BSubmission.objects.filter(postulacion__in=self).delete()
+        HistorialEstado.objects.filter(postulacion__in=self).delete()
+        return super().delete()
+
+
 class Postulacion(models.Model):
     ESTADOS_POSTULACION = estados.ESTADOS_POSTULACION
 
@@ -63,12 +93,12 @@ class Postulacion(models.Model):
     
     concurso = models.ForeignKey(
         Concurso, 
-        on_delete=models.CASCADE, 
-        related_name='postulaciones'  
+        on_delete=models.PROTECT,  # can't be deleted while it has postulaciones
+        related_name='postulaciones'
     )
     usuario = models.ForeignKey(
         User, 
-        on_delete=models.CASCADE, 
+        on_delete=models.PROTECT,  # can't be deleted while it has postulaciones
         related_name='postulaciones'
     )
     
@@ -123,9 +153,48 @@ class Postulacion(models.Model):
     fecha_evaluacion = models.DateTimeField(null=True, blank=True)
     
     
+    objects = PostulacionQuerySet.as_manager()
+
     class Meta:
         ordering = ['-fecha_creacion']
         unique_together = ['concurso', 'usuario']  # One user can only apply once per concurso
+        # usuario and evaluado_por already have their foreign-key index
+        indexes = [
+            models.Index(fields=['concurso', 'estado'], name='postulacion_concurso_estado'),
+            models.Index(fields=['fecha_envio'], name='postulacion_fecha_envio'),
+            models.Index(fields=['estado', 'fecha_envio'], name='postulacion_estado_envio'),
+        ]
+        constraints = [
+            # Sent at least once <=> has a submission date (a draft never has one;
+            # an anulada may or may not, depending on when it was annulled)
+            models.CheckConstraint(
+                condition=(
+                    models.Q(estado=estados.BORRADOR, fecha_envio__isnull=True)
+                    | models.Q(estado__in=sorted(estados.ENVIADOS), fecha_envio__isnull=False)
+                    | models.Q(estado=estados.ANULADA)
+                ),
+                name='postulacion_fecha_envio_segun_estado',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(estado=estados.REQUIERE_SUBSANACION) | models.Q(fecha_subsanacion__isnull=False),
+                name='postulacion_subsanacion_con_fecha',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(estado__in=sorted(estados.RESUELTOS))
+                    | models.Q(evaluado_por__isnull=False, fecha_evaluacion__isnull=False)
+                ),
+                name='postulacion_dictamen_con_evaluador',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(estado__in=sorted(estados.ENVIADOS)) | models.Q(codigo_folio__isnull=False),
+                name='postulacion_enviada_con_folio',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fecha_envio__isnull=True) | models.Q(fecha_envio__gte=models.F('fecha_creacion')),
+                name='postulacion_envio_despues_de_creacion',
+            ),
+        ]
     
     def __str__(self):
         folio = f" [{self.codigo_folio}]" if self.codigo_folio else ""
@@ -186,6 +255,34 @@ class Postulacion(models.Model):
         return self.completa and estados.puede_pasar(self.estado, estados.ENVIADA, estados.ORIGEN_ENVIO)
 
     FORM_KEYS = ('form2a', 'form2b')
+
+    @property
+    def es_borrador_vacio(self):
+        """A draft whose forms weren't started or have no data in any step."""
+        if self.estado != estados.BORRADOR:
+            return False
+        for form_key in self.FORM_KEYS:
+            form = self.formulario(form_key)
+            if form is not None and any(getattr(form, f'paso{n}_data', None) for n in range(1, 8)):
+                return False
+        return True
+
+    def delete(self, *args, **kwargs):
+        """
+        Only empty drafts can be deleted (with their empty forms and history);
+        any other postulación is kept for the record and must be annulled.
+        """
+        from django.db import transaction
+        if not self.es_borrador_vacio:
+            raise BorradoNoPermitido(
+                'Solo se pueden eliminar borradores sin datos. Una postulación con datos o ya enviada se anula.')
+        with transaction.atomic():
+            for form_key in self.FORM_KEYS:
+                form = self.formulario(form_key)
+                if form is not None:
+                    form.delete()
+            self.historial.all().delete()
+            return super().delete(*args, **kwargs)
 
     @classmethod
     def iniciar(cls, usuario, concurso):

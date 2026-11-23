@@ -16,6 +16,7 @@ const STATUS_COLORS = {
   [ESTADOS.ADMISIBLE]: "#10B981",            // Emerald 500 (Clean green)
   [ESTADOS.NO_ADMISIBLE]: "#F43F5E",         // Rose 500 (Soft red)
   [ESTADOS.REQUIERE_SUBSANACION]: "#8B5CF6", // Violet 500 (Distinct purple)
+  [ESTADOS.ANULADA]: "#9CA3AF",              // Gray 400 (Withdrawn)
 };
 
 const AnalyticsDashboard = () => {
@@ -510,7 +511,7 @@ const AnalyticsDashboard = () => {
             <ResponsiveContainer width="100%" height={340}>
               <BarChart 
                 data={[...porConcurso].map((c) => {
-                  const total = (c.enviadas || 0) + (c.en_revision || 0) + (c.admisibles || 0) + (c.no_admisibles || 0) + (c.requiere_subsanacion || 0) + (c.borrador || 0);
+                  const total = (c.enviadas || 0) + (c.en_revision || 0) + (c.admisibles || 0) + (c.no_admisibles || 0) + (c.requiere_subsanacion || 0) + (c.anuladas || 0) + (c.borrador || 0);
                   const shortName = c.nombre.length > 25 ? c.nombre.slice(0, 25) + "…" : c.nombre;
                   return { ...c, total, shortName };
                 }).sort((a, b) => b.total - a.total)} 
@@ -535,6 +536,7 @@ const AnalyticsDashboard = () => {
                 <Bar dataKey="admisibles" stackId="a" fill={STATUS_COLORS[ESTADOS.ADMISIBLE]} name={etiquetaEstado(ESTADOS.ADMISIBLE)} />
                 <Bar dataKey="no_admisibles" stackId="a" fill={STATUS_COLORS[ESTADOS.NO_ADMISIBLE]} name={etiquetaEstado(ESTADOS.NO_ADMISIBLE)} />
                 <Bar dataKey="requiere_subsanacion" stackId="a" fill={STATUS_COLORS[ESTADOS.REQUIERE_SUBSANACION]} name={etiquetaEstado(ESTADOS.REQUIERE_SUBSANACION)} />
+                <Bar dataKey="anuladas" stackId="a" fill={STATUS_COLORS[ESTADOS.ANULADA]} name={etiquetaEstado(ESTADOS.ANULADA)} />
                 <Bar dataKey="borrador" stackId="a" fill={STATUS_COLORS[ESTADOS.BORRADOR]} name={etiquetaEstado(ESTADOS.BORRADOR)} radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>

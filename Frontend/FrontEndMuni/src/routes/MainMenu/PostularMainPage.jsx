@@ -173,6 +173,7 @@ const PostularMainPage = () => {
   const getBannerConfig = (estado) => {
     switch(estado) {
       case ESTADOS.REQUIERE_SUBSANACION: return { bg: 'bg-orange-50', border: 'border-orange-200', text: 'text-orange-800', title: '⚠ Requiere subsanación' };
+      case ESTADOS.ANULADA: return { bg: 'bg-gray-50', border: 'border-gray-300', text: 'text-gray-800', title: '⛔ Postulación anulada' };
       case ESTADOS.NO_ADMISIBLE: return { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-800', title: '❌ Postulación no admisible' };
       case ESTADOS.ADMISIBLE: return { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-800', title: '✅ Postulación admisible' };
       case ESTADOS.EN_REVISION: return { bg: 'bg-purple-50', border: 'border-purple-200', text: 'text-purple-800', title: '🔍 En revisión' };
@@ -238,7 +239,7 @@ const PostularMainPage = () => {
                     }
                 </p>
                 
-                {(existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION || existingPostulacion.estado === ESTADOS.NO_ADMISIBLE) && existingPostulacion.comentarios_admin && (
+                {[ESTADOS.REQUIERE_SUBSANACION, ESTADOS.NO_ADMISIBLE, ESTADOS.ANULADA].includes(existingPostulacion.estado) && existingPostulacion.comentarios_admin && (
                     <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
                         <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del Inspector:</p>
                         <p className="text-sm text-gray-800 whitespace-pre-wrap">{existingPostulacion.comentarios_admin}</p>

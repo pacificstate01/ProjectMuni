@@ -363,6 +363,7 @@ const ListaPostulaciones = () => {
       [ESTADOS.EN_REVISION]: "bg-purple-100 text-purple-800",
       [ESTADOS.ADMISIBLE]: "bg-green-100 text-green-800",
       [ESTADOS.NO_ADMISIBLE]: "bg-red-100 text-red-800",
+      [ESTADOS.ANULADA]: "bg-gray-200 text-gray-700",
       [EN_PROCESO]: "bg-blue-100 text-blue-800",
     };
     const textos = { [EN_PROCESO]: "En Proceso", [NO_INICIADA]: "No Iniciada" };
@@ -740,6 +741,8 @@ const ListaPostulaciones = () => {
                                 ? "bg-yellow-500"
                                 : item.estado === ESTADOS.ADMISIBLE
                                 ? "bg-green-500"
+                                : item.estado === ESTADOS.ANULADA
+                                ? "bg-gray-400"
                                 : item.estado === ESTADOS.NO_ADMISIBLE
                                 ? "bg-red-500"
                                 : "bg-blue-500"
@@ -805,7 +808,7 @@ const ListaPostulaciones = () => {
                                   ? "Continuar Postulación"
                                   : "Completar Postulación"}
                               </button>
-                            ) : PRESENTADOS.includes(item.estado) ? (
+                            ) : PRESENTADOS.includes(item.estado) || item.estado === ESTADOS.ANULADA ? (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
                                 className="block w-full text-center bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-lg border border-gray-200 transition-colors text-sm"

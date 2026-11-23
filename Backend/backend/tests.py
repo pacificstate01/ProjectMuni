@@ -21,9 +21,10 @@ def crear_postulacion(usuario, concurso, estado=estados.BORRADOR, completados=Tr
     (dict) or False to leave that form unstarted. Returns (postulacion, form2a, form2b).
     """
     from subvencion.models import Form2ASubmission, Form2BSubmission
-    postulacion = Postulacion.objects.create(
-        usuario=usuario, concurso=concurso, estado=estado,
-        form2a_completado=completados, form2b_completado=completados, **campos,
+    from subvencion import datos_ejemplo
+    # Coherent with the DB constraints (submission date, folio, evaluator...) for any state
+    postulacion = datos_ejemplo.postulacion(
+        usuario, concurso, estado, form2a_completado=completados, form2b_completado=completados, **campos,
     )
     f2a = Form2ASubmission.objects.create(postulacion=postulacion, **(form2a or {})) if form2a is not False else None
     f2b = Form2BSubmission.objects.create(postulacion=postulacion, **(form2b or {})) if form2b is not False else None
@@ -346,6 +347,12 @@ class ReglasDeNegocioTestCase(TestCase):
         Postulacion.objects.filter(usuario=self.vecino, concurso=self.concurso).update(**campos)
         return self.postulacion
 
+    def _como_subsanacion(self, **campos):
+        """Puts the borrador straight in requiere_subsanacion, with what the DB requires of a sent one."""
+        hace = timezone.now() - timezone.timedelta(days=16)
+        return self._ajustar(estado=estados.REQUIERE_SUBSANACION, fecha_envio=timezone.now(),
+                             codigo_folio='PO9999001', fecha_subsanacion=hace, **campos)
+
     def _submit(self):
         self.client.force_authenticate(self.vecino)
         return self.client.post('/api/postulaciones/submit_postulacion/', {'concurso_id': self.concurso.id}, format='json')
@@ -421,7 +428,7 @@ class ReglasDeNegocioTestCase(TestCase):
         self.assertEqual(self.postulacion.codigo_folio, folio)  # the folio doesn't change on re-submission
 
     def test_subsanacion_vencida_no_se_puede_reenviar(self):
-        self._ajustar(estado=estados.REQUIERE_SUBSANACION, fecha_subsanacion=timezone.now() - timezone.timedelta(days=16))
+        self._como_subsanacion()
         response = self._submit()
         self.assertEqual(response.status_code, 400)
         self.assertIn('plazo', response.data['error'])
@@ -429,8 +436,7 @@ class ReglasDeNegocioTestCase(TestCase):
     def test_comando_vencimiento_declara_no_admisible_y_bloquea_formularios(self):
         from django.core.management import call_command
         from io import StringIO
-        self._ajustar(estado=estados.REQUIERE_SUBSANACION, form2a_completado=False,
-                      fecha_subsanacion=timezone.now() - timezone.timedelta(days=16))
+        self._como_subsanacion(form2a_completado=False)
         self.assertTrue(self.postulacion.formulario_editable('form2a'))
         call_command('expire_subsanaciones', stdout=StringIO())
         self.assertEqual(self.postulacion.estado, estados.NO_ADMISIBLE)
@@ -908,6 +914,9 @@ class MaquinaDeEstadosTestCase(TestCase):
             (e.EN_REVISION, e.NO_ADMISIBLE, M),
             (e.REQUIERE_SUBSANACION, e.ENVIADA, S),
             (e.REQUIERE_SUBSANACION, e.NO_ADMISIBLE, V),
+            (e.BORRADOR, e.ANULADA, M),
+            (e.ENVIADA, e.ANULADA, M),
+            (e.REQUIERE_SUBSANACION, e.ANULADA, M),
         }
         todos = [valor for valor, _ in e.ESTADOS_POSTULACION]
         origenes = [valor for valor, _ in e.ORIGENES]
@@ -916,7 +925,7 @@ class MaquinaDeEstadosTestCase(TestCase):
                 for origen in origenes:
                     self.assertEqual(e.puede_pasar(actual, nuevo, origen), (actual, nuevo, origen) in permitidas,
                                      (actual, nuevo, origen))
-        for final in (e.ADMISIBLE, e.NO_ADMISIBLE):
+        for final in e.FINALES:
             self.assertEqual(e.TRANSICIONES[final], {})
 
     def test_registra_historial_y_campos_asociados(self):
@@ -1363,3 +1372,212 @@ class DatosDeEjemploTestCase(TestCase):
         from subvencion import datos_ejemplo, esquemas
         self.assertEqual(esquemas.errores_formulario('form2a', datos_ejemplo.form2a('Club Deportivo', 1500000), completo=True), {})
         self.assertEqual(esquemas.errores_formulario('form2b', datos_ejemplo.form2b('Proyecto', 1500000), completo=True), {})
+
+
+class IntegridadBaseDeDatosTestCase(TestCase):
+    """The database itself rejects postulaciones whose fields contradict their state."""
+
+    def setUp(self):
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+
+    def _viola(self, nombre_restriccion, **campos):
+        from django.db import IntegrityError, transaction
+        p = Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso)
+        with self.assertRaisesMessage(IntegrityError, nombre_restriccion), transaction.atomic():
+            Postulacion.objects.filter(pk=p.pk).update(**campos)
+        p.delete()
+
+    def test_cada_restriccion(self):
+        # After the rows' creation, so each case breaks exactly one constraint (PostgreSQL
+        # and SQLite may report a different one first when a row breaks several)
+        ahora = timezone.now() + timezone.timedelta(hours=1)
+        enviada = dict(fecha_envio=ahora, codigo_folio='PO2611900')
+        self._viola('postulacion_fecha_envio_segun_estado', estado=estados.BORRADOR, fecha_envio=ahora)
+        self._viola('postulacion_fecha_envio_segun_estado', estado=estados.ENVIADA, codigo_folio='PO2611901')
+        self._viola('postulacion_subsanacion_con_fecha', estado=estados.REQUIERE_SUBSANACION, **enviada)
+        self._viola('postulacion_dictamen_con_evaluador', estado=estados.ADMISIBLE, fecha_evaluacion=ahora, **enviada)
+        self._viola('postulacion_enviada_con_folio', estado=estados.EN_REVISION, fecha_envio=ahora)
+        self._viola('postulacion_envio_despues_de_creacion', estado=estados.ENVIADA, codigo_folio='PO2611902',
+                    fecha_envio=ahora - timezone.timedelta(days=30))
+
+    def test_anulada_desde_borrador_no_exige_envio(self):
+        p = Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso)
+        Postulacion.objects.filter(pk=p.pk).update(estado=estados.ANULADA)  # no fecha_envio / folio: allowed
+
+    def test_concurso_cierre_antes_de_apertura(self):
+        from django.db import IntegrityError
+        with self.assertRaisesMessage(IntegrityError, 'concurso_cierre_despues_de_apertura'):
+            Concurso.objects.create(nombre='X', descripcion='d', fecha_apertura=timezone.now(),
+                                    fecha_cierre=timezone.now() - timezone.timedelta(days=1))
+
+
+class AnulacionYBorradoTestCase(TestCase):
+    """Anulada: final, Inspector-Jefe only, reason required. Only empty drafts can be deleted."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        self.jefe = User.objects.create_user(username='jefe', email='j@example.com', password='x', rut='4')
+        self.jefe.is_inspector = True
+        self.jefe.can_create_admins = True
+        self.jefe.save()
+        self.concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+
+    def _anular(self, postulacion, usuario, motivo='Duplicada'):
+        self.client.force_authenticate(usuario)
+        return self.client.post(f'/api/postulaciones/{postulacion.id}/anular/', {'motivo': motivo}, format='json')
+
+    def test_jefe_anula_con_motivo_y_queda_en_el_historial(self):
+        from django.core import mail
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self._anular(p, self.jefe, motivo='Postulación duplicada')
+        self.assertEqual(response.status_code, 200, response.content)
+        p.refresh_from_db()
+        self.assertEqual(p.estado, estados.ANULADA)
+        fila = p.historial.last()
+        self.assertEqual((fila.estado_nuevo, fila.usuario, fila.motivo), (estados.ANULADA, self.jefe, 'Postulación duplicada'))
+        self.assertIn('anulada', mail.outbox[-1].subject)
+        # Final: nothing else is possible
+        self.assertEqual(self._anular(p, self.jefe).status_code, 409)
+
+    def test_reglas_de_anulacion(self):
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        self.assertEqual(self._anular(p, self.inspector).status_code, 403)   # not a jefe
+        self.assertEqual(self._anular(p, self.jefe, motivo='  ').status_code, 400)  # reason required
+        p.refresh_from_db()
+        self.assertEqual(p.estado, estados.ENVIADA)
+        for estado in (estados.EN_REVISION, estados.ADMISIBLE, estados.NO_ADMISIBLE):
+            otro = User.objects.create_user(username=estado, email=f'{estado}@example.com', password='x')
+            q, _, _ = crear_postulacion(otro, self.concurso, estado=estado)
+            self.assertEqual(self._anular(q, self.jefe).status_code, 409, estado)
+
+    def test_anular_un_borrador_sin_enviar(self):
+        p, _, _ = crear_postulacion(self.vecino, self.concurso)
+        self.assertEqual(self._anular(p, self.jefe).status_code, 200)
+        p.refresh_from_db()
+        self.assertEqual(p.estado, estados.ANULADA)
+        self.assertIsNone(p.fecha_envio)
+
+    def test_borrado_fisico(self):
+        from django.db.models import ProtectedError
+        from backend.models import BorradoNoPermitido
+        enviada, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        with self.assertRaises(BorradoNoPermitido):
+            enviada.delete()
+        with self.assertRaises(BorradoNoPermitido):
+            Postulacion.objects.filter(pk=enviada.pk).delete()  # bulk delete follows the same rule
+        with self.assertRaises(ProtectedError):
+            self.concurso.delete()  # PROTECT: a concurso with postulaciones stays
+        self.assertTrue(Postulacion.objects.filter(pk=enviada.pk).exists())
+
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x')
+        con_datos, _, _ = crear_postulacion(otro, self.concurso, form2a={'paso1_data': {'institucion': 'X'}})
+        with self.assertRaises(BorradoNoPermitido):
+            con_datos.delete()
+
+        tercero = User.objects.create_user(username='tercero', email='t@example.com', password='x')
+        vacio, _ = Postulacion.iniciar(tercero, self.concurso)  # has a history row
+        from subvencion.models import Form2ASubmission
+        Form2ASubmission.objects.create(postulacion=vacio)  # started but empty form
+        vacio.delete()
+        self.assertFalse(Postulacion.objects.filter(pk=vacio.pk).exists())
+
+    def test_vencimiento_conserva_al_revisor_o_usa_sistema(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from backend.maquina_estados import SISTEMA_EMAIL
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.REQUIERE_SUBSANACION)
+        hace = timezone.now() - timezone.timedelta(days=16)
+        Postulacion.objects.filter(pk=p.pk).update(fecha_subsanacion=hace, evaluado_por=self.inspector)
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x')
+        q, _, _ = crear_postulacion(otro, self.concurso, estado=estados.REQUIERE_SUBSANACION)
+        Postulacion.objects.filter(pk=q.pk).update(fecha_subsanacion=hace)
+        call_command('expire_subsanaciones', stdout=StringIO())
+        p.refresh_from_db()
+        q.refresh_from_db()
+        self.assertEqual((p.estado, p.evaluado_por), (estados.NO_ADMISIBLE, self.inspector))
+        self.assertEqual(q.estado, estados.NO_ADMISIBLE)
+        self.assertEqual(q.evaluado_por.email, SISTEMA_EMAIL)
+        self.assertFalse(q.evaluado_por.is_active)
+
+
+class MigracionReparacionIntegridadTestCase(TransactionTestCase):
+    """backend 0016 repairs incoherent rows so 0017 can add the constraints, and reports them."""
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_repara_y_reporta(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        apps = self._migrar([('backend', '0015_columnas_promovidas')])
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d', tipo='ordinario')
+        hace = timezone.now() - timezone.timedelta(days=40)
+        casos = {}
+        for nombre, estado, extra in [
+            ('admisible_sin_nada', 'admisible', {'fecha_envio': hace}),
+            # fecha_envio clearly after the row's creation, so only the missing fecha_subsanacion is repaired
+            ('subsanacion_sin_fecha', 'requiere_subsanacion', {'fecha_envio': timezone.now() + timezone.timedelta(hours=1)}),
+            ('enviada_sin_fecha_envio', 'enviada', {}),
+        ]:
+            user = User_.objects.create(username=nombre, email=f'{nombre}@example.com')
+            casos[nombre] = Postulacion_.objects.create(usuario=user, concurso=concurso, estado=estado, **extra).pk
+
+        salida = StringIO()
+        with redirect_stdout(salida):
+            apps = self._migrar([('backend', '0017_integridad_anulacion_indices')])
+        texto = salida.getvalue()
+        for motivo in ('fecha de envío anterior a la creación: 1', 'dictamen sin evaluador (asignado a "Sistema"): 1',
+                       'subsanación sin fecha: 1', 'enviada sin fecha de envío: 1', 'enviada sin folio (folio asignado): 3'):
+            self.assertIn(motivo, texto)
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        admisible = Postulacion_.objects.get(pk=casos['admisible_sin_nada'])
+        self.assertEqual(admisible.evaluado_por.email, 'sistema@sistema.invalid')
+        self.assertTrue(admisible.codigo_folio.startswith('PO'))
+        self.assertLessEqual(admisible.fecha_creacion, admisible.fecha_envio)
+        self.assertEqual(Postulacion_.objects.filter(codigo_folio__isnull=True).count(), 0)
+
+
+class ListadoDelPanelTestCase(TestCase):
+    def test_ordenado_por_envio_mas_reciente_y_sin_borradores(self):
+        from rest_framework.test import APIClient
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        inspector.is_inspector = True
+        inspector.save()
+        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+        ahora = timezone.now()
+        ids = []
+        for i, horas in enumerate([3, 1, 2]):
+            u = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password='x')
+            p, _, _ = crear_postulacion(u, concurso, estado=estados.ENVIADA,
+                                        fecha_envio=ahora + timezone.timedelta(hours=horas))
+            ids.append((horas, p.id))
+        borrador = User.objects.create_user(username='b', email='b@example.com', password='x')
+        crear_postulacion(borrador, concurso)
+        client = APIClient()
+        client.force_authenticate(inspector)
+        data = client.get('/api/postulaciones/').data
+        recibidos = [p['id'] for p in data.get('results', data)]
+        self.assertEqual(recibidos, [pid for _, pid in sorted(ids, reverse=True)])

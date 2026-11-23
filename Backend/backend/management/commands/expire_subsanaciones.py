@@ -8,7 +8,7 @@ from django.utils import timezone
 from datetime import timedelta
 from backend.models import Postulacion
 from backend import estados
-from backend.maquina_estados import cambiar_estado, TransicionInvalida
+from backend.maquina_estados import cambiar_estado, ErrorDeDominio
 
 
 class Command(BaseCommand):
@@ -36,7 +36,7 @@ class Command(BaseCommand):
                 # The forms lock themselves: they are only editable while the postulación is.
                 cambiar_estado(p, estados.NO_ADMISIBLE, None, motivo=motivo,
                                origen=estados.ORIGEN_SISTEMA_VENCIMIENTO)
-            except TransicionInvalida:
+            except ErrorDeDominio:
                 # Re-submitted (or changed) since the query ran: nothing to expire
                 continue
             count += 1

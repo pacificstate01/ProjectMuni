@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
 import { adminAPI } from '../../services/api';
-import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, etiquetaEstado } from '../../constants/estados';
+import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 const FORM_TITLES = { form2a: "Detalles Formulario F-2.A", form2b: "Detalles Formulario F-2.B" };
@@ -38,6 +38,8 @@ const RevisarPostulacion = () => {
   
   const [postulacion, setPostulacion] = useState(null);
   const [historial, setHistorial] = useState([]);
+  const adminUser = JSON.parse(localStorage.getItem('admin_user') || 'null');
+  const esJefe = Boolean(adminUser?.is_superuser || adminUser?.can_create_admins);
   const [loading, setLoading] = useState(true);
   
   // DECISION MODAL STATES
@@ -675,10 +677,34 @@ const RevisarPostulacion = () => {
 
         {/* DECISION AREA */}
         <div className="bg-white shadow rounded-lg p-6 mt-4">
-            <h2 className="text-lg font-bold text-gray-900 mb-4">Dictamen de Evaluación</h2>
+            <div className="flex justify-between items-start mb-4">
+                <h2 className="text-lg font-bold text-gray-900">Dictamen de Evaluación</h2>
+                {esJefe && ANULABLES.includes(postulacion.estado) && (
+                    <button
+                        onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) navigate('/admin/dashboard'); }}
+                        className="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-1.5 rounded"
+                        title="Solo Inspector-Jefe"
+                    >
+                        Anular postulación
+                    </button>
+                )}
+            </div>
             
-            {/* SCENARIO 1: FINALIZED (admisible / no admisible) */}
-            {RESUELTOS.includes(postulacion.estado) ? (
+            {/* SCENARIO 0: ANNULLED (final, not a verdict) */}
+            {postulacion.estado === ESTADOS.ANULADA ? (
+                <div className="border-l-4 p-4 rounded-r bg-gray-50 border-gray-400">
+                    <h3 className="text-lg font-medium text-gray-800">Postulación anulada</h3>
+                    <p className="mt-2 text-sm text-gray-700">La anulación es definitiva.</p>
+                    {postulacion.comentarios_admin && (
+                        <div className="mt-4 p-3 bg-white rounded border border-gray-200 text-gray-900">
+                            <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo:</p>
+                            <p className="whitespace-pre-wrap font-medium">{postulacion.comentarios_admin}</p>
+                        </div>
+                    )}
+                </div>
+
+            /* SCENARIO 1: FINALIZED (admisible / no admisible) */
+            ) : RESUELTOS.includes(postulacion.estado) ? (
                 <div className={`border-l-4 p-4 rounded-r ${
                     postulacion.estado === ESTADOS.NO_ADMISIBLE 
                     ? 'bg-red-50 border-red-500' 

@@ -17,7 +17,7 @@ from .models import Concurso, Postulacion
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
 from . import estados
-from .maquina_estados import cambiar_estado, TransicionInvalida
+from .maquina_estados import cambiar_estado, ErrorDeDominio
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -86,10 +86,12 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         qs = Postulacion.objects.select_related('usuario', 'concurso', 'form2a', 'form2b')
 
         if user.is_superuser or user.can_create_admins or user.is_inspector:
-            # The reviewer's list ignores drafts: they aren't submitted yet. Detail
-            # actions still see them, so trying to evaluate a draft reports a clear error.
+            # The reviewer's list shows submitted postulaciones, most recently submitted
+            # first. A DB constraint guarantees only those have fecha_envio (never a
+            # draft), so this filter and order use the postulacion_fecha_envio index.
+            # Detail actions still see drafts, so evaluating one reports a clear error.
             if self.action == 'list':
-                return qs.exclude(estado=estados.BORRADOR)
+                return qs.filter(fecha_envio__isnull=False).order_by('-fecha_envio', '-id')
             return qs
 
         # Regular users only see their own
@@ -144,8 +146,8 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             es_reenvio = postulacion.estado == estados.REQUIERE_SUBSANACION
             try:
                 postulacion = cambiar_estado(postulacion, estados.ENVIADA, request.user, origen=estados.ORIGEN_ENVIO)
-            except TransicionInvalida as e:
-                return Response({'error': str(e)}, status=status.HTTP_409_CONFLICT)
+            except ErrorDeDominio as e:
+                return Response({'error': str(e)}, status=e.http_status)
             # The forms lock themselves: they are only editable while the postulación is.
 
             message = (
@@ -178,8 +180,8 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
 
         try:
             postulacion = cambiar_estado(postulacion, estados.destino(accion), request.user, motivo=comentarios)
-        except TransicionInvalida as e:
-            return Response({'error': str(e)}, status=status.HTTP_409_CONFLICT)
+        except ErrorDeDominio as e:
+            return Response({'error': str(e)}, status=e.http_status)
         return Response({'message': f'Postulación actualizada a: {postulacion.estado}'})
 
     # --- ACTION: ADMIN REQUEST CORRECTION (Granular) ---
@@ -211,9 +213,24 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
                 postulacion, estados.REQUIERE_SUBSANACION, request.user, motivo=comentarios,
                 observaciones=observaciones, desbloquear=desbloquear,
             )
-        except TransicionInvalida as e:
-            return Response({'error': str(e)}, status=status.HTTP_409_CONFLICT)
+        except ErrorDeDominio as e:
+            return Response({'error': str(e)}, status=e.http_status)
         return Response({'status': 'ok'})
+
+    # --- ACTION: ANNUL (Inspector-Jefe only, reason required) ---
+    @action(detail=True, methods=['post'])
+    def anular(self, request, pk=None):
+        """
+        Final state for a postulación that must not continue (borrador, enviada or
+        requiere_subsanación). The state machine checks the role and the reason.
+        """
+        postulacion = self.get_object()
+        try:
+            postulacion = cambiar_estado(postulacion, estados.ANULADA, request.user,
+                                         motivo=request.data.get('motivo'))
+        except ErrorDeDominio as e:
+            return Response({'error': str(e)}, status=e.http_status)
+        return Response({'message': 'Postulación anulada.', 'estado': postulacion.estado})
 
     # --- ACTION: STATE HISTORY (read-only) ---
     @action(detail=True, methods=['get'])

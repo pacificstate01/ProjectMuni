@@ -37,6 +37,12 @@ class HistorialEstadoInline(admin.TabularInline):
 @admin.register(Postulacion)
 class PostulacionAdmin(admin.ModelAdmin):
     inlines = [HistorialEstadoInline]
+
+    def has_delete_permission(self, request, obj=None):
+        # Only empty drafts can be deleted (Postulacion.delete enforces it too)
+        if obj is not None and not obj.es_borrador_vacio:
+            return False
+        return super().has_delete_permission(request, obj)
     list_display = ('usuario', 'concurso', 'codigo_folio', 'nombre_institucion', 'estado', 'completa', 'fecha_creacion')
     list_filter = ('estado', 'concurso', 'form2a_completado', 'form2b_completado')
     search_fields = ('usuario__email', 'concurso__nombre', 'codigo_folio',

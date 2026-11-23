@@ -17,6 +17,7 @@ EN_REVISION = 'en_revision'
 REQUIERE_SUBSANACION = 'requiere_subsanacion'
 ADMISIBLE = 'admisible'
 NO_ADMISIBLE = 'no_admisible'
+ANULADA = 'anulada'
 
 ESTADOS_POSTULACION = [
     (BORRADOR, 'Borrador'),
@@ -25,6 +26,7 @@ ESTADOS_POSTULACION = [
     (REQUIERE_SUBSANACION, 'Requiere subsanación'),
     (ADMISIBLE, 'Admisible'),
     (NO_ADMISIBLE, 'No admisible'),
+    (ANULADA, 'Anulada'),
 ]
 ETIQUETAS = dict(ESTADOS_POSTULACION)
 
@@ -35,8 +37,15 @@ EDITABLES = frozenset({BORRADOR, REQUIERE_SUBSANACION})
 EN_EVALUACION = frozenset({ENVIADA, EN_REVISION})
 # Con dictamen de admisibilidad
 RESUELTOS = frozenset({ADMISIBLE, NO_ADMISIBLE})
-# Ya entregadas por el postulante (para reportes de formularios)
-PRESENTADOS = frozenset({ENVIADA, EN_REVISION, REQUIERE_SUBSANACION, ADMISIBLE, NO_ADMISIBLE})
+# Pasaron por un envío del postulante (tienen fecha_envio y folio). Anulada no
+# está: se puede anular un borrador que nunca se envió.
+ENVIADOS = frozenset({ENVIADA, EN_REVISION, REQUIERE_SUBSANACION, ADMISIBLE, NO_ADMISIBLE})
+# Sin salida en la máquina de estados
+FINALES = frozenset({ADMISIBLE, NO_ADMISIBLE, ANULADA})
+# Anular: solo Inspector-Jefe y con motivo obligatorio
+ANULABLES = frozenset({BORRADOR, ENVIADA, REQUIERE_SUBSANACION})
+REQUIEREN_JEFE = frozenset({ANULADA})
+REQUIEREN_MOTIVO = frozenset({ANULADA})
 
 # --- Orígenes de un cambio de estado (HistorialEstado.origen) ---
 ORIGEN_MANUAL = 'manual'                            # un revisor
@@ -51,11 +60,11 @@ ORIGENES = [
 ]
 
 # --- Máquina de estados: estado actual -> {estado destino: orígenes que pueden hacerlo} ---
-# Admisible y No admisible son finales. Única fuente de verdad: la usa
+# Admisible, No admisible y Anulada son finales. Única fuente de verdad: la usa
 # backend/maquina_estados.cambiar_estado, el único código que cambia estados.
 TRANSICIONES = {
-    BORRADOR: {ENVIADA: {ORIGEN_ENVIO}},
-    ENVIADA: {EN_REVISION: {ORIGEN_MANUAL}},
+    BORRADOR: {ENVIADA: {ORIGEN_ENVIO}, ANULADA: {ORIGEN_MANUAL}},
+    ENVIADA: {EN_REVISION: {ORIGEN_MANUAL}, ANULADA: {ORIGEN_MANUAL}},
     EN_REVISION: {
         REQUIERE_SUBSANACION: {ORIGEN_MANUAL},
         ADMISIBLE: {ORIGEN_MANUAL},
@@ -64,9 +73,11 @@ TRANSICIONES = {
     REQUIERE_SUBSANACION: {
         ENVIADA: {ORIGEN_ENVIO},                        # reenvío con las correcciones
         NO_ADMISIBLE: {ORIGEN_SISTEMA_VENCIMIENTO},     # venció el plazo
+        ANULADA: {ORIGEN_MANUAL},
     },
     ADMISIBLE: {},
     NO_ADMISIBLE: {},
+    ANULADA: {},
 }
 
 
@@ -81,6 +92,7 @@ INICIAR_REVISION = 'iniciar_revision'
 DECLARAR_ADMISIBLE = 'declarar_admisible'
 DECLARAR_NO_ADMISIBLE = 'declarar_no_admisible'
 SOLICITAR_SUBSANACION = 'solicitar_subsanacion'
+ANULAR = 'anular'
 
 ACCIONES = {
     ENVIAR: ENVIADA,
@@ -88,6 +100,7 @@ ACCIONES = {
     DECLARAR_ADMISIBLE: ADMISIBLE,
     DECLARAR_NO_ADMISIBLE: NO_ADMISIBLE,
     SOLICITAR_SUBSANACION: REQUIERE_SUBSANACION,
+    ANULAR: ANULADA,
 }
 
 # Acciones que registran un dictamen del revisor (evaluado_por / fecha_evaluacion / correo)

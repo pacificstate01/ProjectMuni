@@ -49,10 +49,8 @@ class Command(BaseCommand):
             raise CommandError('seed_test_data solo se puede usar con DJANGO_DEBUG=True.')
         if options['clear']:
             self.stdout.write('Clearing existing data...')
-            # Forms first: they PROTECT their postulación
-            Form2ASubmission.objects.all().delete()
-            Form2BSubmission.objects.all().delete()
-            Postulacion.objects.all().delete()
+            # Physical delete of demo data only (DEBUG): real postulaciones can't be deleted
+            Postulacion.objects.all().eliminar_datos_de_prueba()
             Concurso.objects.all().delete()
             User.objects.filter(email__endswith='@test.muniarica.cl').delete()
             self.stdout.write(self.style.SUCCESS('Cleared.'))
@@ -170,16 +168,13 @@ class Command(BaseCommand):
                 # In a subsanación the reviewer unlocked the F-2.A, so it is no longer complete
                 form2a_completo = enviados and target_status != estados.REQUIERE_SUBSANACION
 
-                postulacion = Postulacion.objects.create(
-                    usuario=user, concurso=concurso,
-                    estado=target_status,
+                postulacion = datos_ejemplo.postulacion(
+                    user, concurso, target_status, fecha_envio=envio_date if enviados else None,
+                    comentarios='Documentación incompleta, favor adjuntar certificados.' if target_status in (estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION) else '',
                     form2a_completado=form2a_completo,
                     form2b_completado=enviados,
                     form2a_fecha_completado=envio_date if enviados else None,
                     form2b_fecha_completado=envio_date if enviados else None,
-                    fecha_envio=envio_date if enviados else None,
-                    comentarios_admin='Documentación incompleta, favor adjuntar certificados.' if target_status in (estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION) else '',
-                    fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == estados.REQUIERE_SUBSANACION else None,
                 )
 
                 form2a = Form2ASubmission.objects.create(postulacion=postulacion, **datos_2a)
