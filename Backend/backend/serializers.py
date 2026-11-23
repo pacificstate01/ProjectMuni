@@ -1,5 +1,6 @@
 from rest_framework import serializers
-from .models import Concurso, Postulacion
+from .models import Concurso, Postulacion, HistorialEstado
+from . import estados
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -147,3 +148,35 @@ class PostulacionSerializer(serializers.ModelSerializer):
                 )
         
         return super().create(validated_data)
+
+class HistorialEstadoSerializer(serializers.ModelSerializer):
+    estado_anterior_label = serializers.SerializerMethodField()
+    estado_nuevo_label = serializers.SerializerMethodField()
+    origen_label = serializers.CharField(source='get_origen_display', read_only=True)
+    usuario_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HistorialEstado
+        fields = ['id', 'estado_anterior', 'estado_anterior_label', 'estado_nuevo', 'estado_nuevo_label',
+                  'origen', 'origen_label', 'usuario_nombre', 'motivo', 'fecha']
+        read_only_fields = fields
+
+    def get_estado_anterior_label(self, obj):
+        return estados.ETIQUETAS.get(obj.estado_anterior, '') if obj.estado_anterior else ''
+
+    def get_estado_nuevo_label(self, obj):
+        return estados.ETIQUETAS.get(obj.estado_nuevo, obj.estado_nuevo)
+
+    def get_usuario_nombre(self, obj):
+        """Reviewers see who made each change; the applicant doesn't see reviewer names."""
+        if obj.usuario is None:
+            return 'Sistema'
+        request = self.context.get('request')
+        viewer = getattr(request, 'user', None)
+        es_revisor = viewer is not None and (
+            viewer.is_superuser or getattr(viewer, 'is_inspector', False) or getattr(viewer, 'can_create_admins', False)
+        )
+        if es_revisor:
+            nombre = f"{obj.usuario.primer_nombre or ''} {obj.usuario.primer_apellido or ''}".strip()
+            return nombre or obj.usuario.email
+        return 'Usted' if obj.usuario_id == getattr(viewer, 'id', None) else 'Municipalidad'

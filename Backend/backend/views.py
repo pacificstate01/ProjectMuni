@@ -5,18 +5,19 @@ from rest_framework.permissions import IsAuthenticated
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db import transaction, IntegrityError
+from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 
 # Models & Serializers
-from .serializers import ConcursoSerializer, PostulacionSerializer
+from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
 from .models import Concurso, Postulacion
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
-from . import notificaciones, estados
+from . import estados
+from .maquina_estados import cambiar_estado, TransicionInvalida
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -139,12 +140,11 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
                 return Response({'error': readiness['error']}, status=status.HTTP_400_BAD_REQUEST)
 
             es_reenvio = postulacion.estado == estados.REQUIERE_SUBSANACION
-            postulacion.estado = estados.destino(estados.ENVIAR)
-            postulacion.fecha_envio = timezone.now()
-            _guardar_con_folio(postulacion)
+            try:
+                postulacion = cambiar_estado(postulacion, estados.ENVIADA, request.user, origen=estados.ORIGEN_ENVIO)
+            except TransicionInvalida as e:
+                return Response({'error': str(e)}, status=status.HTTP_409_CONFLICT)
             # The forms lock themselves: they are only editable while the postulación is.
-
-            notificaciones.comprobante_envio(postulacion, es_reenvio)
 
             message = (
                 'Correcciones enviadas exitosamente. Su postulación está nuevamente en revisión.'
@@ -171,29 +171,14 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         if accion not in acciones_validas:
             return Response({'error': 'Acción no válida'}, status=400)
 
-        estado_destino = estados.destino(accion)
-        if not estados.puede(accion, postulacion.estado):
-            return Response(
-                {'error': f'No se puede {accion.replace("_", " ")} una postulación en estado '
-                          f'"{estados.ETIQUETAS.get(postulacion.estado, postulacion.estado)}".'},
-                status=400,
-            )
         if accion == estados.DECLARAR_NO_ADMISIBLE and not comentarios:
             return Response({'error': 'Debe indicar el motivo de la no admisibilidad.'}, status=400)
 
-        with transaction.atomic():
-            postulacion.estado = estado_destino
-            if accion == estados.DECLARAR_NO_ADMISIBLE:
-                postulacion.comentarios_admin = comentarios
-            if accion in estados.DICTAMENES:
-                postulacion.evaluado_por = request.user
-                postulacion.fecha_evaluacion = timezone.now()
-            postulacion.save()
-
-            if accion in estados.DICTAMENES:
-                notificaciones.resultado(postulacion)
-            logger.info(f"Postulacion {postulacion.id}: {accion} por {request.user.email}")
-            return Response({'message': f'Postulación actualizada a: {postulacion.estado}'})
+        try:
+            postulacion = cambiar_estado(postulacion, estados.destino(accion), request.user, motivo=comentarios)
+        except TransicionInvalida as e:
+            return Response({'error': str(e)}, status=status.HTTP_409_CONFLICT)
+        return Response({'message': f'Postulación actualizada a: {postulacion.estado}'})
 
     # --- ACTION: ADMIN REQUEST CORRECTION (Granular) ---
     @action(detail=True, methods=['post'], url_path='solicitar-correccion')
@@ -202,10 +187,6 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         if not (request.user.is_superuser or getattr(request.user, 'is_inspector', False)):
             return Response({'error': 'No tiene permisos para evaluar postulaciones'}, status=403)
         postulacion = self.get_object()
-
-        if not estados.puede(estados.SOLICITAR_SUBSANACION, postulacion.estado):
-            return Response({'error': 'No se puede solicitar corrección a una postulación en estado '
-                                      f'"{estados.ETIQUETAS.get(postulacion.estado, postulacion.estado)}".'}, status=400)
 
         comentarios = request.data.get('comentarios', '')
         forms = {key: postulacion.formulario(key) for key in Postulacion.FORM_KEYS}
@@ -221,62 +202,32 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             'form2a': bool(request.data.get('unlock_form2a', False)) or 'form2a' in observaciones,
             'form2b': bool(request.data.get('unlock_form2b', False)) or 'form2b' in observaciones,
         }
+        desbloquear = [key for key, form in forms.items() if unlock[key] and form is not None]
 
         try:
-            with transaction.atomic():
-                postulacion.estado = estados.destino(estados.SOLICITAR_SUBSANACION)
-                postulacion.comentarios_admin = comentarios
-                postulacion.observaciones_campos = observaciones
-                postulacion.fecha_subsanacion = timezone.now()
-                postulacion.evaluado_por = request.user
-                postulacion.fecha_evaluacion = postulacion.fecha_subsanacion
+            cambiar_estado(
+                postulacion, estados.REQUIERE_SUBSANACION, request.user, motivo=comentarios,
+                observaciones=observaciones, desbloquear=desbloquear,
+            )
+        except TransicionInvalida as e:
+            return Response({'error': str(e)}, status=status.HTTP_409_CONFLICT)
+        return Response({'status': 'ok'})
 
-                # UNLOCK: an unlocked form must be completed (sent) again before re-submitting
-                for form_key, form in forms.items():
-                    if not unlock[form_key]:
-                        continue
-                    if form is None:
-                        logger.warning(f"{form_key} not found in database for Postulacion {pk}")
-                        continue
-                    postulacion.marcar_formulario(form_key, False)
-                    logger.info(f"{form_key} unlocked for Postulacion {pk}")
-                postulacion.save()
-
-                notificaciones.subsanacion_solicitada(postulacion)
-
-            return Response({'status': 'ok'})
-
-        except Exception as e:
-            logger.error(f"Error in solicitar_correccion: {e}", exc_info=True)
-            return Response({'error': 'Error interno al procesar la solicitud de corrección.'}, status=500)
-
-
-def _guardar_con_folio(postulacion, intentos=3):
-    """
-    Saves the postulación, assigning its folio the first time it's submitted.
-    Two simultaneous submissions can compute the same folio; the unique
-    constraint rejects one of them and it retries with the next number.
-    """
-    if postulacion.codigo_folio:
-        postulacion.save()
-        return
-    for intento in range(intentos):
-        postulacion.codigo_folio = Postulacion.generate_folio(postulacion.concurso)
-        try:
-            with transaction.atomic():
-                postulacion.save()
-            return
-        except IntegrityError:
-            postulacion.codigo_folio = None
-            if intento == intentos - 1:
-                raise
+    # --- ACTION: STATE HISTORY (read-only) ---
+    @action(detail=True, methods=['get'])
+    def historial(self, request, pk=None):
+        """Reviewers see any postulación's history; applicants only their own (get_object filters)."""
+        postulacion = self.get_object()
+        filas = postulacion.historial.select_related('usuario')
+        serializer = HistorialEstadoSerializer(filas, many=True, context={'request': request})
+        return Response(serializer.data)
 
 
 def _error_envio(postulacion, concurso):
     """Business rules for submitting (or re-submitting) a postulación. Returns an error message or None."""
     if postulacion is None:
         return 'Error: Debe completar ambos formularios antes de postular.'
-    if not estados.puede(estados.ENVIAR, postulacion.estado):
+    if not estados.puede_pasar(postulacion.estado, estados.ENVIADA, estados.ORIGEN_ENVIO):
         etiqueta = estados.ETIQUETAS.get(postulacion.estado, postulacion.estado)
         return f'Ya existe una postulación con estado: {etiqueta}. No se puede reenviar.'
 

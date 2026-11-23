@@ -406,6 +406,7 @@ class ReglasDeNegocioTestCase(TestCase):
     def test_subsanacion_permitida_despues_del_cierre_pero_no_vencida(self):
         self._submit()
         folio = self.postulacion.codigo_folio
+        self._evaluar(estados.INICIAR_REVISION)
         self.client.force_authenticate(self.inspector)
         self.client.post(f'/api/postulaciones/{self.postulacion.id}/solicitar-correccion/',
                          {'unlock_form2a': True, 'comentarios': 'Corregir'}, format='json')
@@ -443,12 +444,15 @@ class ReglasDeNegocioTestCase(TestCase):
                                 {'accion': accion, 'comentarios': comentarios}, format='json')
 
     def test_evaluacion_respeta_estados_y_registra_revisor(self):
-        # A borrador can't be declared admisible
+        # A borrador can't be declared admisible (invalid transition -> 409)
         borrador = self.postulacion
-        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 400)
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 409)
 
         self._submit()
         self.assertEqual(self.postulacion.id, borrador.id)
+        # From enviada the only step is starting the review
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 409)
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 200)
         self.assertEqual(self._evaluar(estados.DECLARAR_NO_ADMISIBLE).status_code, 400)  # reason required
         self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 200)
         self.assertEqual(self.postulacion.estado, estados.ADMISIBLE)
@@ -456,13 +460,14 @@ class ReglasDeNegocioTestCase(TestCase):
         self.assertIsNotNone(self.postulacion.fecha_evaluacion)
 
         # A decided postulación can't be reopened or changed
-        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 400)
-        self.assertEqual(self._evaluar(estados.DECLARAR_NO_ADMISIBLE, 'x').status_code, 400)
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 409)
+        self.assertEqual(self._evaluar(estados.DECLARAR_NO_ADMISIBLE, 'x').status_code, 409)
 
 
     def test_no_admisible_no_queda_en_subsanacion(self):
         """Declaring no admisible must end in no_admisible with the forms locked, never in subsanación."""
         self._submit()
+        self._evaluar(estados.INICIAR_REVISION)
         response = self._evaluar(estados.DECLARAR_NO_ADMISIBLE, 'No cumple las bases')
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(self.postulacion.estado, estados.NO_ADMISIBLE)
@@ -562,6 +567,8 @@ class NotificacionesYExportacionTestCase(TestCase):
         self.client.force_authenticate(self.inspector)
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
+                             {'accion': estados.INICIAR_REVISION}, format='json')
+            self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
                              {'accion': estados.DECLARAR_NO_ADMISIBLE, 'comentarios': 'Falta documentación'}, format='json')
         self.assertEqual(len(mail.outbox), 2)
         self.assertIn('no admisible', mail.outbox[1].subject)
@@ -574,6 +581,8 @@ class NotificacionesYExportacionTestCase(TestCase):
         postulacion = Postulacion.objects.get(usuario=self.vecino)
         self.client.force_authenticate(self.inspector)
         with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
+                             {'accion': estados.INICIAR_REVISION}, format='json')
             self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
                              {'accion': estados.DECLARAR_ADMISIBLE}, format='json')
         correo = mail.outbox[-1]
@@ -867,3 +876,247 @@ class MigracionFormulariosPostulacionTestCase(TransactionTestCase):
         self.assertEqual(Form2B_.objects.get(user_id=u2.pk).estado, 'borrador')
         self.assertEqual(Form2A_.objects.get(user_id=u3.pk).estado, 'requiere_subsanacion')
         self.assertEqual(Form2A_.objects.get(user_id=u1.pk).concurso_id, concurso.pk)
+
+
+class MaquinaDeEstadosTestCase(TestCase):
+    """Single state machine: allowed transitions, history, associated fields, locking and notifications."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.otro = User.objects.create_user(username='otro', email='o@example.com', password='x', rut='2')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3',
+                                                  primer_nombre='Ines', primer_apellido='Pector')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        now = timezone.now()
+        self.concurso = Concurso.objects.create(
+            nombre='Abierto', descripcion='Test', estado='activo',
+            fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
+        )
+        self.postulacion, _, _ = crear_postulacion(
+            self.vecino, self.concurso, estado=estados.EN_REVISION,
+            form2a={'paso4_data': PASO4_2A_OK}, form2b={'paso7_data': PASO7_2B_OK},
+        )
+
+    def test_tabla_de_transiciones(self):
+        e, M, S, V = estados, estados.ORIGEN_MANUAL, estados.ORIGEN_ENVIO, estados.ORIGEN_SISTEMA_VENCIMIENTO
+        permitidas = {
+            (e.BORRADOR, e.ENVIADA, S),
+            (e.ENVIADA, e.EN_REVISION, M),
+            (e.EN_REVISION, e.REQUIERE_SUBSANACION, M),
+            (e.EN_REVISION, e.ADMISIBLE, M),
+            (e.EN_REVISION, e.NO_ADMISIBLE, M),
+            (e.REQUIERE_SUBSANACION, e.ENVIADA, S),
+            (e.REQUIERE_SUBSANACION, e.NO_ADMISIBLE, V),
+        }
+        todos = [valor for valor, _ in e.ESTADOS_POSTULACION]
+        origenes = [valor for valor, _ in e.ORIGENES]
+        for actual in todos:
+            for nuevo in todos:
+                for origen in origenes:
+                    self.assertEqual(e.puede_pasar(actual, nuevo, origen), (actual, nuevo, origen) in permitidas,
+                                     (actual, nuevo, origen))
+        for final in (e.ADMISIBLE, e.NO_ADMISIBLE):
+            self.assertEqual(e.TRANSICIONES[final], {})
+
+    def test_registra_historial_y_campos_asociados(self):
+        from backend.maquina_estados import cambiar_estado
+        cambiar_estado(self.postulacion, estados.REQUIERE_SUBSANACION, self.inspector, motivo='Corregir RUT',
+                       observaciones={'form2a': {'paso2': {'rut': {'motivo': 'x'}}}}, desbloquear=['form2a'])
+        p = self.postulacion
+        self.assertEqual(p.estado, estados.REQUIERE_SUBSANACION)  # the passed instance is refreshed
+        self.assertEqual(p.comentarios_admin, 'Corregir RUT')
+        self.assertEqual(p.evaluado_por, self.inspector)
+        self.assertIsNotNone(p.fecha_subsanacion)
+        self.assertFalse(p.form2a_completado)
+        self.assertTrue(p.form2b_completado)
+        fila = p.historial.last()
+        self.assertEqual((fila.estado_anterior, fila.estado_nuevo), (estados.EN_REVISION, estados.REQUIERE_SUBSANACION))
+        self.assertEqual((fila.usuario, fila.motivo, fila.origen), (self.inspector, 'Corregir RUT', estados.ORIGEN_MANUAL))
+
+    def test_transicion_invalida_no_cambia_nada(self):
+        from backend.maquina_estados import cambiar_estado, TransicionInvalida
+        cambiar_estado(self.postulacion, estados.ADMISIBLE, self.inspector)
+        filas = self.postulacion.historial.count()
+        with self.assertRaises(TransicionInvalida):
+            cambiar_estado(self.postulacion, estados.EN_REVISION, self.inspector)
+        self.assertEqual(self.postulacion.estado, estados.ADMISIBLE)
+        self.assertEqual(self.postulacion.historial.count(), filas)
+
+    def test_dos_evaluaciones_simultaneas_solo_una_se_confirma(self):
+        """Both reviewers loaded the postulación in review; the second decision is checked on the locked row."""
+        from backend.maquina_estados import cambiar_estado, TransicionInvalida
+        revisor_a = Postulacion.objects.get(pk=self.postulacion.pk)
+        revisor_b = Postulacion.objects.get(pk=self.postulacion.pk)
+        cambiar_estado(revisor_a, estados.ADMISIBLE, self.inspector)
+        self.assertEqual(revisor_b.estado, estados.EN_REVISION)  # stale copy
+        with self.assertRaises(TransicionInvalida):
+            cambiar_estado(revisor_b, estados.NO_ADMISIBLE, self.inspector, motivo='x')
+        self.postulacion.refresh_from_db()
+        self.assertEqual(self.postulacion.estado, estados.ADMISIBLE)
+        self.assertEqual(self.postulacion.historial.filter(estado_nuevo__in=estados.RESUELTOS).count(), 1)
+
+    def test_la_api_responde_409_a_la_segunda_evaluacion(self):
+        self.client.force_authenticate(self.inspector)
+        url = f'/api/postulaciones/{self.postulacion.id}/evaluate/'
+        self.assertEqual(self.client.post(url, {'accion': estados.DECLARAR_ADMISIBLE}, format='json').status_code, 200)
+        segunda = self.client.post(url, {'accion': estados.DECLARAR_NO_ADMISIBLE, 'comentarios': 'x'}, format='json')
+        self.assertEqual(segunda.status_code, 409)
+        self.assertIn('No se puede pasar', segunda.data['error'])
+
+    def test_el_correo_sale_despues_del_commit(self):
+        from django.core import mail
+        from backend.maquina_estados import cambiar_estado
+        with self.captureOnCommitCallbacks() as callbacks:
+            cambiar_estado(self.postulacion, estados.ADMISIBLE, self.inspector)
+            self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(len(mail.outbox), 0)  # nothing sent while the transaction is open
+        with self.captureOnCommitCallbacks(execute=True):  # "commit": run what was deferred
+            for callback in callbacks:
+                callback()
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_vencimiento_registra_historial_del_sistema(self):
+        from io import StringIO
+        from django.core.management import call_command
+        Postulacion.objects.filter(pk=self.postulacion.pk).update(
+            estado=estados.REQUIERE_SUBSANACION, fecha_subsanacion=timezone.now() - timezone.timedelta(days=16))
+        call_command('expire_subsanaciones', stdout=StringIO())
+        self.postulacion.refresh_from_db()
+        self.assertEqual(self.postulacion.estado, estados.NO_ADMISIBLE)
+        fila = self.postulacion.historial.last()
+        self.assertIsNone(fila.usuario)
+        self.assertEqual(fila.origen, estados.ORIGEN_SISTEMA_VENCIMIENTO)
+        self.assertIn('[SISTEMA]', self.postulacion.comentarios_admin)
+
+    def test_iniciar_registra_la_creacion(self):
+        nueva = Concurso.objects.create(
+            nombre='Otro', descripcion='Test', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        postulacion, creada = Postulacion.iniciar(self.vecino, nueva)
+        self.assertTrue(creada)
+        fila = postulacion.historial.get()
+        self.assertEqual((fila.estado_anterior, fila.estado_nuevo, fila.origen), ('', estados.BORRADOR, estados.ORIGEN_SISTEMA))
+        Postulacion.iniciar(self.vecino, nueva)
+        self.assertEqual(postulacion.historial.count(), 1)
+
+    def test_endpoint_historial_y_permisos(self):
+        from backend.maquina_estados import cambiar_estado
+        cambiar_estado(self.postulacion, estados.REQUIERE_SUBSANACION, self.inspector, motivo='Corregir')
+        url = f'/api/postulaciones/{self.postulacion.id}/historial/'
+
+        self.client.force_authenticate(self.inspector)
+        filas = self.client.get(url).data
+        self.assertEqual(filas[-1]['estado_nuevo'], estados.REQUIERE_SUBSANACION)
+        self.assertEqual(filas[-1]['estado_nuevo_label'], 'Requiere subsanación')
+        self.assertEqual(filas[-1]['usuario_nombre'], 'Ines Pector')
+        self.assertEqual(filas[-1]['motivo'], 'Corregir')
+
+        self.client.force_authenticate(self.vecino)
+        filas = self.client.get(url).data
+        self.assertEqual(filas[-1]['usuario_nombre'], 'Municipalidad')  # reviewer names stay internal
+
+        self.client.force_authenticate(self.otro)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 405)
+
+    def test_ningun_otro_codigo_asigna_el_estado(self):
+        """Only backend/maquina_estados.py may assign Postulacion.estado."""
+        import re
+        from pathlib import Path
+        raiz = Path(__file__).resolve().parent.parent
+        patron = re.compile(r'\.estado\s*=(?!=)')
+        excluidos = {'maquina_estados.py', 'tests.py'}
+        ofensores = []
+        for archivo in list((raiz / 'backend').rglob('*.py')) + list((raiz / 'subvencion').rglob('*.py')):
+            if 'migrations' in archivo.parts or archivo.name in excluidos:
+                continue
+            for n, linea in enumerate(archivo.read_text(encoding='utf-8').splitlines(), 1):
+                if patron.search(linea):
+                    ofensores.append(f'{archivo.relative_to(raiz)}:{n}: {linea.strip()}')
+        self.assertEqual(ofensores, [])
+
+
+class MigracionHistorialInicialTestCase(TransactionTestCase):
+    """0014 creates one 'sistema / migración' history row per existing postulación, and removes them on reverse."""
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_crea_y_revierte(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        apps = self._migrar([('backend', '0013_historialestado')])
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d')
+        for i, estado in enumerate([estados.BORRADOR, estados.EN_REVISION, estados.ADMISIBLE]):
+            user = User_.objects.create(username=f'u{i}', email=f'u{i}@example.com')
+            Postulacion_.objects.create(usuario=user, concurso=concurso, estado=estado)
+
+        with redirect_stdout(StringIO()):
+            apps = self._migrar([('backend', '0014_historial_inicial')])
+        HistorialEstado_ = apps.get_model('backend', 'HistorialEstado')
+        filas = HistorialEstado_.objects.all()
+        self.assertEqual(filas.count(), 3)
+        self.assertEqual({f.estado_nuevo for f in filas}, {estados.BORRADOR, estados.EN_REVISION, estados.ADMISIBLE})
+        self.assertTrue(all(f.origen == 'sistema' and f.motivo == 'migración' and f.usuario_id is None for f in filas))
+
+        apps = self._migrar([('backend', '0013_historialestado')])
+        self.assertEqual(apps.get_model('backend', 'HistorialEstado').objects.count(), 0)
+
+
+class EvaluacionesConcurrentesPostgresTestCase(TransactionTestCase):
+    """Two reviewers deciding at the same time on PostgreSQL (row lock): exactly one wins."""
+
+    def test_solo_una_decision_se_confirma(self):
+        import threading
+        from unittest import SkipTest
+        from django.db import connection
+        from backend.maquina_estados import cambiar_estado, TransicionInvalida
+        if connection.vendor != 'postgresql':
+            raise SkipTest('select_for_update only locks rows on PostgreSQL (runs in CI)')
+
+        vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+        postulacion, _, _ = crear_postulacion(vecino, concurso, estado=estados.EN_REVISION)
+
+        resultados = []
+        barrera = threading.Barrier(2)
+
+        def decidir(destino, motivo):
+            from django.db import connection as conexion_hilo
+            try:
+                copia = Postulacion.objects.get(pk=postulacion.pk)  # both read 'en_revision'
+                barrera.wait()
+                cambiar_estado(copia, destino, inspector, motivo=motivo)
+                resultados.append('ok')
+            except TransicionInvalida:
+                resultados.append('conflicto')
+            finally:
+                conexion_hilo.close()
+
+        hilos = [threading.Thread(target=decidir, args=(estados.ADMISIBLE, '')),
+                 threading.Thread(target=decidir, args=(estados.NO_ADMISIBLE, 'x'))]
+        for hilo in hilos:
+            hilo.start()
+        for hilo in hilos:
+            hilo.join()
+
+        self.assertEqual(sorted(resultados), ['conflicto', 'ok'])
+        self.assertEqual(postulacion.historial.filter(estado_nuevo__in=estados.RESUELTOS).count(), 1)

@@ -172,7 +172,7 @@ class Postulacion(models.Model):
     
     @property
     def puede_enviar(self):
-        return self.completa and estados.puede(estados.ENVIAR, self.estado)
+        return self.completa and estados.puede_pasar(self.estado, estados.ENVIADA, estados.ORIGEN_ENVIO)
 
     FORM_KEYS = ('form2a', 'form2b')
 
@@ -182,9 +182,16 @@ class Postulacion(models.Model):
         Returns the applicant's postulación for the concurso, creating it in
         borrador the first time. Returns (postulacion, created).
         """
-        return cls.objects.get_or_create(
-            usuario=usuario, concurso=concurso, defaults={'estado': estados.BORRADOR},
-        )
+        from django.db import transaction
+        from .maquina_estados import registrar_creacion
+
+        with transaction.atomic():
+            postulacion, creada = cls.objects.get_or_create(
+                usuario=usuario, concurso=concurso, defaults={'estado': estados.BORRADOR},
+            )
+            if creada:
+                registrar_creacion(postulacion, usuario)
+        return postulacion, creada
 
     def formulario(self, form_key):
         """The Form 2A / 2B of this postulación, or None if it wasn't started."""
@@ -229,3 +236,28 @@ class Postulacion(models.Model):
         if self.estado == estados.REQUIERE_SUBSANACION and self.fecha_subsanacion:
             return timezone.now() > self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
         return False
+
+class HistorialEstado(models.Model):
+    """
+    One row per state change of a postulación. Written only by
+    backend.maquina_estados.cambiar_estado (and by the initial data migration).
+    """
+    postulacion = models.ForeignKey(Postulacion, on_delete=models.PROTECT, related_name='historial')
+    estado_anterior = models.CharField(max_length=20, choices=estados.ESTADOS_POSTULACION, blank=True, default='')
+    estado_nuevo = models.CharField(max_length=20, choices=estados.ESTADOS_POSTULACION)
+    # None when the change was made by the system (scheduled command, migration)
+    usuario = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='cambios_de_estado',
+    )
+    fecha = models.DateTimeField(default=timezone.now)
+    motivo = models.TextField(blank=True, default='')
+    origen = models.CharField(max_length=20, choices=estados.ORIGENES, default=estados.ORIGEN_MANUAL)
+
+    class Meta:
+        ordering = ['fecha', 'id']
+        indexes = [models.Index(fields=['postulacion', 'fecha'], name='historial_postulacion_fecha')]
+        verbose_name = 'historial de estado'
+        verbose_name_plural = 'historial de estados'
+
+    def __str__(self):
+        return f"Postulación {self.postulacion_id}: {self.estado_anterior or '—'} -> {self.estado_nuevo}"

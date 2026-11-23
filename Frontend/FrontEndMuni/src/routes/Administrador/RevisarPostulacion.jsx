@@ -37,6 +37,7 @@ const RevisarPostulacion = () => {
   const navigate = useNavigate();
   
   const [postulacion, setPostulacion] = useState(null);
+  const [historial, setHistorial] = useState([]);
   const [loading, setLoading] = useState(true);
   
   // DECISION MODAL STATES
@@ -143,6 +144,8 @@ const RevisarPostulacion = () => {
       }
 
       setPostulacion(response.data);
+      // Loaded after a possible automatic "start review", so it already shows that step
+      adminAPI.getHistorial(id).then((r) => setHistorial(r.data || [])).catch(() => setHistorial([]));
 
       // Re-review after a subsanación: load the forms to compare old vs new values
       const enRevisionActual = EN_EVALUACION.includes(response.data.estado);
@@ -646,6 +649,27 @@ const RevisarPostulacion = () => {
                         );
                     })}
                 </div>
+            </div>
+        )}
+
+        {/* STATE HISTORY */}
+        {historial.length > 0 && (
+            <div className="bg-white shadow rounded-lg p-6 mt-4">
+                <h2 className="text-lg font-bold text-gray-900 mb-4">Historial de estados</h2>
+                <ol className="relative border-l border-gray-200 ml-2">
+                    {historial.map((h) => (
+                        <li key={h.id} className="mb-4 ml-4">
+                            <div className="absolute w-2.5 h-2.5 bg-blue-500 rounded-full -left-[5px] mt-1.5"></div>
+                            <p className="text-sm font-semibold text-gray-900">
+                                {h.estado_anterior_label ? `${h.estado_anterior_label} → ` : ''}{h.estado_nuevo_label}
+                            </p>
+                            <p className="text-xs text-gray-500">
+                                {new Date(h.fecha).toLocaleString('es-CL')} · {h.usuario_nombre} · {h.origen_label}
+                            </p>
+                            {h.motivo && <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap">{h.motivo}</p>}
+                        </li>
+                    ))}
+                </ol>
             </div>
         )}
 

@@ -38,32 +38,61 @@ RESUELTOS = frozenset({ADMISIBLE, NO_ADMISIBLE})
 # Ya entregadas por el postulante (para reportes de formularios)
 PRESENTADOS = frozenset({ENVIADA, EN_REVISION, REQUIERE_SUBSANACION, ADMISIBLE, NO_ADMISIBLE})
 
-# --- Acciones y transiciones: acción -> (estados de origen, estado de destino) ---
+# --- Orígenes de un cambio de estado (HistorialEstado.origen) ---
+ORIGEN_MANUAL = 'manual'                            # un revisor
+ORIGEN_ENVIO = 'envio'                              # el postulante envía / reenvía
+ORIGEN_SISTEMA_VENCIMIENTO = 'sistema_vencimiento'  # comando expire_subsanaciones
+ORIGEN_SISTEMA = 'sistema'                          # creación y migraciones de datos
+ORIGENES = [
+    (ORIGEN_MANUAL, 'Manual (revisor)'),
+    (ORIGEN_ENVIO, 'Envío del postulante'),
+    (ORIGEN_SISTEMA_VENCIMIENTO, 'Sistema: vencimiento de subsanación'),
+    (ORIGEN_SISTEMA, 'Sistema'),
+]
+
+# --- Máquina de estados: estado actual -> {estado destino: orígenes que pueden hacerlo} ---
+# Admisible y No admisible son finales. Única fuente de verdad: la usa
+# backend/maquina_estados.cambiar_estado, el único código que cambia estados.
+TRANSICIONES = {
+    BORRADOR: {ENVIADA: {ORIGEN_ENVIO}},
+    ENVIADA: {EN_REVISION: {ORIGEN_MANUAL}},
+    EN_REVISION: {
+        REQUIERE_SUBSANACION: {ORIGEN_MANUAL},
+        ADMISIBLE: {ORIGEN_MANUAL},
+        NO_ADMISIBLE: {ORIGEN_MANUAL},
+    },
+    REQUIERE_SUBSANACION: {
+        ENVIADA: {ORIGEN_ENVIO},                        # reenvío con las correcciones
+        NO_ADMISIBLE: {ORIGEN_SISTEMA_VENCIMIENTO},     # venció el plazo
+    },
+    ADMISIBLE: {},
+    NO_ADMISIBLE: {},
+}
+
+
+def puede_pasar(estado_actual, estado_nuevo, origen):
+    """True si la máquina de estados permite el cambio para ese origen."""
+    return origen in TRANSICIONES.get(estado_actual, {}).get(estado_nuevo, set())
+
+
+# --- Acciones de la API -> estado destino ---
 ENVIAR = 'enviar'
 INICIAR_REVISION = 'iniciar_revision'
 DECLARAR_ADMISIBLE = 'declarar_admisible'
 DECLARAR_NO_ADMISIBLE = 'declarar_no_admisible'
 SOLICITAR_SUBSANACION = 'solicitar_subsanacion'
-VENCER_SUBSANACION = 'vencer_subsanacion'
 
-TRANSICIONES = {
-    ENVIAR: (EDITABLES, ENVIADA),
-    INICIAR_REVISION: (frozenset({ENVIADA}), EN_REVISION),
-    DECLARAR_ADMISIBLE: (EN_EVALUACION, ADMISIBLE),
-    DECLARAR_NO_ADMISIBLE: (EN_EVALUACION, NO_ADMISIBLE),
-    SOLICITAR_SUBSANACION: (EN_EVALUACION, REQUIERE_SUBSANACION),
-    VENCER_SUBSANACION: (frozenset({REQUIERE_SUBSANACION}), NO_ADMISIBLE),
+ACCIONES = {
+    ENVIAR: ENVIADA,
+    INICIAR_REVISION: EN_REVISION,
+    DECLARAR_ADMISIBLE: ADMISIBLE,
+    DECLARAR_NO_ADMISIBLE: NO_ADMISIBLE,
+    SOLICITAR_SUBSANACION: REQUIERE_SUBSANACION,
 }
 
 # Acciones que registran un dictamen del revisor (evaluado_por / fecha_evaluacion / correo)
 DICTAMENES = frozenset({DECLARAR_ADMISIBLE, DECLARAR_NO_ADMISIBLE})
 
 
-def puede(accion, estado):
-    """True si `accion` está permitida desde `estado`."""
-    origen, _ = TRANSICIONES[accion]
-    return estado in origen
-
-
 def destino(accion):
-    return TRANSICIONES[accion][1]
+    return ACCIONES[accion]
