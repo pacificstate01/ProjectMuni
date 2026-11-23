@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "no_residente": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "comuna_actual": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "domicilio_actual": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "documentos": {
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "maxLength": 400,
+        "description": "Ruta privada del archivo subido"
+      },
+      "description": "Formato antiguo"
+    }
+  },
+  "additionalProperties": false,
+  "patternProperties": {
+    "^doc\\d{1,2}$": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 400,
+      "description": "Ruta privada del archivo subido"
+    }
+  },
+  "title": "F-2.A Paso 6: Documentos"
+}

@@ -8,7 +8,10 @@ class Form2ASubmission(models.Model):
     live in the Postulacion (estado, form2a_completado, form2a_fecha_completado).
     """
     id = models.AutoField(primary_key=True)
+    FORM_KEY = 'form2a'
     postulacion = models.OneToOneField(Postulacion, on_delete=models.PROTECT, related_name='form2a')
+    # Version of the JSON Schema the pasoN_data follow (subvencion/schemas/form2a_v<N>/)
+    schema_version = models.PositiveSmallIntegerField(default=1)
 
     paso1_data = models.JSONField(default=dict)
     paso2_data = models.JSONField(default=dict)
@@ -33,7 +36,10 @@ class Form2BSubmission(models.Model):
     live in the Postulacion (estado, form2b_completado, form2b_fecha_completado).
     """
     id = models.AutoField(primary_key=True)
+    FORM_KEY = 'form2b'
     postulacion = models.OneToOneField(Postulacion, on_delete=models.PROTECT, related_name='form2b')
+    # Version of the JSON Schema the pasoN_data follow (subvencion/schemas/form2b_v<N>/)
+    schema_version = models.PositiveSmallIntegerField(default=1)
 
     paso1_data = models.JSONField(default=dict)
     paso2_data = models.JSONField(default=dict)

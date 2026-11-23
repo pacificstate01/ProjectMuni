@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "numeroBeneficiariosDirectos": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^\\d{0,9}$",
+      "minimum": 0
+    },
+    "caracteristicasBeneficiariosDirectos": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "numeroBeneficiariosIndirectos": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^\\d{0,9}$",
+      "minimum": 0
+    },
+    "caracteristicasBeneficiariosIndirectos": {
+      "type": "string",
+      "maxLength": 5000
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "numeroBeneficiariosDirectos",
+    "caracteristicasBeneficiariosDirectos",
+    "numeroBeneficiariosIndirectos",
+    "caracteristicasBeneficiariosIndirectos"
+  ],
+  "title": "F-2.B Paso 3: Beneficiarios"
+}

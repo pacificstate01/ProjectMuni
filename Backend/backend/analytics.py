@@ -266,19 +266,18 @@ def form_insights(request):
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
 
-    # Top institutions — use PostgreSQL JSON extraction
-    try:
-        from django.db.models.functions import Cast
-        from django.db.models import TextField
-        
-        institutions_qs = (
-            _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(postulacion__estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__institucion='')
-            .values(name=models.F('paso1_data__institucion'))
-            .annotate(count=Count('id'))
-            .order_by('-count')[:10]
-        )
-        top_institutions = [{'name': r['name'], 'count': r['count']} for r in institutions_qs if r['name']]
+    # Top institutions: promoted column Postulacion.nombre_institucion (not the JSON)
+    institutions_qs = (
+        _filter_postulaciones(Postulacion.objects, request).filter(estado__in=_FORMS_PRESENTADOS)
+        .exclude(nombre_institucion='')
+        .values(name=models.F('nombre_institucion'))
+        .annotate(count=Count('id'))
+        .order_by('-count')[:10]
+    )
+    top_institutions = [{'name': r['name'], 'count': r['count']} for r in institutions_qs]
 
+    # Bank / account type are not promoted yet: read from the F-2.A JSON
+    try:
         banks_qs = (
             _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(postulacion__estado__in=_FORMS_PRESENTADOS).exclude(paso1_data__banco='')
             .values(name=models.F('paso1_data__banco'))
@@ -296,23 +295,18 @@ def form_insights(request):
         acct_distribution = [{'name': r['name'], 'count': r['count']} for r in acct_qs if r['name']]
     except Exception:
         # Fallback to Python iteration if JSON lookups fail
-        institutions = {}
         banks = {}
         account_types = {}
         for paso1 in _filter_postulaciones(Form2ASubmission.objects, request, _VIA_POSTULACION).filter(
             postulacion__estado__in=_FORMS_PRESENTADOS
         ).values_list('paso1_data', flat=True):
             if isinstance(paso1, dict):
-                inst = paso1.get('institucion', '').strip()
-                if inst:
-                    institutions[inst] = institutions.get(inst, 0) + 1
                 bank = paso1.get('banco', '').strip()
                 if bank:
                     banks[bank] = banks.get(bank, 0) + 1
                 acct = paso1.get('tipo_cuenta', '').strip()
                 if acct:
                     account_types[acct] = account_types.get(acct, 0) + 1
-        top_institutions = [{'name': n, 'count': c} for n, c in sorted(institutions.items(), key=lambda x: x[1], reverse=True)[:10]]
         bank_distribution = [{'name': n, 'count': c} for n, c in sorted(banks.items(), key=lambda x: x[1], reverse=True)]
         acct_distribution = [{'name': n, 'count': c} for n, c in sorted(account_types.items(), key=lambda x: x[1], reverse=True)]
 
@@ -389,7 +383,8 @@ def export_csv(request):
 
     writer = csv.writer(response)
     writer.writerow([
-        'ID', 'Concurso', 'Usuario Email', 'Usuario Nombre',
+        'ID', 'Folio', 'Concurso', 'Usuario Email', 'Usuario Nombre',
+        'Institución', 'RUT Institución', 'Título del Proyecto', 'Monto Solicitado',
         'Estado', 'Form 2A Completado', 'Form 2B Completado',
         'Fecha Creación', 'Fecha Envío', 'Comentarios Admin'
     ])
@@ -403,9 +398,14 @@ def export_csv(request):
 
         writer.writerow([_celda(v) for v in [
             p.id,
+            p.codigo_folio or '',
             p.concurso.nombre if p.concurso else '',
             p.usuario.email if p.usuario else '',
             nombre,
+            p.nombre_institucion,
+            p.rut_institucion,
+            p.titulo_proyecto,
+            p.monto_solicitado if p.monto_solicitado is not None else '',
             p.get_estado_display() if hasattr(p, 'get_estado_display') else p.estado,
             'Sí' if p.form2a_completado else 'No',
             'Sí' if p.form2b_completado else 'No',
@@ -478,7 +478,8 @@ def export_excel(request):
 
     headers = [
         'ID', 'Folio', 'Concurso', 'Tipo Concurso', 'Email Usuario',
-        'Nombre Usuario', 'Estado', 'Form 2A', 'Form 2B',
+        'Nombre Usuario', 'Institución', 'RUT Institución', 'Título del Proyecto', 'Monto Solicitado',
+        'Estado', 'Form 2A', 'Form 2B',
         'Fecha Creación', 'Fecha Envío', 'Comentarios Admin'
     ]
 
@@ -505,6 +506,10 @@ def export_excel(request):
             getattr(p.concurso, 'tipo', '') if p.concurso else '',
             p.usuario.email if p.usuario else '',
             nombre,
+            p.nombre_institucion,
+            p.rut_institucion,
+            p.titulo_proyecto,
+            p.monto_solicitado,
             p.get_estado_display() if hasattr(p, 'get_estado_display') else p.estado,
             'Sí' if p.form2a_completado else 'No',
             'Sí' if p.form2b_completado else 'No',

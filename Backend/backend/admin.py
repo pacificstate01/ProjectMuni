@@ -37,15 +37,20 @@ class HistorialEstadoInline(admin.TabularInline):
 @admin.register(Postulacion)
 class PostulacionAdmin(admin.ModelAdmin):
     inlines = [HistorialEstadoInline]
-    list_display = ('usuario', 'concurso', 'codigo_folio', 'estado', 'completa', 'fecha_creacion')
+    list_display = ('usuario', 'concurso', 'codigo_folio', 'nombre_institucion', 'estado', 'completa', 'fecha_creacion')
     list_filter = ('estado', 'concurso', 'form2a_completado', 'form2b_completado')
-    search_fields = ('usuario__email', 'concurso__nombre', 'codigo_folio')
+    search_fields = ('usuario__email', 'concurso__nombre', 'codigo_folio',
+                     'nombre_institucion', 'rut_institucion', 'titulo_proyecto')
     # The state only changes through backend.maquina_estados.cambiar_estado (with history)
-    readonly_fields = ('estado', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio', 'codigo_folio')
+    readonly_fields = ('estado', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio', 'codigo_folio',
+                       'rut_institucion', 'nombre_institucion', 'titulo_proyecto', 'monto_solicitado')
     
     fieldsets = (
         ('Información Básica', {
             'fields': ('concurso', 'usuario', 'estado', 'codigo_folio')
+        }),
+        ('Datos de los formularios (sincronizados)', {
+            'fields': ('nombre_institucion', 'rut_institucion', 'titulo_proyecto', 'monto_solicitado')
         }),
         ('Formularios', {
             'fields': ('form2a_completado', 'form2b_completado', 

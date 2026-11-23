@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "nombre": {
+      "type": "string",
+      "maxLength": 150
+    },
+    "rut_body": {
+      "type": "string",
+      "maxLength": 10,
+      "pattern": "^[0-9.]*$"
+    },
+    "rut_dv": {
+      "type": "string",
+      "maxLength": 1,
+      "pattern": "^[0-9kK]?$"
+    },
+    "rut": {
+      "type": "string",
+      "maxLength": 12,
+      "pattern": "^[0-9.kK-]*$",
+      "description": "RUT con o sin formato; el dígito verificador se valida al enviar"
+    },
+    "domicilio": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "comuna": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "telefono": {
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^[+0-9 ]*$",
+      "description": "+56 9 1234 5678; el formato se valida al enviar"
+    },
+    "correo": {
+      "type": "string",
+      "maxLength": 254
+    },
+    "correo_confirmacion": {
+      "type": "string",
+      "maxLength": 254
+    },
+    "documento_representacion": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 400,
+      "description": "Ruta privada del archivo subido"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "nombre",
+    "rut",
+    "domicilio",
+    "telefono",
+    "correo",
+    "correo_confirmacion"
+  ],
+  "title": "F-2.A Paso 2: Representante legal"
+}

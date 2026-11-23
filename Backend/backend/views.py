@@ -78,6 +78,8 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
     filterset_fields = ['estado', 'concurso', 'form2a_completado', 'form2b_completado']
+    # ?search= uses the columns promoted from the forms' JSON, never the JSON itself
+    search_fields = ['codigo_folio', 'nombre_institucion', 'rut_institucion', 'titulo_proyecto', 'usuario__email']
     
     def get_queryset(self):
         user = self.request.user

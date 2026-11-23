@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "monto_total": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^[0-9.]*$",
+      "maxLength": 20,
+      "minimum": 0,
+      "description": "Pesos chilenos; \".\" es separador de miles"
+    },
+    "numero_cuotas": {
+      "type": [
+        "string",
+        "integer"
+      ],
+      "pattern": "^\\d{0,9}$",
+      "minimum": 0
+    },
+    "plazo_maximo": {
+      "type": "string",
+      "enum": [
+        "",
+        "10 días hábiles antes de la siguiente cuota.",
+        "20 días hábiles a partir del término de la ejecución del programa o proyecto (N°7 del Formulario F-2.B)."
+      ]
+    },
+    "programa_caja": {
+      "type": "object",
+      "properties": {
+        "enero": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "febrero": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "marzo": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "abril": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "mayo": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "junio": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "julio": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "agosto": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "septiembre": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "octubre": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "noviembre": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        },
+        "diciembre": {
+          "type": [
+            "string",
+            "integer"
+          ],
+          "pattern": "^[0-9.]*$",
+          "maxLength": 20,
+          "minimum": 0,
+          "description": "Pesos chilenos; \".\" es separador de miles"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "monto_total",
+    "plazo_maximo",
+    "programa_caja"
+  ],
+  "title": "F-2.A Paso 4: Monto y cuotas"
+}

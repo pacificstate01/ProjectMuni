@@ -3,7 +3,7 @@ from rest_framework import serializers
 from .models import Form2ASubmission, Form2BSubmission, DocumentoAdjunto
 from backend.models import Concurso, Postulacion
 from backend import estados
-from . import subsanacion, archivos, reglas
+from . import subsanacion, archivos, reglas, esquemas, columnas
 
 class DocumentoAdjuntoSerializer(serializers.ModelSerializer):
     archivo_url = serializers.SerializerMethodField()
@@ -69,10 +69,8 @@ class FormularioSerializerBase(serializers.ModelSerializer):
     completado = serializers.SerializerMethodField()
     editable = serializers.SerializerMethodField()
 
-    PASOS_OBLIGATORIOS: dict = {}
-
     class Meta:
-        read_only_fields = ('postulacion', 'fecha_creacion', 'fecha_actualizacion')
+        read_only_fields = ('postulacion', 'schema_version', 'fecha_creacion', 'fecha_actualizacion')
 
     # --- read side ---
     def get_completado(self, obj):
@@ -176,11 +174,13 @@ class FormularioSerializerBase(serializers.ModelSerializer):
             form = postulacion.formulario(self.form_key)
             validated_data = self._preparar_datos(postulacion, form, validated_data)
             if form is None:
-                form = self.Meta.model.objects.create(postulacion=postulacion, **validated_data)
+                form = self.Meta.model.objects.create(
+                    postulacion=postulacion, schema_version=esquemas.SCHEMA_VERSION_ACTUAL, **validated_data)
             else:
                 for key, value in validated_data.items():
                     setattr(form, key, value)
                 form.save()
+            columnas.sincronizar(postulacion, self.form_key, form)
             self._aplicar_intencion(postulacion, intencion)
         return form
 
@@ -193,39 +193,30 @@ class FormularioSerializerBase(serializers.ModelSerializer):
             self._validar_edicion(postulacion)
             validated_data = self._preparar_datos(postulacion, instance, validated_data)
             instance = super().update(instance, validated_data)
+            columnas.sincronizar(postulacion, self.form_key, instance)
             self._aplicar_intencion(postulacion, intencion)
         return instance
 
     # --- validation ---
-    def _pasos_incompletos(self, attrs):
-        missing_steps = []
-        for step, required_keys in self.PASOS_OBLIGATORIOS.items():
-            step_data = attrs.get(step)
-            if not step_data or not isinstance(step_data, dict):
-                missing_steps.append(step.replace('_data', ''))
-                continue
-            for key in required_keys:
-                val = step_data.get(key)
-                if val is None or str(val).strip() == '' or (isinstance(val, list) and len(val) == 0):
-                    missing_steps.append(f"{step.replace('_data', '')} (falta {key})")
-                    break  # Only report the step once
-        return missing_steps
-
     def validate(self, attrs):
-        """When the applicant marks the form as sent, every step and business rule is checked."""
+        """
+        Every save validates the submitted steps against their JSON Schema (types,
+        catalogs, lengths, no unknown keys). When the applicant marks the form as
+        sent, mandatory fields and the business rules are checked too.
+        """
         if self.instance is None and attrs.get('concurso') is None:
             raise serializers.ValidationError({'concurso': 'Debe indicar el concurso.'})
-        if attrs.get('estado', estados.BORRADOR) == estados.ENVIADA:
-            missing_steps = self._pasos_incompletos(attrs)
-            if missing_steps:
-                raise serializers.ValidationError({
-                    'detail': f"Los siguientes pasos están incompletos o vacíos: {', '.join(missing_steps)}"
-                })
+        completo = attrs.get('estado', estados.BORRADOR) == estados.ENVIADA
+        version = self.instance.schema_version if self.instance is not None else esquemas.SCHEMA_VERSION_ACTUAL
+        errores = esquemas.errores_formulario(self.form_key, attrs, completo=completo, version=version)
+        if errores:
+            raise serializers.ValidationError({'detail': esquemas.resumen(errores), 'campos': errores})
+        if completo:
             request = self.context.get('request')
             archivos_nuevos = set(request.FILES.keys()) if request else set()
-            errores = self.errores_negocio(attrs, archivos_nuevos, self._postulacion_existente(attrs))
-            if errores:
-                raise serializers.ValidationError({'detail': ' '.join(errores)})
+            errores_regla = self.errores_negocio(attrs, archivos_nuevos, self._postulacion_existente(attrs))
+            if errores_regla:
+                raise serializers.ValidationError({'detail': ' '.join(errores_regla)})
         return attrs
 
     def errores_negocio(self, attrs, archivos_nuevos, postulacion):
@@ -235,15 +226,6 @@ class FormularioSerializerBase(serializers.ModelSerializer):
 class Form2ASubmissionSerializer(FormularioSerializerBase):
     form_key = 'form2a'
     otro_form_key = 'form2b'
-    PASOS_OBLIGATORIOS = {
-        'paso1_data': ['institucion', 'numero_decreto', 'rut'],
-        'paso2_data': ['nombre', 'rut'],
-        'paso3_data': ['areas_destino'],
-        'paso4_data': ['monto_total', 'plazo_maximo'],
-        'paso5_data': [],  # historial is conditional, handled by frontend primarily, but we check if dict exists
-        'paso6_data': [],  # files validation is complex on backend, just check dict exists
-    }
-
     class Meta(FormularioSerializerBase.Meta):
         model = Form2ASubmission
         fields = '__all__'
@@ -264,18 +246,6 @@ class Form2ASubmissionSerializer(FormularioSerializerBase):
 class Form2BSubmissionSerializer(FormularioSerializerBase):
     form_key = 'form2b'
     otro_form_key = 'form2a'
-    PASOS_OBLIGATORIOS = {
-        # Keys as stored by the Formulario2B1..7 steps
-        'paso1_data': ['titulo', 'pregunta1', 'pregunta2', 'pregunta3', 'pregunta4'],
-        'paso2_data': ['objetivoGeneral', 'objetivosEspecificos'],
-        'paso3_data': ['numeroBeneficiariosDirectos', 'caracteristicasBeneficiariosDirectos',
-                       'numeroBeneficiariosIndirectos', 'caracteristicasBeneficiariosIndirectos'],
-        'paso4_data': ['criteriosSeleccionados'],
-        'paso5_data': ['actividades'],
-        'paso6_data': ['resultados'],
-        'paso7_data': ['presupuesto'],
-    }
-
     class Meta(FormularioSerializerBase.Meta):
         model = Form2BSubmission
         fields = '__all__'

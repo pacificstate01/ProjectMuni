@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "institucion": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "numero_decreto": {
+      "type": "string",
+      "maxLength": 50
+    },
+    "entidad_decreto": {
+      "type": "string",
+      "enum": [
+        "",
+        "Registro Civil",
+        "IND",
+        "Conadi",
+        "Otro"
+      ]
+    },
+    "entidad_decreto_otro": {
+      "type": "string",
+      "maxLength": 150
+    },
+    "fecha_decreto": {
+      "type": "string",
+      "maxLength": 10,
+      "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+      "description": "AAAA-MM-DD"
+    },
+    "rut_body": {
+      "type": "string",
+      "maxLength": 10,
+      "pattern": "^[0-9.]*$"
+    },
+    "rut_dv": {
+      "type": "string",
+      "maxLength": 1,
+      "pattern": "^[0-9kK]?$"
+    },
+    "rut": {
+      "type": "string",
+      "maxLength": 12,
+      "pattern": "^[0-9.kK-]*$",
+      "description": "RUT con o sin formato; el dígito verificador se valida al enviar"
+    },
+    "domicilio": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "telefono": {
+      "type": "string",
+      "maxLength": 16,
+      "pattern": "^[+0-9 ]*$",
+      "description": "+56 9 1234 5678; el formato se valida al enviar"
+    },
+    "correo": {
+      "type": "string",
+      "maxLength": 254
+    },
+    "correo_confirmacion": {
+      "type": "string",
+      "maxLength": 254
+    },
+    "banco": {
+      "type": "string",
+      "enum": [
+        "",
+        "BE",
+        "BC",
+        "SA",
+        "BCI",
+        "IT",
+        "SB",
+        "SE",
+        "BF",
+        "BR",
+        "CO",
+        "CP",
+        "OT"
+      ]
+    },
+    "banco_otro": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "tipo_cuenta": {
+      "type": "string",
+      "enum": [
+        "",
+        "De ahorro",
+        "Corriente",
+        "A la vista"
+      ]
+    },
+    "numero_cuenta": {
+      "type": "string",
+      "maxLength": 30
+    },
+    "objetivos": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "certificado_numero": {
+      "type": "string",
+      "maxLength": 50
+    },
+    "certificado_fecha": {
+      "type": "string",
+      "maxLength": 10,
+      "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+      "description": "AAAA-MM-DD"
+    },
+    "certificado_institucion": {
+      "type": "string",
+      "maxLength": 255
+    },
+    "directiva": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "properties": {
+          "cargo": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "nombre": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "cedula": {
+            "type": "string",
+            "maxLength": 12,
+            "pattern": "^[0-9.kK-]*$",
+            "description": "RUT con o sin formato; el dígito verificador se valida al enviar"
+          },
+          "cedula_body": {
+            "type": "string",
+            "maxLength": 10,
+            "pattern": "^[0-9.]*$"
+          },
+          "cedula_dv": {
+            "type": "string",
+            "maxLength": 1,
+            "pattern": "^[0-9kK]?$"
+          },
+          "telefono": {
+            "type": "string",
+            "maxLength": 16,
+            "pattern": "^[+0-9 ]*$",
+            "description": "+56 9 1234 5678; el formato se valida al enviar"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "institucion",
+    "numero_decreto",
+    "entidad_decreto",
+    "fecha_decreto",
+    "rut",
+    "domicilio",
+    "telefono",
+    "correo",
+    "correo_confirmacion",
+    "banco",
+    "tipo_cuenta",
+    "numero_cuenta",
+    "objetivos",
+    "certificado_numero",
+    "certificado_fecha",
+    "certificado_institucion",
+    "directiva"
+  ],
+  "title": "F-2.A Paso 1: Antecedentes de la institución"
+}

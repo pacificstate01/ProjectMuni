@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "areas_destino": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "Educación y Cultura",
+          "Salud pública y protección del medio ambiente",
+          "Asistencia social, que no refiera a ayuda social.",
+          "Capacitación, promoción del empleo y el fomento productivo",
+          "Turismo, deporte y recreación",
+          "Gestión de riesgos de desastres en la comuna de Arica.",
+          "Urbanización y vialidad urbana y rural (estudios de suelo, diseño de ingeniería, entre otros.)",
+          "Construcción de Viviendas sociales e infraestructura sanitarias",
+          "Transporte y tránsito público (que no implique intervención en Bien Nacional de Uso Público).",
+          "Promoción derechos de los niños, niñas y adolescentes.",
+          "Medidas de prevención social y situacional o en materia de seguridad pública a nivel comunal.",
+          "Promoción de la igualdad entre hombres y mujeres.",
+          "El desarrollo de actividades de interés común en el ámbito local."
+        ]
+      }
+    },
+    "colaboracion_municipal": {
+      "type": "string",
+      "maxLength": 5000
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "areas_destino",
+    "colaboracion_municipal"
+  ],
+  "title": "F-2.A Paso 3: Áreas de destino y colaboración"
+}

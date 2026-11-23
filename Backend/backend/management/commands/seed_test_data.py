@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
 from backend import estados
+from subvencion import columnas, datos_ejemplo
 
 User = get_user_model()
 
@@ -22,7 +23,6 @@ INSTITUCIONES = [
 ]
 
 BANCOS = ['BE', 'BC', 'SA', 'BCI']
-TIPOS_CUENTA = ['Cuenta Corriente', 'Cuenta Vista', 'Cuenta de Ahorro']
 
 FONDOS = [
     'Fondo de Desarrollo Deportivo',
@@ -159,28 +159,10 @@ class Command(BaseCommand):
                 idx += 1
 
                 inst = random.choice(INSTITUCIONES)
-                banco = random.choice(BANCOS)
-                tipo_cuenta = random.choice(TIPOS_CUENTA)
-
-                # Build realistic form data
-                paso1_data = {
-                    'institucion': inst,
-                    'rut_institucion': f'{random.randint(70000000, 79999999)}-{random.randint(0,9)}',
-                    'direccion': f'Calle {random.choice(["Bolognesi", "Colón", "21 de Mayo", "Baquedano"])} #{random.randint(100, 999)}',
-                    'comuna': 'Arica',
-                    'telefono': f'+569{random.randint(10000000, 99999999)}',
-                    'email': f'contacto@{inst.lower().replace(" ", "")[:15]}.cl',
-                    'banco': banco,
-                    'tipo_cuenta': tipo_cuenta,
-                    'numero_cuenta': str(random.randint(100000000, 999999999)),
-                }
-
-                paso5_data = {
-                    'nombre_proyecto': f'Proyecto {inst} - {concurso.fondo}',
-                    'objetivo_general': f'Fortalecer las capacidades de {inst} en el ámbito de {concurso.fondo.lower()}.',
-                    'monto_solicitado': str(random.choice([500000, 1000000, 1500000, 2000000, 3000000, 5000000])),
-                    'duracion_meses': str(random.randint(3, 12)),
-                }
+                monto = random.choice([500000, 1000000, 1500000, 2000000, 3000000, 5000000])
+                # Same shape the real forms store (validated against the v1 JSON Schemas in tests)
+                datos_2a = datos_ejemplo.form2a(inst, monto, banco=random.choice(BANCOS))
+                datos_2b = datos_ejemplo.form2b(f'Proyecto {inst} - {concurso.fondo}', monto)
 
                 days_ago = random.randint(5, 90)
                 envio_date = now - timedelta(days=days_ago)
@@ -200,26 +182,10 @@ class Command(BaseCommand):
                     fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == estados.REQUIERE_SUBSANACION else None,
                 )
 
-                Form2ASubmission.objects.create(
-                    postulacion=postulacion,
-                    paso1_data=paso1_data,
-                    paso2_data={'representante_nombre': f'{user.primer_nombre} {user.primer_apellido}', 'representante_rut': user.rut_completo or ''},
-                    paso3_data={'directorio': [{'cargo': 'Presidente', 'nombre': f'{user.primer_nombre} {user.primer_apellido}'}]},
-                    paso4_data={'numero_socios': str(random.randint(10, 200))},
-                    paso5_data=paso5_data,
-                    paso6_data={'declaracion_jurada': True},
-                )
-
-                Form2BSubmission.objects.create(
-                    postulacion=postulacion,
-                    paso1_data={'tipo_proyecto': random.choice(['Deportivo', 'Cultural', 'Social', 'Educativo', 'Ambiental'])},
-                    paso2_data={'descripcion_proyecto': f'Descripción del proyecto de {inst}'},
-                    paso3_data={'actividades': [{'nombre': 'Actividad Principal', 'descripcion': 'Desc'}]},
-                    paso4_data={'cronograma': 'Enero a Junio 2026'},
-                    paso5_data={'presupuesto_total': paso5_data['monto_solicitado']},
-                    paso6_data={'indicadores': 'Participantes, eventos realizados'},
-                    paso7_data={'compromisos': True, 'declaracion': True},
-                )
+                form2a = Form2ASubmission.objects.create(postulacion=postulacion, **datos_2a)
+                form2b = Form2BSubmission.objects.create(postulacion=postulacion, **datos_2b)
+                columnas.sincronizar(postulacion, 'form2a', form2a)
+                columnas.sincronizar(postulacion, 'form2b', form2b)
                 created_count += 1
 
         self.stdout.write(self.style.SUCCESS(

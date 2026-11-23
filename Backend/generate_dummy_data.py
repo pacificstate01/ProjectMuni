@@ -14,6 +14,7 @@ if not settings.DEBUG:
 
 from django.contrib.auth import get_user_model
 from backend import estados
+from subvencion import columnas, datos_ejemplo
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
 
@@ -73,8 +74,6 @@ def create_dummy_data():
     # 3. Create Postulaciones and Forms
     estados_posibles = [valor for valor, _ in estados.ESTADOS_POSTULACION]
     instituciones = ["Junta de Vecinos", "Club Deportivo", "Agrupación Folclórica", "Centro de Madres", "Club de Adulto Mayor", "Corporación Cultural"]
-    bancos = ["BE", "BC", "SA", "BCI"]
-    tipos_cuenta = ["Corriente", "Vista", "RUT", "Ahorro"]
 
     total_postulaciones = 0
     for concurso in concursos:
@@ -107,26 +106,26 @@ def create_dummy_data():
             # 4. Generate Associated Forms
             form_type = random.choice(['2A', '2B'])
             
-            paso1_data = {
-                "institucion": random.choice(instituciones),
-                "banco": random.choice(bancos),
-                "tipo_cuenta": random.choice(tipos_cuenta),
-                "monto_solicitado": random.randint(500000, 5000000)
-            }
-            
+            monto = random.randint(5, 50) * 100000
+            institucion = random.choice(instituciones)
+            datos = (datos_ejemplo.form2a(institucion, monto) if form_type == '2A'
+                     else datos_ejemplo.form2b(f'Proyecto de {institucion}', monto))
+
             if form_type == '2A':
                 form, _ = Form2ASubmission.objects.get_or_create(
                     postulacion=postulacion,
-                    defaults={'paso1_data': paso1_data}
+                    defaults=datos
                 )
                 Form2ASubmission.objects.filter(id=form.id).update(fecha_creacion=fecha_creacion)
+                columnas.sincronizar(postulacion, 'form2a', form)
                 postulacion.marcar_formulario('form2a', estado != estados.BORRADOR, fecha_envio)
             else:
                 form, _ = Form2BSubmission.objects.get_or_create(
                     postulacion=postulacion,
-                    defaults={'paso1_data': paso1_data}
+                    defaults=datos
                 )
                 Form2BSubmission.objects.filter(id=form.id).update(fecha_creacion=fecha_creacion)
+                columnas.sincronizar(postulacion, 'form2b', form)
                 postulacion.marcar_formulario('form2b', estado != estados.BORRADOR, fecha_envio)
             
             postulacion.save()

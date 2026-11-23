@@ -211,7 +211,6 @@ class SubsanacionPorCampoTestCase(TestCase):
             'estado': estados.BORRADOR,
             'paso2_data': json.dumps({
                 'nombre': 'Nombre Cambiado', 'rut': '12.345.678-5', 'rut_body': '12.345.678', 'rut_dv': '5',
-                'campo_nuevo': 'x',
             }),
         })
         self.assertIn(response.status_code, (200, 201), response.content)
@@ -219,8 +218,7 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.form2a.refresh_from_db()
         self.assertEqual(self.form2a.paso2_data['rut'], '12.345.678-5')
         self.assertEqual(self.form2a.paso2_data['rut_dv'], '5')
-        self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan Pérez')
-        self.assertNotIn('campo_nuevo', self.form2a.paso2_data)
+        self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan Pérez')  # not observed: kept
 
     def test_formulario_expone_campos_observados_al_postulante(self):
         self._solicitar({'form2a': {'paso2': {'rut': 'DV no coincide'}}})
@@ -1120,3 +1118,248 @@ class EvaluacionesConcurrentesPostgresTestCase(TransactionTestCase):
 
         self.assertEqual(sorted(resultados), ['conflicto', 'ok'])
         self.assertEqual(postulacion.historial.filter(estado_nuevo__in=estados.RESUELTOS).count(), 1)
+
+
+# Complete, frontend-shaped data for every step (valid against the v1 schemas)
+FORM2A_COMPLETO = {
+    'paso1_data': {
+        'concurso_id': '1', 'institucion': 'Junta de Vecinos Las Palmas', 'numero_decreto': '123',
+        'entidad_decreto': 'Registro Civil', 'entidad_decreto_otro': '', 'fecha_decreto': '2020-01-01',
+        'rut_body': '76.354.771', 'rut_dv': 'K', 'rut': '76.354.771-K', 'domicilio': 'Calle 1',
+        'telefono': '+56 9 1234 5678', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
+        'banco': 'BE', 'banco_otro': '', 'tipo_cuenta': 'Corriente', 'numero_cuenta': '123456',
+        'objetivos': 'Objetivos', 'certificado_numero': '55', 'certificado_fecha': '2026-11-01',
+        'certificado_institucion': 'Registro Civil',
+        'directiva': [{'cargo': 'Presidente', 'nombre': 'Ana', 'cedula': '11.111.111-1', 'cedula_body': '11.111.111',
+                       'cedula_dv': '1', 'telefono': '+56 9 1111 1111'}],
+    },
+    'paso2_data': {'concurso_id': 1, 'nombre': 'Ana', 'rut_body': '12.345.678', 'rut_dv': '5', 'rut': '12.345.678-5',
+                   'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '+56 9 1234 5678', 'correo': 'r@b.cl',
+                   'correo_confirmacion': 'r@b.cl', 'documento_representacion': 'uploads/x.pdf'},
+    'paso3_data': {'areas_destino': ['Educación y Cultura'], 'colaboracion_municipal': 'Texto'},
+    'paso4_data': {'monto_total': '50.000', 'numero_cuotas': '1', 'plazo_maximo': '10 días hábiles antes de la siguiente cuota.',
+                   'programa_caja': {'enero': '50.000', 'febrero': ''}},
+    'paso5_data': {'haParticipado': True, 'historial_proyectos': [
+        {'year': '2024', 'project': 'P', 'financing': 'F', 'amount': '100.000', 'delivery_date': '2024-05-01',
+         'submission_date': '2024-06-01', 'website': 'https://x.cl'}]},
+    'paso6_data': {'no_residente': False, 'doc1': 'uploads/a.pdf', 'doc13': 'uploads/b.pdf'},
+}
+FORM2B_COMPLETO = {
+    'paso1_data': {'titulo': 'Proyecto', 'pregunta1': 'a', 'pregunta2': 'b', 'pregunta3': 'c', 'pregunta4': 'd',
+                   'informacionRelevante': ''},
+    'paso2_data': {'objetivoGeneral': 'General', 'objetivosEspecificos': ['Uno', 'Dos']},
+    'paso3_data': {'numeroBeneficiariosDirectos': '40', 'caracteristicasBeneficiariosDirectos': 'x',
+                   'numeroBeneficiariosIndirectos': '120', 'caracteristicasBeneficiariosIndirectos': 'y'},
+    'paso4_data': {'criteriosSeleccionados': ['genero', 'ambiental'], 'accionGenero': 'Acción',
+                   'accionesAmbiental': {'medida': 'm', 'accion': 'a'}, 'accionesInclusion': {'accion1': '', 'accion2': ''}},
+    'paso5_data': {'actividades': [{'actividad': 'T', 'fechaInicio': '2026-11', 'fechaTermino': '2026-12',
+                                    'responsable': 'D', 'antecedente': ''}],
+                   'planDifusion': {'registroFotografico': '', 'mediosDifusion': '', 'hitoComunicacional': ''}},
+    'paso6_data': {'resultados': [{'resultado': 'R', 'nivelExito': '80', 'mediosVerificacion': 'L'}]},
+    'paso7_data': {**PASO7_2B_OK, 'cotizaciones': {'0': ['uploads/c.pdf']},
+                   'justificacionServicios': {'descripcion': '', 'archivos': []},
+                   'cotizacion_cat0_file0': 'uploads/c.pdf', 'servicios_file_0': 'uploads/s.pdf'},
+}
+
+
+class EsquemasJSONTestCase(TestCase):
+    """Versioned JSON Schemas per step: types, catalogs, unknown keys, mandatory fields only on send."""
+
+    def test_los_esquemas_cargan_y_aceptan_datos_del_frontend(self):
+        from subvencion import esquemas
+        from jsonschema import Draft202012Validator
+        for form_key, pasos in esquemas.PASOS.items():
+            for paso in pasos:
+                Draft202012Validator.check_schema(esquemas.cargar(form_key, 1, paso))
+        self.assertEqual(esquemas.errores_formulario('form2a', FORM2A_COMPLETO, completo=True), {})
+        self.assertEqual(esquemas.errores_formulario('form2b', FORM2B_COMPLETO, completo=True), {})
+
+    def test_borrador_incompleto_es_valido_pero_al_enviar_no(self):
+        from subvencion import esquemas
+        borrador = {'paso1_data': {'titulo': '', 'pregunta1': 'algo'}}
+        self.assertEqual(esquemas.errores_formulario('form2b', borrador), {})
+        errores = esquemas.errores_formulario('form2b', borrador, completo=True)
+        self.assertEqual(errores['paso1.titulo'], 'Campo obligatorio.')
+        self.assertEqual(errores['paso1.pregunta2'], 'Campo obligatorio.')
+        self.assertEqual(errores['paso7'], 'Falta este paso del formulario.')
+
+    def test_errores_por_campo(self):
+        from subvencion import esquemas
+        errores = esquemas.errores_formulario('form2a', {
+            'paso1_data': {'banco': 'XX', 'institucion': 'x' * 300, 'telefono': 'abc', 'inventado': 1,
+                           'directiva': [{'cargo': 'P', 'extra': 'x'}]},
+            'paso3_data': {'areas_destino': ['No existe']},
+        })
+        self.assertEqual(errores['paso1.banco'], 'Valor no permitido.')
+        self.assertEqual(errores['paso1.institucion'], 'Máximo 255 caracteres.')
+        self.assertEqual(errores['paso1.telefono'], 'Formato inválido.')
+        self.assertEqual(errores['paso1.inventado'], 'Campo no permitido.')
+        self.assertEqual(errores['paso1.directiva[0].extra'], 'Campo no permitido.')
+        self.assertEqual(errores['paso3.areas_destino[0]'], 'Valor no permitido.')
+
+    def test_la_api_rechaza_claves_desconocidas_con_errores_por_campo(self):
+        import json
+        vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(vecino)
+        response = client.post('/api/subvencion/form2a/', {
+            'concurso': concurso.id, 'estado': estados.BORRADOR,
+            'paso1_data': json.dumps({'institucion': 'X', 'clave_rara': 'y'}),
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['campos']['paso1.clave_rara'], 'Campo no permitido.')
+        self.assertFalse(Postulacion.objects.filter(usuario=vecino).exists())  # nothing saved
+
+    def test_migrar_form_mecanismo_de_versiones(self):
+        from unittest import mock
+        from subvencion import esquemas
+        vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+        _, _, form = crear_postulacion(vecino, concurso, form2a=False, form2b={'paso1_data': {'titulo': 'T'}})
+        self.assertEqual(form.schema_version, 1)
+
+        # 1 -> 1: no-op example
+        esquemas.migrar_form(form, 1, 1)
+        self.assertEqual((form.schema_version, form.paso1_data), (1, {'titulo': 'T'}))
+
+        with self.assertRaises(ValueError):
+            esquemas.migrar_form(form, 2, 2)   # form is not in v2
+        with self.assertRaises(ValueError):
+            esquemas.migrar_form(form, 1, 3)   # v3 doesn't exist
+
+        # How a future v2 plugs in: a registered step rewrites the data and bumps the version
+        def v1_a_v2(f):
+            f.paso1_data = {**f.paso1_data, 'titulo_corto': f.paso1_data['titulo'][:10]}
+        with mock.patch.object(esquemas, 'SCHEMA_VERSION_ACTUAL', 2), \
+                mock.patch.dict(esquemas.MIGRACIONES, {('form2b', 1): v1_a_v2}):
+            esquemas.migrar_form(form, 1, 2)
+        self.assertEqual(form.schema_version, 2)
+        self.assertEqual(form.paso1_data['titulo_corto'], 'T')
+
+
+class ColumnasPromovidasTestCase(TestCase):
+    """rut / institución / monto / título live in Postulacion columns, synced on every form save."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        self.concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+
+    def _guardar(self, form, **pasos):
+        import json
+        self.client.force_authenticate(self.vecino)
+        return self.client.post(f'/api/subvencion/{form}/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR,
+            **{k: json.dumps(v) for k, v in pasos.items()},
+        })
+
+    def test_se_sincronizan_al_guardar(self):
+        self.assertEqual(self._guardar('form2a', paso1_data={'institucion': ' Club Deportivo Arica ', 'rut': '76.354.771-k'},
+                                       paso4_data={'monto_total': '1.500.000'}).status_code, 201)
+        self.assertEqual(self._guardar('form2b', paso1_data={'titulo': 'Escuela de fútbol'}).status_code, 201)
+        p = Postulacion.objects.get(usuario=self.vecino)
+        self.assertEqual(p.nombre_institucion, 'Club Deportivo Arica')
+        self.assertEqual(p.rut_institucion, '76354771-K')
+        self.assertEqual(p.monto_solicitado, 1500000)
+        self.assertEqual(p.titulo_proyecto, 'Escuela de fútbol')
+        self.assertEqual(p.form2a.schema_version, 1)
+
+        self._guardar('form2a', paso1_data={'institucion': 'Otro nombre', 'rut': ''}, paso4_data={'monto_total': ''})
+        p.refresh_from_db()
+        self.assertEqual((p.nombre_institucion, p.rut_institucion, p.monto_solicitado), ('Otro nombre', '', None))
+
+    def test_busqueda_y_exportacion_usan_las_columnas(self):
+        import csv, io
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA,
+                                    nombre_institucion='Club Deportivo Arica', rut_institucion='76354771-K',
+                                    titulo_proyecto='Escuela de fútbol', monto_solicitado=50000)
+        self.client.force_authenticate(self.inspector)
+        for termino in ('deportivo', '76354771', 'fútbol'):
+            data = self.client.get('/api/postulaciones/', {'search': termino}).data
+            self.assertEqual([x['id'] for x in data.get('results', data)], [p.id], termino)
+        data = self.client.get('/api/postulaciones/', {'search': 'inexistente'}).data
+        self.assertEqual(data.get('results', data), [])
+
+        contenido = self.client.get('/api/analytics/export/csv/').content.decode('utf-8')
+        filas = list(csv.DictReader(io.StringIO(contenido)))
+        self.assertEqual(filas[0]['Institución'], 'Club Deportivo Arica')
+        self.assertEqual(filas[0]['Monto Solicitado'], '50000')
+
+    def test_schema_version_no_lo_fija_el_cliente(self):
+        import json
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post('/api/subvencion/form2b/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR, 'schema_version': 9,
+            'paso1_data': json.dumps({'titulo': 'X'}),
+        })
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['schema_version'], 1)
+
+
+class MigracionColumnasYEsquemaTestCase(TransactionTestCase):
+    """subvencion 0011 fills the promoted columns and reports (doesn't touch) JSON that breaks the schema."""
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_rellena_y_reporta(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        antes = [('subvencion', '0010_schema_version'), ('backend', '0015_columnas_promovidas')]
+        apps = self._migrar(antes)
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        Form2A_ = apps.get_model('subvencion', 'Form2ASubmission')
+        Form2B_ = apps.get_model('subvencion', 'Form2BSubmission')
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d')
+        user = User_.objects.create(username='u', email='u@example.com')
+        p = Postulacion_.objects.create(usuario=user, concurso=concurso)
+        Form2A_.objects.create(postulacion=p, paso1_data={'institucion': 'Junta', 'rut': '76.354.771-K',
+                                                          'monto_solicitado': 5},  # legacy dummy key
+                               paso4_data={'monto_total': '1.000.000'})
+        Form2B_.objects.create(postulacion=p, paso1_data={'titulo': 'Proyecto'})
+
+        salida = StringIO()
+        with redirect_stdout(salida):
+            apps = self._migrar([('subvencion', '0011_rellenar_columnas_y_validar_esquema')])
+        p = apps.get_model('backend', 'Postulacion').objects.get(pk=p.pk)
+        self.assertEqual((p.nombre_institucion, p.rut_institucion, p.monto_solicitado, p.titulo_proyecto),
+                         ('Junta', '76354771-K', 1000000, 'Proyecto'))
+        self.assertIn('Form2ASubmission: 1 formularios, 1 no cumplen el esquema v1', salida.getvalue())
+        self.assertIn('monto_solicitado', salida.getvalue())
+        self.assertIn('Form2BSubmission: 1 formularios, 0 no cumplen', salida.getvalue())
+        form = apps.get_model('subvencion', 'Form2ASubmission').objects.get(postulacion_id=p.pk)
+        self.assertEqual(form.paso1_data['monto_solicitado'], 5)  # reported, not modified
+        self.assertEqual(form.schema_version, 1)
+
+
+class DatosDeEjemploTestCase(TestCase):
+    def test_los_scripts_de_datos_generan_json_valido(self):
+        """seed_test_data / generate_dummy_data build their forms with subvencion.datos_ejemplo."""
+        from subvencion import datos_ejemplo, esquemas
+        self.assertEqual(esquemas.errores_formulario('form2a', datos_ejemplo.form2a('Club Deportivo', 1500000), completo=True), {})
+        self.assertEqual(esquemas.errores_formulario('form2b', datos_ejemplo.form2b('Proyecto', 1500000), completo=True), {})

@@ -94,6 +94,17 @@ class Postulacion(models.Model):
     # ADMIN COMMENTS (for rejection / correction requests)
     comentarios_admin = models.TextField(blank=True, default='')
 
+    # PROMOTED FROM THE FORMS' JSON (kept in sync by subvencion.columnas on every save):
+    # searches, filters and reports use these columns, never the JSON.
+    rut_institucion = models.CharField(max_length=12, blank=True, default='', db_index=True,
+                                       help_text='F-2.A paso 1 "rut", normalizado: 76354771-K')
+    nombre_institucion = models.CharField(max_length=255, blank=True, default='',
+                                          help_text='F-2.A paso 1 "institucion"')
+    titulo_proyecto = models.CharField(max_length=300, blank=True, default='',
+                                       help_text='F-2.B paso 1 "titulo"')
+    monto_solicitado = models.PositiveBigIntegerField(null=True, blank=True,
+                                                      help_text='F-2.A paso 4 "monto_total", en pesos')
+
     # FIELD-LEVEL OBSERVATIONS (subsanación)
     # { "form2a": { "paso2": { "rut": { "motivo": "...", "valor_anterior": {...} } } }, "form2b": {...} }
     # While estado == requiere_subsanacion, the applicant can only edit these fields.

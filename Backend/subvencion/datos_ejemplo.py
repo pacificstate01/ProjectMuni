@@ -1,0 +1,61 @@
+"""
+Fake but schema-valid (v1) form data for the demo/seed scripts. A test checks
+it against the JSON Schemas, so the scripts can't drift from the real shape.
+"""
+import random
+
+TIPOS_CUENTA = ['De ahorro', 'Corriente', 'A la vista']
+BANCOS = ['BE', 'BC', 'SA', 'BCI']
+AREAS = ['Educación y Cultura', 'Turismo, deporte y recreación', 'Promoción de la igualdad entre hombres y mujeres.']
+
+
+def _clp(n):
+    return f'{n:,}'.replace(',', '.')
+
+
+def form2a(institucion, monto, banco=None, tipo_cuenta=None):
+    rut = f'{random.randint(70, 79)}.{random.randint(100, 999)}.{random.randint(100, 999)}-{random.randint(0, 9)}'
+    telefono = f'+56 9 {random.randint(1000, 9999)} {random.randint(1000, 9999)}'
+    correo = f'contacto@{institucion.lower().replace(" ", "")[:15]}.cl'
+    return {
+        'paso1_data': {
+            'institucion': institucion, 'numero_decreto': str(random.randint(100, 9999)),
+            'entidad_decreto': 'Registro Civil', 'fecha_decreto': '2020-01-01', 'rut': rut,
+            'domicilio': f'Calle Bolognesi #{random.randint(100, 999)}', 'telefono': telefono,
+            'correo': correo, 'correo_confirmacion': correo,
+            'banco': banco or random.choice(BANCOS), 'tipo_cuenta': tipo_cuenta or random.choice(TIPOS_CUENTA),
+            'numero_cuenta': str(random.randint(100000000, 999999999)), 'objetivos': f'Objetivos de {institucion}',
+            'certificado_numero': str(random.randint(1, 999)), 'certificado_fecha': '2026-01-01',
+            'certificado_institucion': 'Registro Civil',
+            'directiva': [{'cargo': 'Presidente', 'nombre': 'Representante', 'cedula': '11.111.111-1',
+                           'telefono': telefono}],
+        },
+        'paso2_data': {'nombre': 'Representante', 'rut': '11.111.111-1', 'domicilio': 'Arica',
+                       'telefono': telefono, 'correo': correo, 'correo_confirmacion': correo},
+        'paso3_data': {'areas_destino': [random.choice(AREAS)], 'colaboracion_municipal': 'Colaboración'},
+        'paso4_data': {'monto_total': _clp(monto), 'numero_cuotas': '1',
+                       'plazo_maximo': '10 días hábiles antes de la siguiente cuota.',
+                       'programa_caja': {'enero': _clp(monto)}},
+        'paso5_data': {'haParticipado': False},
+        'paso6_data': {'no_residente': False},
+    }
+
+
+def form2b(titulo, monto):
+    return {
+        'paso1_data': {'titulo': titulo, 'pregunta1': 'Diagnóstico', 'pregunta2': 'Problema',
+                       'pregunta3': 'Solución', 'pregunta4': 'Impacto'},
+        'paso2_data': {'objetivoGeneral': f'Ejecutar {titulo}', 'objetivosEspecificos': ['Objetivo específico']},
+        'paso3_data': {'numeroBeneficiariosDirectos': str(random.randint(10, 200)),
+                       'caracteristicasBeneficiariosDirectos': 'Vecinos',
+                       'numeroBeneficiariosIndirectos': str(random.randint(50, 500)),
+                       'caracteristicasBeneficiariosIndirectos': 'Comunidad'},
+        'paso4_data': {'criteriosSeleccionados': ['genero'], 'accionGenero': 'Participación equitativa'},
+        'paso5_data': {'actividades': [{'actividad': 'Actividad principal', 'fechaInicio': '2026-03',
+                                        'fechaTermino': '2026-06', 'responsable': 'Directiva'}]},
+        'paso6_data': {'resultados': [{'resultado': 'Resultado', 'nivelExito': '80',
+                                       'mediosVerificacion': 'Registro'}]},
+        'paso7_data': {'presupuesto': [{'categoria': 'Otros (especificar).', 'items': [
+            {'detalle': 'Gasto', 'cantidad': '1', 'precioUnitario': str(monto), 'valorTotal': str(monto)}]}],
+            'incluyeServiciosHonorarios': False},
+    }
