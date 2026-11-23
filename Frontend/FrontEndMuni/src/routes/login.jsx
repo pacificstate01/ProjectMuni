@@ -286,7 +286,7 @@ const Login = () => {
                 </p>
                 <p>
                   Dirección: Avenida Rafael Sotomayor #415. Teléfono:
-                  (+56)432380004
+                  +56 43 238 0004
                 </p>
               </div>
             </div>

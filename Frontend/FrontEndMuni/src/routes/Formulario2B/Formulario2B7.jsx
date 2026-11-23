@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import Swal from "sweetalert2";
+import { errorCoincidenciaMontos, toNumber } from "../../utils/formValidators";
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   const { concursoId } = useOutletContext();
@@ -20,7 +21,6 @@ const Formulario2B7 = () => {
   const isBudgetReady = Boolean(
     existingBudget && safeParseInt(existingBudget) > 0,
   );
-  const montoSolicitado = safeParseInt(existingBudget);
   const existingFormData = existingData.formData || {};
   const [openCategories, setOpenCategories] = useState({});
 
@@ -79,6 +79,13 @@ const Formulario2B7 = () => {
     ...existingFormData, // Load text fields (presupuesto, descripciones)
   });
   const [errors, setErrors] = useState({});
+
+  // Same rule as the final submit and the backend: the F-2.A amount must exist
+  // and the budget total must match it exactly.
+  const budgetError = errorCoincidenciaMontos(
+    form2AData?.paso4?.formData,
+    localFormData,
+  );
 
   // Per-category cotizaciones state
   const MAX_COTIZACIONES_PER_CAT = 5;
@@ -215,19 +222,11 @@ const handleServiciosChange = (value) => {
   const validateText = (value) =>
     value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
 
-  const validateNumber = (value) => {
-    const cleaned = value.replace(/[^0-9.]/g, "");
-    const parts = cleaned.split(".");
-    return parts.length > 2
-      ? parts[0] + "." + parts.slice(1).join("")
-      : cleaned;
-  };
-
   const validateInteger = (value) => value.replace(/[^0-9]/g, "");
 
   const calculateValorTotal = (cantidad, precioUnitario) => {
-    const cant = parseFloat(cantidad) || 0;
-    const precio = parseFloat(precioUnitario) || 0;
+    const cant = toNumber(cantidad);
+    const precio = toNumber(precioUnitario);
     return (cant * precio).toString();
   };
   // --- 6. FORM VALIDATION ---
@@ -334,7 +333,7 @@ const handleServiciosChange = (value) => {
     };
     window.addEventListener("validateStep", handleValidateStep);
     return () => window.removeEventListener("validateStep", handleValidateStep);
-  }, [localFormData, errors]);
+  }, [localFormData, errors, incluyeServicios, cotizaciones, budgetError]);
 
   // --- 8. HANDLERS (BUDGET & TEXT) ---
   const handleItemChange = (categoriaIndex, itemIndex, field, value) => {
@@ -342,8 +341,9 @@ const handleServiciosChange = (value) => {
     let cleanedValue = value;
 
     if (field === "detalle") cleanedValue = validateText(value);
-    else if (field === "cantidad") cleanedValue = validateInteger(value);
-    else cleanedValue = validateNumber(value);
+    // Cantidad and precio are whole numbers; prices are CLP (no decimals,
+    // "." is only the thousands separator shown in the input).
+    else cleanedValue = validateInteger(value);
 
     nuevoPresupuesto[categoriaIndex].items[itemIndex][field] = cleanedValue;
 
@@ -382,27 +382,22 @@ const handleServiciosChange = (value) => {
     if (errors[seccion]) setErrors((prev) => ({ ...prev, [seccion]: "" }));
   };
   const formatCurrency = (value) => {
-    if (!value) return "";
-    const number = parseFloat(value);
-    return isNaN(number) ? "" : number.toLocaleString("es-CL");
+    if (value === "" || value === null || value === undefined) return "";
+    return toNumber(value).toLocaleString("es-CL");
   };
   const calcularTotalCategoria = (idx, f) =>
     localFormData.presupuesto[idx].items.reduce(
-      (acc, i) => acc + (parseFloat(i[f]) || 0),
+      (acc, i) => acc + toNumber(i[f]),
       0,
     );
   const parseCurrency = (v) => v.replace(/\./g, "");
   const calcularTotalGeneral = (f) =>
     localFormData.presupuesto.reduce(
       (acc, c) =>
-        acc + c.items.reduce((iAcc, i) => iAcc + (parseFloat(i[f]) || 0), 0),
+        acc + c.items.reduce((iAcc, i) => iAcc + toNumber(i[f]), 0),
       0,
     );
   const totalGeneral = calcularTotalGeneral("valorTotal");
-  const budgetError =
-    isBudgetReady && totalGeneral !== montoSolicitado
-      ? "El total general debe coincidir con el monto solicitado"
-      : null;
   const agregarItem = (categoriaIndex) => {
     const nuevoPresupuesto = [...localFormData.presupuesto];
     nuevoPresupuesto[categoriaIndex].items.push({

@@ -16,6 +16,7 @@ from .serializers import ConcursoSerializer, PostulacionSerializer
 from .models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
+from subvencion import reglas
 from . import notificaciones
 
 User = get_user_model()
@@ -328,6 +329,9 @@ def _error_envio(postulacion, concurso, form2a, form2b):
     for nombre, form in (('F-2.A', form2a), ('F-2.B', form2b)):
         if form.estado in ('borrador', 'subsanacion'):
             return f'Debe enviar el formulario {nombre} antes de enviar la postulación.'
+    error_montos = reglas.error_coincidencia_montos(form2a.paso4_data, form2b.paso7_data)
+    if error_montos:
+        return error_montos
     return None
 
 

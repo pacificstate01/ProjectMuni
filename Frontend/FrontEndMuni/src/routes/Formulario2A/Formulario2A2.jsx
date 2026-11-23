@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
 import { FormInput, FormSection, Campo } from "../../components/forms";
-import { formatPhone, isValidEmail, isValidRut, calculateRutVerificationDigit } from "../../utils/formHelpers";
+import { formatPhone, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A2 = () => {
   const { concursoId } = useOutletContext();
@@ -128,6 +128,10 @@ const Formulario2A2 = () => {
         localFormData.correo !== localFormData.correo_confirmacion) {
       newErrors.correo_confirmacion = "Los correos electrónicos no coinciden";
     }
+    // Phone validation (Chilean format, +56 prefix)
+    if (localFormData.telefono?.trim() && !isValidPhone(localFormData.telefono)) {
+      newErrors.telefono = PHONE_ERROR;
+    }
     // RUT validation
     if (localFormData.rut && !isValidRut(localFormData.rut)) {
       newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
@@ -231,7 +235,7 @@ const Formulario2A2 = () => {
           <FormInput
             label="6. Teléfono:"
             name="telefono"
-            value={localFormData.telefono}
+            value={formatPhone(localFormData.telefono || "")}
             onChange={handlePhoneChange}
             placeholder="+56 9 1234 5678"
             maxLength={16}

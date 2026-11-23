@@ -21,6 +21,18 @@ def rut_valido(rut):
     return bool(cuerpo) and len(dv) == 1 and _validate_rut_dv(cuerpo, dv)
 
 
+def telefono_valido(value):
+    """
+    Chilean phone: +56 followed by 9 digits; mobiles start with 9 and landlines
+    with their area code (2-7). Accepts '+56 9 1234 5678', '56912345678' or '912345678'.
+    """
+    raw = str(value or '').strip()
+    digits = re.sub(r'[^0-9]', '', raw)
+    if re.sub(r'[\s()]', '', raw).startswith('+56') or (digits.startswith('56') and len(digits) > 9):
+        digits = digits[2:]
+    return bool(re.fullmatch(r'[2-79]\d{8}', digits))
+
+
 def _monto(value):
     digits = re.sub(r'[^0-9]', '', str(value or ''))
     return int(digits) if digits else 0
@@ -45,6 +57,11 @@ def errores_form2a(data, archivos_nuevos=()):
         errores.append('Paso 1: el correo electrónico no es válido.')
     if correo and correo != (paso1.get('correo_confirmacion') or '').strip():
         errores.append('Paso 1: los correos electrónicos no coinciden.')
+    if paso1.get('telefono') and not telefono_valido(paso1['telefono']):
+        errores.append('Paso 1: el teléfono de la institución no es válido (formato +56 9 1234 5678).')
+    directiva = paso1.get('directiva') if isinstance(paso1.get('directiva'), list) else []
+    if any(isinstance(m, dict) and m.get('telefono') and not telefono_valido(m['telefono']) for m in directiva):
+        errores.append('Paso 1: hay un teléfono de la directiva que no es válido (formato +56 9 1234 5678).')
     fecha = paso1.get('certificado_fecha')
     if fecha:
         try:
@@ -56,6 +73,8 @@ def errores_form2a(data, archivos_nuevos=()):
     # Paso 2
     if paso2.get('rut') and not rut_valido(paso2['rut']):
         errores.append('Paso 2: el RUT del representante legal no es válido.')
+    if paso2.get('telefono') and not telefono_valido(paso2['telefono']):
+        errores.append('Paso 2: el teléfono del representante legal no es válido (formato +56 9 1234 5678).')
     if (paso2.get('correo') or '').strip() != (paso2.get('correo_confirmacion') or '').strip():
         errores.append('Paso 2: los correos electrónicos no coinciden.')
     if not paso2.get('documento_representacion') and 'documento_representacion' not in archivos_nuevos:
@@ -79,4 +98,71 @@ def errores_form2a(data, archivos_nuevos=()):
     if faltantes:
         errores.append(f'Paso 6: faltan documentos obligatorios ({", ".join(faltantes)}).')
 
+    return errores
+
+
+# --- Form 2B (Paso 7) and the cross-form amount check ---
+
+def _numero(value):
+    """Whole CLP number: '.' is a thousands separator ('10.000' -> 10000)."""
+    return _monto(value)
+
+
+def total_presupuesto(paso7):
+    """Total of the Form 2B budget, recomputed from quantity x unit price."""
+    total = 0
+    for categoria in (paso7 or {}).get('presupuesto') or []:
+        for item in (categoria or {}).get('items') or []:
+            total += _numero(item.get('cantidad')) * _numero(item.get('precioUnitario'))
+    return total
+
+
+def monto_solicitado(paso4):
+    """'1. Monto Total solicitado' from Form 2A step 4."""
+    return _monto((paso4 or {}).get('monto_total'))
+
+
+def _cl(n):
+    return f"${n:,}".replace(',', '.')
+
+
+def error_coincidencia_montos(paso4_2a, paso7_2b):
+    """Returns a message when the F-2.B budget total differs from the F-2.A requested amount."""
+    monto = monto_solicitado(paso4_2a)
+    total = total_presupuesto(paso7_2b)
+    if monto <= 0:
+        return 'Debe ingresar el monto total solicitado en el Formulario F-2.A (Paso 4).'
+    if total != monto:
+        return (f'El total del presupuesto del F-2.B, Paso 7 ({_cl(total)}) debe coincidir con el '
+                f'monto total solicitado en el F-2.A, Paso 4 ({_cl(monto)}).')
+    return None
+
+
+def _tiene_archivos(paso7, prefijo, archivos_nuevos):
+    if any(k.startswith(prefijo) for k in archivos_nuevos):
+        return True
+    return any(k.startswith(prefijo) and v for k, v in (paso7 or {}).items())
+
+
+def errores_form2b(paso7, paso4_2a, archivos_nuevos=()):
+    """Business rules for submitting Form 2B step 7. Returns a list of messages."""
+    errores = []
+    paso7 = paso7 or {}
+
+    error_montos = error_coincidencia_montos(paso4_2a, paso7)
+    if error_montos:
+        errores.append(f'Paso 7: {error_montos}')
+
+    incluye = paso7.get('incluyeServiciosHonorarios')
+    if not isinstance(incluye, bool):
+        errores.append('Paso 7: debe indicar si el proyecto contempla gasto en prestación de servicios (a honorarios).')
+    elif incluye:
+        for clave, nombre in (('justificacionServicios', 'servicios'), ('justificacionRemuneraciones', 'remuneraciones')):
+            seccion = paso7.get(clave) if isinstance(paso7.get(clave), dict) else {}
+            if not str(seccion.get('descripcion') or '').strip():
+                errores.append(f'Paso 7: falta la descripción de los gastos en {nombre}.')
+        if not _tiene_archivos(paso7, 'servicios_file', archivos_nuevos):
+            errores.append('Paso 7: debe adjuntar al menos 1 archivo de respaldo para servicios a honorarios.')
+        if not _tiene_archivos(paso7, 'remuneraciones_file', archivos_nuevos):
+            errores.append('Paso 7: debe adjuntar al menos 1 archivo de respaldo para remuneraciones.')
     return errores

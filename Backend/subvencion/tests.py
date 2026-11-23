@@ -116,8 +116,12 @@ class EnvioForm2BTestCase(TestCase):
             'paso6_data': {'resultados': [{'resultado': 'Resultado esperado', 'nivelExito': '80',
                                            'mediosVerificacion': 'Lista de asistencia'}]},
             'paso7_data': {'presupuesto': [{'categoria': 'Materiales', 'items': [
-                {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}]},
+                {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}],
+                'incluyeServiciosHonorarios': False},
         }
+        from subvencion.models import Form2ASubmission
+        Form2ASubmission.objects.create(user=user, concurso=concurso, estado='borrador',
+                                        paso4_data={'monto_total': '50.000'})
         client = APIClient()
         client.force_authenticate(user)
         response = client.post('/api/subvencion/form2b/', {

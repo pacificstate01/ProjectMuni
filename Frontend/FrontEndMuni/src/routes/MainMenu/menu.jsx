@@ -140,7 +140,7 @@ const MainMenu = () => {
                 Municipalidad de Arica
               </span>
               <br />
-              <span>Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004</span>
+              <span>Dirección: Avenida Rafael Sotomayor #415. Teléfono: +56 43 238 0004</span>
             </p>
           </div>
         </div>

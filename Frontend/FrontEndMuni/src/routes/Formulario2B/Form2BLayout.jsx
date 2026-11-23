@@ -267,7 +267,7 @@ const Form2BLayout = () => {
 
     setTimeout(async () => {
       const allData = getFormData("form2B");
-      const validation = validateForm2B(allData);
+      const validation = validateForm2B(allData, getFormData("form2A"));
 
       if (validation.isValid) {
         const result = await Swal.fire({

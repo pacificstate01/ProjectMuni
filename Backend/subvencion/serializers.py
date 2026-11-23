@@ -221,6 +221,14 @@ class Form2ASubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
             request = self.context.get('request')
             archivos_nuevos = set(request.FILES.keys()) if request else set()
             errores = reglas.errores_form2a(attrs, archivos_nuevos)
+
+            # If the F-2.B is already locked, its budget can no longer change, so
+            # the requested amount here must match it or the pair becomes unfixable.
+            form2b = _form_hermano(self, attrs, Form2BSubmission)
+            if form2b and form2b.estado not in ('borrador', 'subsanacion'):
+                error_montos = reglas.error_coincidencia_montos(attrs.get('paso4_data'), form2b.paso7_data)
+                if error_montos:
+                    errores.append(f'Paso 4: {error_montos}')
             if errores:
                 raise serializers.ValidationError({'detail': ' '.join(errores)})
         return attrs
@@ -284,4 +292,25 @@ class Form2BSubmissionSerializer(UpsertFormSerializerMixin, serializers.ModelSer
                 raise serializers.ValidationError({
                     'detail': f"Los siguientes pasos están incompletos o vacíos: {', '.join(missing_steps)}"
                 })
+
+            request = self.context.get('request')
+            archivos_nuevos = set(request.FILES.keys()) if request else set()
+            form2a = _form_hermano(self, attrs, Form2ASubmission)
+            errores = reglas.errores_form2b(
+                attrs.get('paso7_data'), form2a.paso4_data if form2a else None, archivos_nuevos,
+            )
+            if errores:
+                raise serializers.ValidationError({'detail': ' '.join(errores)})
         return attrs
+
+
+def _form_hermano(serializer, attrs, model):
+    """The applicant's other form (2A <-> 2B) for the same concurso, or None."""
+    request = serializer.context.get('request')
+    concurso = attrs.get('concurso') or getattr(serializer.instance, 'concurso', None)
+    if concurso is None and request is not None:
+        concurso = request.data.get('concurso')
+    user = getattr(serializer.instance, 'user', None) or (request.user if request else None)
+    if concurso is None or user is None or not getattr(user, 'is_authenticated', False):
+        return None
+    return model.objects.filter(user=user, concurso=concurso).first()

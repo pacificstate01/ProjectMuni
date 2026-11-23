@@ -5,6 +5,14 @@ from backend.models import Concurso, Postulacion
 
 User = get_user_model()
 
+# F-2.A requested amount and a F-2.B budget that matches it (submission requires both to agree)
+PASO4_2A_OK = {'monto_total': '50.000', 'programa_caja': {'enero': '50.000'}}
+PASO7_2B_OK = {
+    'presupuesto': [{'categoria': 'Materiales', 'items': [
+        {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}],
+    'incluyeServiciosHonorarios': False,
+}
+
 class PostulacionFolioTestCase(TestCase):
     def setUp(self):
         # Create a test user
@@ -318,8 +326,10 @@ class ReglasDeNegocioTestCase(TestCase):
             nombre='Abierto', descripcion='Test', estado='activo', tipo='ordinario',
             fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
         )
-        self.form2a = Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada')
-        self.form2b = Form2BSubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada')
+        self.form2a = Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
+                                                      paso4_data=PASO4_2A_OK)
+        self.form2b = Form2BSubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
+                                                      paso7_data=PASO7_2B_OK)
 
     @property
     def postulacion(self):
@@ -434,6 +444,75 @@ class ReglasDeNegocioTestCase(TestCase):
         self.assertEqual(self._evaluar('rechazar', 'x').status_code, 400)
 
 
+    def test_rechazo_deja_la_postulacion_rechazada_no_en_subsanacion(self):
+        """Rejecting must end in 'rechazada' with the forms locked, never in 'subsanacion'."""
+        self._submit()
+        response = self._evaluar('rechazar', 'No cumple las bases')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.postulacion.estado, 'rechazada')
+        for form in (self.form2a, self.form2b):
+            form.refresh_from_db()
+            self.assertEqual(form.estado, 'rechazada')
+
+    def test_no_se_puede_postular_si_montos_no_coinciden(self):
+        self.form2b.paso7_data = {**PASO7_2B_OK, 'presupuesto': [{'categoria': 'Materiales', 'items': [
+            {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '4000', 'valorTotal': '40000'}]}]}
+        self.form2b.save()
+        response = self._submit()
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('debe coincidir', response.data['error'])
+
+    def _enviar_form2b(self, paso7):
+        import json
+        from subvencion.models import Form2BSubmission
+        Form2BSubmission.objects.filter(user=self.vecino, concurso=self.concurso).delete()
+        pasos = {
+            'paso1_data': {'titulo': 'Proyecto', 'pregunta1': 'a', 'pregunta2': 'b', 'pregunta3': 'c', 'pregunta4': 'd'},
+            'paso2_data': {'objetivoGeneral': 'General', 'objetivosEspecificos': ['Uno']},
+            'paso3_data': {'numeroBeneficiariosDirectos': '4', 'caracteristicasBeneficiariosDirectos': 'x',
+                           'numeroBeneficiariosIndirectos': '1', 'caracteristicasBeneficiariosIndirectos': 'y'},
+            'paso4_data': {'criteriosSeleccionados': ['genero']},
+            'paso5_data': {'actividades': [{'actividad': 'T', 'fechaInicio': '2026-11', 'fechaTermino': '2026-12', 'responsable': 'D'}]},
+            'paso6_data': {'resultados': [{'resultado': 'R', 'nivelExito': '80', 'mediosVerificacion': 'L'}]},
+            'paso7_data': paso7,
+        }
+        self.client.force_authenticate(self.vecino)
+        return self.client.post('/api/subvencion/form2b/', {
+            'concurso': self.concurso.id, 'estado': 'enviada', **{k: json.dumps(v) for k, v in pasos.items()},
+        })
+
+    def test_form2b_exige_montos_iguales_y_respuesta_de_honorarios(self):
+        distinto = {**PASO7_2B_OK, 'presupuesto': [{'categoria': 'Materiales', 'items': [
+            {'detalle': 'Resmas', 'cantidad': '1', 'precioUnitario': '1000'}]}]}
+        response = self._enviar_form2b(distinto)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('debe coincidir', str(response.data))
+
+        sin_respuesta = {k: v for k, v in PASO7_2B_OK.items() if k != 'incluyeServiciosHonorarios'}
+        response = self._enviar_form2b(sin_respuesta)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('honorarios', str(response.data))
+
+        con_honorarios_sin_respaldo = {**PASO7_2B_OK, 'incluyeServiciosHonorarios': True}
+        response = self._enviar_form2b(con_honorarios_sin_respaldo)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('descripción', str(response.data))
+
+        self.assertEqual(self._enviar_form2b(PASO7_2B_OK).status_code, 201)
+
+    def test_form2a_no_puede_cambiar_monto_si_form2b_ya_fue_enviado(self):
+        from subvencion import reglas
+        self.assertIsNotNone(reglas.error_coincidencia_montos({'monto_total': '60.000'}, PASO7_2B_OK))
+        self.assertIsNone(reglas.error_coincidencia_montos(PASO4_2A_OK, PASO7_2B_OK))
+
+    def test_montos_en_formato_chileno(self):
+        """'.' is always a thousands separator: 10 x '5.000' = $50.000."""
+        from subvencion import reglas
+        paso7 = {'presupuesto': [{'items': [{'cantidad': '10', 'precioUnitario': '5.000'}]}]}
+        self.assertEqual(reglas.total_presupuesto(paso7), 50000)
+        self.assertIsNone(reglas.error_coincidencia_montos({'monto_total': '50.000'}, paso7))
+
+
 class NotificacionesYExportacionTestCase(TestCase):
     def setUp(self):
         from rest_framework.test import APIClient
@@ -450,8 +529,9 @@ class NotificacionesYExportacionTestCase(TestCase):
             fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
         )
         Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
-                                        paso1_data={'correo': 'institucion@example.com'})
-        Form2BSubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada')
+                                        paso1_data={'correo': 'institucion@example.com'}, paso4_data=PASO4_2A_OK)
+        Form2BSubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
+                                        paso7_data=PASO7_2B_OK)
 
     def test_correos_de_comprobante_y_resultado(self):
         from django.core import mail
@@ -506,10 +586,25 @@ class ReglasForm2ATestCase(TestCase):
             ({'paso2_data': {'correo_confirmacion': 'otro@b.cl'}}, 'Paso 2: los correos'),
             ({'paso4_data': {'monto_total': '900.000'}}, 'programa de caja'),
             ({'paso6_data': {'doc13': ''}}, 'doc13'),
+            ({'paso1_data': {'telefono': '+5 1234'}}, 'teléfono de la institución'),
+            ({'paso1_data': {'directiva': [{'telefono': '12345'}]}}, 'teléfono de la directiva'),
+            ({'paso2_data': {'telefono': '+56 1 2345 6789'}}, 'teléfono del representante'),
         ]
         for cambios, esperado in casos:
             errores = ' '.join(errores_form2a(self._datos(**cambios)))
             self.assertIn(esperado, errores, cambios)
+
+    def test_telefonos_chilenos_validos(self):
+        from subvencion.reglas import telefono_valido, errores_form2a
+        for ok in ('+56 9 1234 5678', '+56912345678', '56912345678', '912345678', '+56 2 2345 6789',
+                   '+56 58 220 1234', '(+56)432380004'):
+            self.assertTrue(telefono_valido(ok), ok)
+        for malo in ('', '1234', '+56 9 1234 567', '+56 1 2345 6789', '+1 555 123 4567'):
+            self.assertFalse(telefono_valido(malo), malo)
+        datos = self._datos(paso1_data={'telefono': '+56 9 1234 5678',
+                                        'directiva': [{'telefono': '+56 58 220 1234'}]},
+                            paso2_data={'telefono': '+56 9 8765 4321'})
+        self.assertEqual(errores_form2a(datos), [])
 
     def test_documento_subido_en_la_misma_peticion_cuenta(self):
         from subvencion.reglas import errores_form2a

@@ -926,7 +926,7 @@ const ListaPostulaciones = () => {
             </p>
             <p className="mb-2">Municipalidad de Arica</p>
             <p className="mb-2">
-              Dirección: Avenida Rafael Sotomayor #415. Teléfono: (+56)432380004
+              Dirección: Avenida Rafael Sotomayor #415. Teléfono: +56 43 238 0004
             </p>
           </div>
         </div>

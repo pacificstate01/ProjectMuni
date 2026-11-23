@@ -1,4 +1,4 @@
-import { isValidEmail, isValidRut } from "./formHelpers";
+import { isValidEmail, isValidRut, isValidPhone } from "./formHelpers";
 
 // --- Validaciones Formulario 2A ---
 
@@ -29,6 +29,9 @@ export const validateForm2A = (allData) => {
   if (paso1.correo && paso1.correo_confirmacion && paso1.correo !== paso1.correo_confirmacion) {
     errors.paso1 = "El Paso 1 tiene correos que no coinciden";
   }
+  if (paso1.telefono && !isValidPhone(paso1.telefono)) {
+    errors.paso1 = "El Paso 1 tiene un teléfono inválido (formato +56 9 1234 5678)";
+  }
   if (paso1.rut && !isValidRut(paso1.rut)) {
     errors.paso1 = "El Paso 1 tiene un formato de RUT inválido";
   }
@@ -39,6 +42,9 @@ export const validateForm2A = (allData) => {
         if (!row.cargo?.trim() || !row.nombre?.trim() || !row.cedula?.trim() || !row.telefono?.trim()) {
           errors.paso1 = "El Paso 1 está incompleto (Faltan datos en la directiva)";
         }
+      }
+      if (row.telefono?.trim() && !isValidPhone(row.telefono)) {
+        errors.paso1 = "El Paso 1 tiene un teléfono inválido en la directiva (formato +56 9 1234 5678)";
       }
     });
   } else {
@@ -54,6 +60,9 @@ export const validateForm2A = (allData) => {
   
   if (paso2.correo && paso2.correo_confirmacion && paso2.correo !== paso2.correo_confirmacion) {
     errors.paso2 = "El Paso 2 tiene correos que no coinciden";
+  }
+  if (paso2.telefono && !isValidPhone(paso2.telefono)) {
+    errors.paso2 = "El Paso 2 tiene un teléfono inválido (formato +56 9 1234 5678)";
   }
   
   const hasDocPaso2 = allData.paso2?.files?.documento_representacion || paso2.documento_representacion;
@@ -130,7 +139,37 @@ export const validateForm2A = (allData) => {
 
 // --- Validaciones Formulario 2B ---
 
-export const validateForm2B = (allData) => {
+// --- Coincidencia de montos F-2.A (Paso 4) vs F-2.B (Paso 7) ---
+
+/** Whole CLP amount: "." is a thousands separator ("10.000" -> 10000). */
+export const toNumber = (val) => parseInt(String(val ?? "").replace(/[^0-9]/g, ""), 10) || 0;
+
+/** Total of the F-2.B budget, recomputed from quantity x unit price. */
+export const totalPresupuesto2B = (paso7) =>
+  Math.round(
+    (paso7?.presupuesto || []).reduce(
+      (acc, cat) =>
+        acc + (cat?.items || []).reduce((s, i) => s + toNumber(i.cantidad) * toNumber(i.precioUnitario), 0),
+      0,
+    ),
+  );
+
+/** "1. Monto Total solicitado" of F-2.A step 4 (formatted es-CL, e.g. "1.500.000"). */
+export const montoSolicitado2A = (paso4) =>
+  parseInt(String(paso4?.monto_total ?? "").replace(/[^0-9]/g, ""), 10) || 0;
+
+/** Message when the two amounts do not match, otherwise null. */
+export const errorCoincidenciaMontos = (paso4, paso7) => {
+  const monto = montoSolicitado2A(paso4);
+  if (monto <= 0) return "Primero debe ingresar el monto total solicitado en el Formulario F-2.A, Paso 4";
+  const total = totalPresupuesto2B(paso7);
+  if (total !== monto) {
+    return `El total del presupuesto ($${total.toLocaleString("es-CL")}) debe coincidir con el monto solicitado en el F-2.A ($${monto.toLocaleString("es-CL")})`;
+  }
+  return null;
+};
+
+export const validateForm2B = (allData, form2AData) => {
   let errors = {};
   
   // Paso 1 (Formulario2B1)
@@ -214,6 +253,26 @@ export const validateForm2B = (allData) => {
     if (!hasAtLeastOneItem) errors.paso7 = "El Paso 7 está incompleto (Debe ingresar al menos un ítem en el presupuesto)";
     else if (itemsError) errors.paso7 = "El Paso 7 está incompleto (Faltan campos en los ítems ingresados)";
     else if (cotiError) errors.paso7 = "El Paso 7 está incompleto (Faltan cotizaciones para las categorías usadas)";
+    else {
+      const errorMontos = errorCoincidenciaMontos(form2AData?.paso4?.formData, paso7);
+      if (errorMontos) errors.paso7 = `El Paso 7 tiene errores (${errorMontos})`;
+    }
+  }
+
+  // Paso 7: "¿contempla gasto en prestación de servicios (a honorarios)?" is mandatory
+  if (!errors.paso7) {
+    const incluye = paso7.incluyeServiciosHonorarios;
+    if (typeof incluye !== "boolean") {
+      errors.paso7 = "El Paso 7 está incompleto (Debe indicar si el proyecto contempla gasto en servicios a honorarios)";
+    } else if (incluye) {
+      const servicios = paso7.justificacionServicios || {};
+      const remuneraciones = paso7.justificacionRemuneraciones || {};
+      if (!servicios.descripcion?.trim() || !remuneraciones.descripcion?.trim()) {
+        errors.paso7 = "El Paso 7 está incompleto (Falta la descripción de servicios o remuneraciones)";
+      } else if (!servicios.archivos?.length || !remuneraciones.archivos?.length) {
+        errors.paso7 = "El Paso 7 está incompleto (Faltan archivos de respaldo de servicios o remuneraciones)";
+      }
+    }
   }
 
   return {

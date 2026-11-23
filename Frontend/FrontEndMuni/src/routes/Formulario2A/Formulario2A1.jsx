@@ -2,7 +2,7 @@ import { useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
-import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, calculateRutVerificationDigit } from "../../utils/formHelpers";
+import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit } from "../../utils/formHelpers";
 
 const Formulario2A1 = () => {
   const { updateStepFormData, getFormData } = useForm();
@@ -277,7 +277,7 @@ const Formulario2A1 = () => {
 
     // Phone validation
     if (localFormData.telefono && !isValidPhone(localFormData.telefono)) {
-      newErrors.telefono = "Ingrese un número de teléfono válido";
+      newErrors.telefono = PHONE_ERROR;
     }
 
     // Banco "Otro" validation
@@ -308,6 +308,8 @@ const Formulario2A1 = () => {
       }
       if (!row.telefono.trim()) {
         newErrors[`directiva_${index}_telefono`] = "El teléfono es obligatorio";
+      } else if (!isValidPhone(row.telefono)) {
+        newErrors[`directiva_${index}_telefono`] = PHONE_ERROR;
       }
     });
 
@@ -439,7 +441,7 @@ const Formulario2A1 = () => {
           <FormInput
             label="6. Teléfono"
             name="telefono"
-            value={localFormData.telefono}
+            value={formatPhone(localFormData.telefono || "")}
             onChange={(e) => handlePhoneChange(e.target.value)}
             placeholder="+56 9 1234 5678"
             maxLength={16}
@@ -696,8 +698,10 @@ const Formulario2A1 = () => {
                     <td className="border border-gray-300 p-0">
                       <input
                         type="text"
-                        value={row.telefono}
+                        value={formatPhone(row.telefono || "")}
                         onChange={(e) => updateRow(index, "telefono", e.target.value)}
+                        placeholder="+56 9 1234 5678"
+                        maxLength={16}
                         className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${(getError(`directiva_${index}_telefono`)) ? "bg-red-50" : ""
                           }`}
                         style={{ color: "#000" }}
