@@ -223,7 +223,7 @@ const Form2BLayout = () => {
     return formData;
   };
 
-  const { autoguardar, guardando, aviso } = useAutoguardado(async () => {
+  const { autoguardar, guardando, error: errorGuardado } = useAutoguardado(async () => {
     // Paso 7 (the last one, the only one with files) is left out: its data lists the
     // chosen files by name, so it is only saved together with them by the save/send buttons.
     const payload = prepareSubmissionPayload(ESTADOS.BORRADOR);
@@ -408,10 +408,8 @@ const Form2BLayout = () => {
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.B
           </p>
-          {aviso && (
-            <p role="status" className={`text-sm mt-1 ${aviso.error ? "text-red-700" : "text-green-700"}`}>
-              {aviso.texto}
-            </p>
+          {errorGuardado && (
+            <p role="alert" className="text-sm mt-1 text-red-700">{errorGuardado}</p>
           )}
           <div className="mt-2 text-blue-800 text-lg font-bold">
             <span>

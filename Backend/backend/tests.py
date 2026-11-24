@@ -434,11 +434,25 @@ class SeguridadPermisosTestCase(TestCase):
         with mock.patch('subvencion.views.guardar_archivo', return_value='/media/x.pdf') as guardar:
             self.assertEqual(self._upload('../../form2a_user_99/doc1', 'a.pdf').status_code, 400)
             self.assertEqual(self._upload('doc1', 'script.html').status_code, 400)
+            excel = b'PK\x03\x04 contenido de un xlsx'
+            for nombre in ('planilla.xlsx', 'planilla.xls', 'carta.docx', 'carta.doc', 'datos.zip'):
+                with self.subTest(nombre=nombre):
+                    self.assertEqual(self._upload('doc1', nombre, excel).status_code, 400)
+            # Renaming it doesn't help: the content must match the extension
+            for nombre in ('planilla.pdf', 'planilla.jpg', 'planilla.png'):
+                with self.subTest(nombre=nombre):
+                    response = self._upload('doc1', nombre, excel)
+                    self.assertEqual(response.status_code, 400)
+                    self.assertIn('no corresponde', response.data['detail'])
             self.assertEqual(self._upload('doc1', 'grande.pdf', b'0' * (10 * 1024 * 1024 + 1)).status_code, 400)
             guardar.assert_not_called()
 
             self.assertEqual(self._upload('doc1', 'ok.pdf').status_code, 200)
             guardar.assert_called_once()
+            for nombre, contenido in (('A.PDF', b'%PDF-1.7'), ('a.jpg', b'\xff\xd8\xff\xe0'),
+                                      ('a.jpeg', b'\xff\xd8\xff\xe1'), ('a.png', b'\x89PNG\r\n\x1a\n')):
+                with self.subTest(nombre=nombre):
+                    self.assertEqual(self._upload('doc1', nombre, contenido).status_code, 200)
 
 
 class ReglasDeNegocioTestCase(TestCase):

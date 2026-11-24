@@ -119,3 +119,12 @@ export const calculateRutVerificationDigit = (rutBody) => {
   if (remainder === 10) return 'K';
   return String(remainder);
 };
+
+// Uploads: same formats the backend accepts (subvencion/views.py).
+// `accept` only filters the file picker ("All files" skips it), so the choice is checked too.
+export const FORMATOS_ARCHIVO = ".pdf,.jpg,.jpeg,.png";
+
+export const errorFormatoArchivo = (file) =>
+  /\.(pdf|jpe?g|png)$/i.test(file.name)
+    ? null
+    : `El archivo "${file.name}" no está permitido. Solo se aceptan PDF, JPG o PNG.`;

@@ -156,7 +156,7 @@ const Form2ALayout = () => {
     return formData;
   };
 
-  const { autoguardar, guardando, aviso } = useAutoguardado(async () => {
+  const { autoguardar, guardando, error: errorGuardado } = useAutoguardado(async () => {
     const enviados = getFormData("form2A");
     const { data } = await formsAPI.saveForm2ADraft(prepareSubmissionPayload(ESTADOS.BORRADOR));
     setHayBorrador(true);
@@ -363,10 +363,8 @@ const Form2ALayout = () => {
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.A
           </p>
-          {aviso && (
-            <p role="status" className={`text-sm mt-1 ${aviso.error ? "text-red-700" : "text-green-700"}`}>
-              {aviso.texto}
-            </p>
+          {errorGuardado && (
+            <p role="alert" className="text-sm mt-1 text-red-700">{errorGuardado}</p>
           )}
           <div className="mt-2 text-blue-800 text-lg font-bold">
             <span>
