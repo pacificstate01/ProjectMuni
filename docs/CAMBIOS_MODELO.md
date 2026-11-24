@@ -1,0 +1,528 @@
+# Cambios al modelo de datos (rama `feature/ajustes-modelo-datos`)
+
+Para el equipo que revisa y despliega estos cambios. Describe el modelo **tal como queda en el código**: las tablas de la sección A se generaron desde los metadatos de Django (`Model._meta`), no a mano.
+
+- **Base:** `main` @ `a79857c`. `main` no avanzó desde que se creó la rama, así que el merge sería *fast-forward*.
+- **Commits:** uno por fase, de la 0 a la 6. No hubo Fase 7.
+- **Estado de cierre (Fase 8, 2026-11-24):**
+  - 108 tests OK (SQLite local y PostgreSQL 15 en el CI).
+  - `makemigrations --check` limpio.
+  - Docker Compose levantado desde cero con una BD nueva, y flujo completo verificado de punta a punta (ver F.3).
+
+---
+
+## A. Modelos, campos, restricciones e índices
+
+En "Restricciones / notas", `blank` significa que el campo es opcional en formularios y serializers; la nulabilidad en la BD está en la columna "Nulo". Las relaciones indican el modelo destino, `on_delete` y `related_name`.
+
+### A.1 `users.CustomUser` (tabla `custom_user`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `password` | CharField(128) | no |  |  |
+| `last_login` | DateTimeField | sí |  | blank |
+| `is_superuser` | BooleanField | no | False |  |
+| `username` | CharField(150) | no |  | UNIQUE |
+| `first_name` | CharField(150) | no |  | blank |
+| `last_name` | CharField(150) | no |  | blank |
+| `is_staff` | BooleanField | no | False |  |
+| `is_active` | BooleanField | no | True |  |
+| `date_joined` | DateTimeField | no | now |  |
+| `identification_type` | CharField(20) | no | 'rut' | choices: rut, passport |
+| `rut` | CharField(20) | sí |  | blank |
+| `rut_verificador` | CharField(1) | sí |  | blank |
+| `rut_completo` | CharField(20) | sí |  | UNIQUE; blank |
+| `passport` | CharField(50) | sí |  | blank |
+| `person_type` | CharField(20) | no | 'natural' | choices: natural, juridica |
+| `primer_nombre` | CharField(100) | sí |  | blank |
+| `segundo_nombre` | CharField(100) | sí |  | blank |
+| `primer_apellido` | CharField(100) | sí |  | blank |
+| `segundo_apellido` | CharField(100) | sí |  | blank |
+| `razon_social` | CharField(255) | sí |  | blank |
+| `email` | EmailField(254) | no |  | UNIQUE |
+| `is_inspector` | BooleanField | no | False |  |
+| `can_create_admins` | BooleanField | no | False |  |
+| `must_change_password` | BooleanField | no | False |  |
+| `created_by` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=-; blank |
+| `groups` | ManyToManyField | no |  | M2M → Group; blank |
+| `user_permissions` | ManyToManyField | no |  | M2M → Permission; blank |
+
+### A.2 `backend.Concurso` (tabla `backend_concurso`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `nombre` | CharField(200) | no |  |  |
+| `descripcion` | TextField | no |  |  |
+| `fondo` | CharField(100) | no | '' | blank |
+| `tipo` | CharField(20) | no | 'ordinario' | choices: ordinario, extraordinario |
+| `fecha_apertura` | DateTimeField | no | now |  |
+| `fecha_cierre` | DateTimeField | no | now |  |
+| `estado` | CharField(20) | no | 'borrador' | choices: borrador, activo, finalizado, cancelado |
+| `creado_por` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=concursos_creados; blank |
+| `fecha_creacion` | DateTimeField | no |  | auto_now_add; blank |
+| `fecha_actualizacion` | DateTimeField | no |  | auto_now; blank |
+- **CHECK** `concurso_cierre_despues_de_apertura`: `fecha_cierre >= fecha_apertura`.
+  <sub>Django: `(AND: ('fecha_cierre__gte', F(fecha_apertura)))`</sub>
+
+### A.3 `backend.Postulacion` (tabla `backend_postulacion`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `concurso` | ForeignKey | no |  | → Concurso on_delete=PROTECT related_name=postulaciones |
+| `usuario` | ForeignKey | no |  | → CustomUser on_delete=PROTECT related_name=postulaciones |
+| `estado` | CharField(20) | no | 'borrador' | choices: borrador, enviada, en_revision, requiere_subsanacion, admisible, no_admisible, anulada |
+| `codigo_folio` | CharField(20) | sí |  | UNIQUE; blank |
+| `form2a_completado` | BooleanField | no | False |  |
+| `form2b_completado` | BooleanField | no | False |  |
+| `form2a_fecha_completado` | DateTimeField | sí |  | blank |
+| `form2b_fecha_completado` | DateTimeField | sí |  | blank |
+| `comentarios_admin` | TextField | no | '' | blank |
+| `rut_institucion` | CharField(12) | no | '' | índice; blank |
+| `nombre_institucion` | CharField(255) | no | '' | blank |
+| `titulo_proyecto` | CharField(300) | no | '' | blank |
+| `monto_solicitado` | PositiveBigIntegerField | sí |  | blank |
+| `observaciones_campos` | JSONField | no | dict | blank |
+| `fecha_creacion` | DateTimeField | no |  | auto_now_add; blank |
+| `fecha_actualizacion` | DateTimeField | no |  | auto_now; blank |
+| `fecha_envio` | DateTimeField | sí |  | blank |
+| `fecha_subsanacion` | DateTimeField | sí |  | blank |
+| `evaluado_por` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=postulaciones_evaluadas; blank |
+| `fecha_evaluacion` | DateTimeField | sí |  | blank |
+
+- **UNIQUE** (`concurso`, `usuario`) — `unique_together`
+- **CHECK** `postulacion_fecha_envio_segun_estado`: `borrador` ⇒ sin `fecha_envio`; `enviada`, `en_revision`, `requiere_subsanacion`, `admisible` y `no_admisible` ⇒ con `fecha_envio`; `anulada` puede tenerla o no.
+  <sub>Django: `(OR: (AND: ('estado', 'borrador'), ('fecha_envio__isnull', True)), (AND: ('estado__in', ['admisible', 'en_revision', 'enviada', 'no_admisible', 'requiere_subsanacion']), ('fecha_envio__isnull', False)), ('estado', 'anulada'))`</sub>
+- **CHECK** `postulacion_subsanacion_con_fecha`: `requiere_subsanacion` ⇒ `fecha_subsanacion` no nula.
+  <sub>Django: `(OR: (NOT (AND: ('estado', 'requiere_subsanacion'))), ('fecha_subsanacion__isnull', False))`</sub>
+- **CHECK** `postulacion_dictamen_con_evaluador`: `admisible` / `no_admisible` ⇒ `evaluado_por` y `fecha_evaluacion` no nulos.
+  <sub>Django: `(OR: (NOT (AND: ('estado__in', ['admisible', 'no_admisible']))), (AND: ('evaluado_por__isnull', False), ('fecha_evaluacion__isnull', False)))`</sub>
+- **CHECK** `postulacion_enviada_con_folio`: Todo estado enviado (de `enviada` a `no_admisible`) ⇒ `codigo_folio` no nulo.
+  <sub>Django: `(OR: (NOT (AND: ('estado__in', ['admisible', 'en_revision', 'enviada', 'no_admisible', 'requiere_subsanacion']))), ('codigo_folio__isnull', False))`</sub>
+- **CHECK** `postulacion_envio_despues_de_creacion`: `fecha_envio` nula o `>= fecha_creacion`.
+  <sub>Django: `(OR: ('fecha_envio__isnull', True), ('fecha_envio__gte', F(fecha_creacion)))`</sub>
+- **Índice** `postulacion_concurso_estado`: ('concurso', 'estado')
+- **Índice** `postulacion_fecha_envio`: ('fecha_envio')
+- **Índice** `postulacion_estado_envio`: ('estado', 'fecha_envio')
+
+### A.4 `backend.HistorialEstado` (tabla `backend_historialestado`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `postulacion` | ForeignKey | no |  | → Postulacion on_delete=PROTECT related_name=historial |
+| `estado_anterior` | CharField(20) | no | '' | choices: borrador, enviada, en_revision, requiere_subsanacion, admisible, no_admisible, anulada; blank |
+| `estado_nuevo` | CharField(20) | no |  | choices: borrador, enviada, en_revision, requiere_subsanacion, admisible, no_admisible, anulada |
+| `usuario` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=cambios_de_estado; blank |
+| `fecha` | DateTimeField | no | now |  |
+| `motivo` | TextField | no | '' | blank |
+| `origen` | CharField(20) | no | 'manual' | choices: manual, envio, sistema_vencimiento, sistema |
+- **Índice** `historial_postulacion_fecha`: ('postulacion', 'fecha')
+
+### A.5 `subvencion.Form2ASubmission` (tabla `subvencion_form2asubmission`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | AutoField | no |  | PK |
+| `postulacion` | OneToOneField | no |  | UNIQUE; → Postulacion on_delete=PROTECT related_name=form2a |
+| `schema_version` | PositiveSmallIntegerField | no | 1 |  |
+| `paso1_data` | JSONField | no | dict |  |
+| `paso2_data` | JSONField | no | dict |  |
+| `paso3_data` | JSONField | no | dict |  |
+| `paso4_data` | JSONField | no | dict |  |
+| `paso5_data` | JSONField | no | dict |  |
+| `paso6_data` | JSONField | no | dict |  |
+| `fecha_creacion` | DateTimeField | no |  | auto_now_add; blank |
+| `fecha_actualizacion` | DateTimeField | no |  | auto_now; blank |
+
+### A.6 `subvencion.Form2BSubmission` (tabla `subvencion_form2bsubmission`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | AutoField | no |  | PK |
+| `postulacion` | OneToOneField | no |  | UNIQUE; → Postulacion on_delete=PROTECT related_name=form2b |
+| `schema_version` | PositiveSmallIntegerField | no | 1 |  |
+| `paso1_data` | JSONField | no | dict |  |
+| `paso2_data` | JSONField | no | dict |  |
+| `paso3_data` | JSONField | no | dict |  |
+| `paso4_data` | JSONField | no | dict |  |
+| `paso5_data` | JSONField | no | dict |  |
+| `paso6_data` | JSONField | no | dict |  |
+| `paso7_data` | JSONField | no | dict |  |
+| `fecha_creacion` | DateTimeField | no |  | auto_now_add; blank |
+| `fecha_actualizacion` | DateTimeField | no |  | auto_now; blank |
+
+### A.7 `subvencion.DocumentoAdjunto` (tabla `subvencion_documentoadjunto`)
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `postulacion` | ForeignKey | no |  | → Postulacion on_delete=CASCADE related_name=documentos |
+| `archivo` | FileField(100) | no |  |  |
+| `nombre_campo` | CharField(100) | no |  |  |
+| `fecha_subida` | DateTimeField | no |  | auto_now_add; blank |
+| `tamano_bytes` | BigIntegerField | sí |  | blank |
+
+### Notas
+
+- `CustomUser` es el modelo de usuario. No cambió en esta rama; se incluye porque aparece en todas las relaciones.
+- **Usuario técnico "Sistema"** (`sistema@sistema.invalid`, inactivo, no puede iniciar sesión). Queda como `evaluado_por` cuando el sistema cierra una postulación sin un revisor conocido, porque la BD exige que todo dictamen tenga evaluador.
+- **`DocumentoAdjunto` no se usa en ninguna parte** (los documentos se guardan como rutas dentro de `pasoN_data`). Ya existía en `main` y se dejó intacto. Su FK es `CASCADE`, la única que no es `PROTECT` hacia `Postulacion`. Se puede eliminar en una fase futura.
+- **Borrado de postulaciones.** Solo se puede borrar un borrador vacío: `Postulacion.delete()`, `PostulacionQuerySet.delete()` y el admin lo impiden en los demás casos (`BorradoNoPermitido`). `eliminar_datos_de_prueba()` existe solo para el seed.
+- `codigo_folio` tiene formato `PO` + AAMM + correlativo (p. ej. `PO2611001`). Se asigna en el primer envío y se conserva en los reenvíos.
+
+---
+
+## B. Relaciones (para el diagrama ER)
+
+| Desde | Hacia | Cardinalidad | FK / campo | `on_delete` |
+|---|---|---|---|---|
+| Postulacion | Concurso | N : 1 | `concurso` | PROTECT |
+| Postulacion | CustomUser (postulante) | N : 1 | `usuario` | PROTECT |
+| Postulacion | CustomUser (evaluador) | N : 0..1 | `evaluado_por` | SET_NULL |
+| Postulacion × (concurso, usuario) | — | único | `unique_together` | — |
+| Form2ASubmission | Postulacion | 0..1 : 1 | `postulacion` (OneToOne) | PROTECT |
+| Form2BSubmission | Postulacion | 0..1 : 1 | `postulacion` (OneToOne) | PROTECT |
+| HistorialEstado | Postulacion | N : 1 (1..N filas por postulación) | `postulacion` | PROTECT |
+| HistorialEstado | CustomUser | N : 0..1 (`NULL` = sistema) | `usuario` | SET_NULL |
+| Concurso | CustomUser (creador) | N : 0..1 | `creado_por` | SET_NULL |
+| CustomUser | CustomUser (quién lo creó) | N : 0..1 | `created_by` | SET_NULL |
+| DocumentoAdjunto (sin uso) | Postulacion | N : 1 | `postulacion` | CASCADE |
+
+```mermaid
+erDiagram
+    CustomUser ||--o{ Postulacion : "postula (usuario)"
+    CustomUser |o--o{ Postulacion : "evalúa (evaluado_por)"
+    CustomUser |o--o{ Concurso : "crea (creado_por)"
+    Concurso ||--o{ Postulacion : "recibe"
+    Postulacion ||--o| Form2ASubmission : "F-2.A"
+    Postulacion ||--o| Form2BSubmission : "F-2.B"
+    Postulacion ||--|{ HistorialEstado : "historial"
+    CustomUser |o--o{ HistorialEstado : "cambia estado"
+    Postulacion ||--o{ DocumentoAdjunto : "sin uso"
+```
+
+**Cambios respecto a `main`:**
+- Antes, los formularios colgaban de `(user, concurso)` con `unique_together` y tenían `estado` y `fecha_envio` propios, sin vínculo directo con la postulación.
+- Ahora cada formulario pertenece 1:1 a su `Postulacion`, y la postulación es la única que tiene estado.
+- La completitud de cada formulario se guarda en `Postulacion.formX_completado` y `formX_fecha_completado`.
+
+---
+
+## C. Estados y transiciones finales
+
+Fuente única: `Backend/backend/estados.py`, con su espejo en el frontend en `src/constants/estados.js`. El **único** código que cambia `Postulacion.estado` es `backend/maquina_estados.cambiar_estado()`. Esa función:
+- bloquea la fila (`select_for_update`);
+- valida la transición sobre la fila ya bloqueada;
+- actualiza los campos ligados al nuevo estado;
+- escribe una fila de `HistorialEstado`;
+- programa la notificación con `transaction.on_commit`.
+
+| Estado | Etiqueta | Grupo | Antes en `main` |
+|---|---|---|---|
+| `borrador` | Borrador | editable | `borrador` |
+| `enviada` | Enviada | en evaluación | `enviada` |
+| `en_revision` | En revisión | en evaluación | `revisando` |
+| `requiere_subsanacion` | Requiere subsanación | editable / en evaluación | `subsanacion` |
+| `admisible` | Admisible | resuelto (final) | `aprobada` |
+| `no_admisible` | No admisible | resuelto (final) | `rechazada` |
+| `anulada` | Anulada | final | — (nuevo) |
+
+La migración `backend/0012` convierte los valores antiguos y es reversible.
+
+| Desde | Hacia | Origen permitido | Quién / disparador | Condiciones |
+|---|---|---|---|---|
+| `borrador` | `enviada` | `envio` | Postulante (`submit_postulacion`) | Concurso abierto; F-2.A y F-2.B marcados como enviados; montos F-2.A paso 4 = F-2.B paso 7. Asigna folio y `fecha_envio`. |
+| `borrador` | `anulada` | `manual` | Inspector-Jefe | Motivo obligatorio |
+| `enviada` | `en_revision` | `manual` | Revisor (`evaluate` → `iniciar_revision`) | — |
+| `enviada` | `anulada` | `manual` | Inspector-Jefe | Motivo obligatorio |
+| `en_revision` | `requiere_subsanacion` | `manual` | Revisor (`solicitar-correccion`) | Guarda `fecha_subsanacion`, observaciones por campo y desbloquea formularios |
+| `en_revision` | `admisible` | `manual` | Revisor (`declarar_admisible`) | Registra `evaluado_por` y `fecha_evaluacion` |
+| `en_revision` | `no_admisible` | `manual` | Revisor (`declarar_no_admisible`) | Motivo obligatorio en la API |
+| `requiere_subsanacion` | `enviada` | `envio` | Postulante (reenvío) | Dentro de los 15 días; formularios desbloqueados vueltos a enviar |
+| `requiere_subsanacion` | `no_admisible` | `sistema_vencimiento` | `expire_subsanaciones` (scheduler, cada hora) | Plazo de 15 días vencido. Conserva al revisor que pidió la subsanación (o "Sistema"). |
+| `requiere_subsanacion` | `anulada` | `manual` | Inspector-Jefe | Motivo obligatorio |
+| `admisible`, `no_admisible`, `anulada` | — | — | — | Estados finales |
+
+**Errores de la máquina de estados → HTTP:**
+
+| Error | Código | Cuándo |
+|---|---|---|
+| `TransicionInvalida` | 409 | La transición no está permitida desde el estado actual |
+| `PermisoInsuficiente` | 403 | Quien la pide no tiene el rol necesario |
+| `MotivoObligatorio` | 400 | Falta el motivo |
+
+Todos heredan de `ErrorDeDominio`.
+
+**Concurrencia.** Si dos decisiones o envíos sobre la misma postulación llegan a la vez, gana uno y el otro recibe 409 o 400 (probado en CP-22 y CP-25).
+
+---
+
+## D. Esquema de `HistorialEstado`
+
+Tabla `backend_historialestado`. Es de solo escritura desde `cambiar_estado()` y `registrar_creacion()`: el admin la muestra en modo lectura y no se puede borrar (FK `PROTECT`).
+
+| Campo | Tipo | Nulo | Descripción |
+|---|---|---|---|
+| `id` | BigAutoField | no | PK |
+| `postulacion` | FK → Postulacion (PROTECT, `related_name='historial'`) | no | Postulación afectada |
+| `estado_anterior` | CharField(20), choices de estados | no (`''` en la fila de creación) | Estado previo |
+| `estado_nuevo` | CharField(20), choices de estados | no | Estado resultante |
+| `usuario` | FK → CustomUser (SET_NULL, `related_name='cambios_de_estado'`) | sí | Quién lo hizo; `NULL` = sistema |
+| `fecha` | DateTimeField, default `now` | no | Momento del cambio (el mismo que se escribe en la postulación) |
+| `motivo` | TextField, default `''` | no | Comentario, motivo de anulación o de no admisibilidad, o texto del sistema |
+| `origen` | CharField(20): `manual` · `envio` · `sistema_vencimiento` · `sistema` | no | Qué disparó el cambio |
+
+- **Índice:** `historial_postulacion_fecha (postulacion, fecha)`.
+- **Primera fila de cada postulación:** `'' → borrador`, con origen `sistema` y motivo "Postulación iniciada".
+- **Datos existentes:** la migración `backend/0014` creó una fila inicial para cada postulación anterior a la rama.
+- **API:** `GET /api/postulaciones/{id}/historial/`. Los revisores ven el nombre de quien hizo cada cambio; el postulante ve "Municipalidad", "Usted" o "Sistema".
+
+---
+
+## E. Columnas promovidas desde JSON y esquemas
+
+### Columnas promovidas en `Postulacion`
+
+Se sincronizan en cada guardado del formulario (`subvencion/columnas.py`, desde el serializer), sin triggers. La migración `backend/0015` y `subvencion/0011` las rellenaron para los datos existentes.
+
+| Columna | Tipo | Origen en el JSON | Uso |
+|---|---|---|---|
+| `rut_institucion` | CharField(12), indexada, normalizada `76354771-K` | F-2.A `paso1.rut` | búsqueda, admin, exportaciones |
+| `nombre_institucion` | CharField(255) | F-2.A `paso1.institucion` | búsqueda, ranking de analytics, exportaciones |
+| `monto_solicitado` | PositiveBigIntegerField (pesos, entero) | F-2.A `paso4.monto_total` | exportaciones, reportes |
+| `titulo_proyecto` | CharField(300) | F-2.B `paso1.titulo` | búsqueda, exportaciones |
+
+### Esquemas JSON versionados
+
+- **Archivos:** `Backend/subvencion/schemas/<form>_v<versión>/<paso>.json`, en JSON Schema 2020-12, uno por paso (13 en total).
+- **Versión:** cada formulario guarda la suya en `schema_version`; la vigente es `esquemas.SCHEMA_VERSION_ACTUAL = 1`.
+- **En cada guardado:** se validan tipos, catálogos y largos, y se rechazan las claves desconocidas (`additionalProperties: false`).
+- **Al marcar el formulario como enviado:** además se exigen los campos `required` con valor no vacío, y se aplican las reglas de negocio de `subvencion/reglas.py`.
+- **Formato de error:** `{"detail": "...", "campos": {"paso1.correo": "Formato inválido."}}`.
+- **Cambios de versión:** las versiones publicadas no se editan. Se crea una carpeta `_v2`, se registra el paso en `esquemas.MIGRACIONES` y se migra con `esquemas.migrar_form(form, desde, hacia)`. El procedimiento está en `docs/esquemas-json.md`.
+
+| Form | Paso | Propiedades | Obligatorios al enviar | Claves de archivo (`patternProperties`) |
+|---|---|---|---|---|
+| F-2.A | paso1 | 22 | `institucion`, `numero_decreto`, `entidad_decreto`, `fecha_decreto`, `rut`, `domicilio`, `telefono`, `correo`, `correo_confirmacion`, `banco`, `tipo_cuenta`, `numero_cuenta`, `objetivos`, `certificado_numero`, `certificado_fecha`, `certificado_institucion`, `directiva` | — |
+| F-2.A | paso2 | 11 | `nombre`, `rut`, `domicilio`, `telefono`, `correo`, `correo_confirmacion` | — |
+| F-2.A | paso3 | 3 | `areas_destino`, `colaboracion_municipal` | — |
+| F-2.A | paso4 | 5 | `monto_total`, `plazo_maximo`, `programa_caja` | — |
+| F-2.A | paso5 | 3 | — | — |
+| F-2.A | paso6 | 5 | — | `^doc\d{1,2}$` |
+| F-2.B | paso1 | 7 | `titulo`, `pregunta1`, `pregunta2`, `pregunta3`, `pregunta4` | — |
+| F-2.B | paso2 | 3 | `objetivoGeneral`, `objetivosEspecificos` | — |
+| F-2.B | paso3 | 5 | `numeroBeneficiariosDirectos`, `caracteristicasBeneficiariosDirectos`, `numeroBeneficiariosIndirectos`, `caracteristicasBeneficiariosIndirectos` | — |
+| F-2.B | paso4 | 7 | `criteriosSeleccionados` | — |
+| F-2.B | paso5 | 3 | `actividades` | — |
+| F-2.B | paso6 | 2 | `resultados` | — |
+| F-2.B | paso7 | 7 | `presupuesto` | `^(servicios\|remuneraciones)_file_\d{1,2}$`, `^cotizacion_cat\d{1,2}_file\d{1,2}$` |
+
+Todos los pasos tienen `additionalProperties: false`. Los documentos del F-2.A paso 6 que exige `reglas.py` al enviar son: doc1–doc5, doc8, doc13 y doc14.
+
+---
+
+## F. Resultados de las pruebas
+
+### F.1 Casos CP-21 a CP-26 (`Backend/backend/test_casos_prueba.py`)
+
+Los resultados son del commit `d45541b`, en SQLite local y en PostgreSQL 15 (contenedor local y CI, run 45323494167). Los casos marcados con † dependen de bloqueos de fila y solo corren en PostgreSQL; en SQLite se omiten.
+
+| Caso | Prueba | SQLite | PostgreSQL / CI |
+|---|---|---|---|
+| CP-21 | Formulario sin postulación, o con postulación inexistente → `IntegrityError` | ✅ | ✅ |
+| CP-21 | Segundo formulario para la misma postulación → `IntegrityError` | ✅ | ✅ |
+| CP-22 | Transición no permitida se rechaza y no deja historial (4 casos) | ✅ | ✅ |
+| CP-22 | La API responde 409 sin tocar el estado ni el historial | ✅ | ✅ |
+| CP-22 † | Dos evaluaciones simultáneas (hilos, 3 rondas): una se confirma, una sola fila en el historial | omitido | ✅ |
+| CP-23 | Registro con `schema_version` anterior se lee y migra con `migrar_form` | ✅ | ✅ |
+| CP-23 | Migración sin paso registrado, o hacia atrás, falla sin tocar el formulario | ✅ | ✅ |
+| CP-23 | Claves desconocidas o tipos erróneos → 400 con el campo exacto; nada se guarda | ✅ | ✅ |
+| CP-24 | Subida y reemplazo: nombre nuevo, el archivo anterior se borra tras el commit | ✅ | ✅ |
+| CP-24 | Falla la BD después de subir a MinIO → se borra lo subido y la BD se revierte | ✅ | ✅ |
+| CP-24 | Falla MinIO después de escribir en la BD → se revierte todo, incluido el JSON | ✅ | ✅ |
+| CP-24 | No se puede borrar el reemplazado → queda sin referencia; `verificar_integridad --purgar` lo limpia | ✅ | ✅ |
+| CP-24 | Un archivo citado en una subsanación no se borra | ✅ | ✅ |
+| CP-25 | Reenvío dentro de plazo y luego vencimiento → queda `enviada` | ✅ | ✅ |
+| CP-25 | Postulación vencida no se puede reenviar → queda `no_admisible` | ✅ | ✅ |
+| CP-25 † | Reenvío y vencimiento simultáneos (4 rondas): un solo resultado, historial coherente | omitido | ✅ |
+| CP-26 | `verificar_integridad` coincide con el manifiesto; cualquier conteo distinto falla | ✅ | ✅ |
+| CP-26 | Archivo faltante falla aunque los conteos coincidan; salida JSON para scripts | ✅ | ✅ |
+| CP-26 | Respaldo → cambios → `restore.sh` → verificación (`scripts/probar_restauracion.sh`) | — | ✅ (job "Stack completo") |
+
+- **CP-25:** en las corridas de PostgreSQL ganaron tanto el reenvío como el vencimiento según la ronda. Es decir, la carrera es real y el bloqueo la resuelve.
+- **CP-24:** reveló un bug real, corregido en la Fase 6. Antes se borraba el archivo anterior *antes* de subir el nuevo y sin transacción, así que una falla dejaba a la BD apuntando a un archivo inexistente.
+
+### F.2 Suite completa
+
+| Entorno | Tests | Resultado |
+|---|---|---|
+| SQLite (local, Fase 8) | 108 | OK (2 omitidos: los † de arriba) |
+| PostgreSQL 15 (contenedor local, Fase 6) | 108 | OK |
+| CI GitHub Actions (PostgreSQL 15 + frontend + stack Docker), commit `d45541b` | 108 | OK, los 3 jobs en verde |
+| `makemigrations --check` | — | *No changes detected* |
+
+La línea base en `main` era de 46 tests.
+
+### F.3 Arranque en limpio y flujo completo (Fase 8)
+
+`docker compose` se levantó con volúmenes nuevos (BD y bucket vacíos) a partir del contenido exacto del commit. El recorrido se hizo por HTTP, pasando por nginx, contra PostgreSQL 15 y MinIO:
+
+| # | Paso | Resultado |
+|---|---|---|
+| 1 | Stack arriba (nginx + /api/health/) | ✅ {"status": "ok"} |
+| 2 | Frontend servido por nginx | ✅ |
+| 3 | Crear Inspector-Jefe inicial (create_users.py) | ✅ |
+| 4 | Login Inspector-Jefe (portal admin) | ✅ |
+| 5 | Jefe crea un revisor | ✅ 201 |
+| 6 | Login revisor | ✅ |
+| 7 | Crear 3 concursos activos | ✅ [1, 2, 3] |
+| 8 | Registro de postulante | ✅ 201 |
+| 9 | Login de postulante | ✅ |
+| 10 | Iniciar postulación (concurso 1) -> borrador | ✅ 201 |
+| 11 | FORM2A: guardar borrador con todos los pasos | ✅ 201 |
+| 12 | FORM2A: subir 15 documentos a MinIO | ✅ 200 |
+| 13 | FORM2A: marcar como enviado (validación completa de esquema) | ✅ 200 |
+| 14 | FORM2B: guardar borrador con todos los pasos | ✅ 201 |
+| 15 | FORM2B: subir 1 documentos a MinIO | ✅ 200 |
+| 16 | FORM2B: marcar como enviado (validación completa de esquema) | ✅ 200 |
+| 17 | Enviar postulación -> enviada con folio | ✅ PO2611001 |
+| 18 | Documento devuelto como URL firmada | ✅ |
+| 19 | Descargar documento desde MinIO por la URL firmada | ✅ 200 |
+| 20 | Formulario enviado ya no es editable | ✅ 403 |
+| 21 | Revisor ve la postulación enviada en el panel | ✅ |
+| 22 | Transición inválida (enviada -> admisible) rechazada con 409 | ✅ 409 |
+| 23 | Revisor inicia revisión -> en_revision | ✅ |
+| 24 | Revisor solicita subsanación -> requiere_subsanacion | ✅ |
+| 25 | Postulante reemplaza el documento observado | ✅ |
+| 26 | Postulante vuelve a marcar F-2.A como enviado | ✅ |
+| 27 | Reenvío de la subsanación -> enviada (mismo folio) | ✅ |
+| 28 | Revisor declara admisible -> admisible | ✅ |
+| 29 | Historial completo y en orden | ✅ borrador → enviada → en_revision → requiere_subsanacion → enviada → en_revision → admisible |
+| 30 | Iniciar postulación (concurso 2) -> borrador | ✅ 201 |
+| 31 | FORM2A: guardar borrador con todos los pasos | ✅ 201 |
+| 32 | FORM2A: subir 15 documentos a MinIO | ✅ 200 |
+| 33 | FORM2A: marcar como enviado (validación completa de esquema) | ✅ 200 |
+| 34 | FORM2B: guardar borrador con todos los pasos | ✅ 201 |
+| 35 | FORM2B: subir 1 documentos a MinIO | ✅ 200 |
+| 36 | FORM2B: marcar como enviado (validación completa de esquema) | ✅ 200 |
+| 37 | Enviar postulación -> enviada con folio | ✅ PO2611002 |
+| 38 | Segunda postulación en requiere_subsanacion | ✅ |
+| 39 | Simular que pasaron 16 días desde la solicitud | ✅ |
+| 40 | Scheduler: expire_subsanaciones -> no_admisible | ✅ Postulacion 2: requiere_subsanacion -> no_admisible (sistema_vencimiento) por sistema |
+| 41 | Historial registra el vencimiento con origen sistema | ✅ |
+| 42 | Reenvío después del vencimiento rechazado | ✅ 400 |
+| 43 | Revisor (no jefe) no puede anular: 403 | ✅ 403 |
+| 44 | Anular sin motivo: 400 | ✅ 400 |
+| 45 | Inspector-Jefe anula con motivo -> anulada | ✅ |
+| 46 | verificar_integridad: BD y MinIO coinciden | ✅ postulaciones            3 / objetos                 33 / OK: base de datos y archivos coinciden. |
+| 47 | Estadísticas del panel responden | ✅ {"totalConcursos": 3, "totalPostulaciones": 3, "postulacionesPendientes": 0, "totalUsuarios": 5} |
+
+**47 de 47 pasos OK.** El script del recorrido no se versiona: es una verificación puntual de cierre. El escenario de restauración, en cambio, quedó en `scripts/probar_restauracion.sh` y corre en el CI.
+
+---
+
+## G. Cambios en endpoints y en roles/permisos
+
+### Endpoints nuevos
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /api/postulaciones/iniciar/` `{concurso_id}` | Postulante | Crea la postulación en `borrador` al elegir el concurso (201), o devuelve la existente (200). |
+| `POST /api/postulaciones/{id}/anular/` `{motivo}` | Inspector-Jefe | Anula desde `borrador`, `enviada` o `requiere_subsanacion`. |
+| `GET /api/postulaciones/{id}/historial/` | Revisor (cualquiera) / postulante (solo las suyas) | Historial de estados. |
+
+### Endpoints que cambian
+
+| Endpoint | Antes (`main`) | Ahora |
+|---|---|---|
+| `POST /api/postulaciones/{id}/evaluate/` | `accion`: `iniciar_revision`, `aprobar`, `rechazar`; aprobar y rechazar eran posibles desde `enviada` | `accion`: `iniciar_revision`, `declarar_admisible`, `declarar_no_admisible`. Dictaminar exige `en_revision`. Transición inválida → **409**. |
+| `POST /api/postulaciones/{id}/solicitar-correccion/` | Desde `enviada` o `revisando` | Solo desde `en_revision`. Inválida → 409. |
+| `POST /api/postulaciones/submit_postulacion/` | Creaba la postulación si no existía | Solo envía o reenvía una existente (creada con `iniciar`). Valida concurso, formularios completos y montos. |
+| `GET /api/postulaciones/` (revisores) | Todas, incluidos borradores | Solo las enviadas alguna vez, ordenadas por `-fecha_envio` (usa índice). `?search=` busca en folio, institución, RUT, título y correo. |
+| Respuesta de una postulación | Ids de formularios por subconsulta | Agrega `rut_institucion`, `nombre_institucion`, `titulo_proyecto`, `monto_solicitado` e ids desde la relación 1:1. Los estados usan los nombres nuevos. |
+| `POST/PATCH /api/subvencion/form2a/` y `form2b/` | El formulario tenía `estado` propio | `estado` es solo la *intención* (`borrador` / `enviada`) y no se guarda. Ver detalle abajo. |
+| Archivos subidos | Se sobrescribían en la misma ruta | Ver detalle abajo. |
+| `GET /api/admin/stats/`, `/api/analytics/*`, exportaciones CSV/Excel | Claves `aprobadas` / `rechazadas`; incluían borradores | Claves `admisibles`, `no_admisibles`, `en_revision`, `requiere_subsanacion`, `anuladas`, `tasa_admisibilidad`. Los borradores se excluyen. Las exportaciones agregan Folio, Institución, RUT, Título y Monto. |
+
+**Detalle de los formularios (`/api/subvencion/form2a/` y `form2b/`):**
+- La respuesta agrega `completado`, `editable`, `postulacion_estado` y `schema_version`.
+- Los errores vuelven por campo: `{"detail", "campos"}`.
+- Las claves desconocidas se rechazan.
+- Marcar como enviado exige mandar **todos** los pasos en la misma petición. Es lo que hace el frontend.
+
+**Detalle de los archivos subidos:**
+- Cada subida recibe un nombre único: `<campo>_<id>_<hex>.<ext>`.
+- Guardado y subida van en una sola transacción, con compensación si algo falla.
+- El archivo reemplazado se borra después del commit.
+
+### Comandos y scripts nuevos o cambiados
+
+| Comando o script | Qué hace |
+|---|---|
+| `manage.py verificar_integridad [--json] [--esperado manifiesto.json] [--purgar --horas N]` | Revisa que BD y MinIO coincidan y compara con un punto de respaldo. |
+| `scripts/backup.sh` | Crea un punto conjunto: `backups/puntos/<fecha>/` con `db.sql.gz`, `minio/` y `manifiesto.json`. |
+| `scripts/restore.sh <punto> [--si]` | Restaura BD y bucket al mismo punto y verifica. Reemplaza a `restaurar.sh`. |
+| `scripts/verificar_restauracion.sh <punto>` | Solo la verificación contra un punto. |
+| `scripts/probar_restauracion.sh` | Simulacro completo para TEST y CI. |
+| `manage.py expire_subsanaciones` | Usa la máquina de estados: destino `no_admisible`, origen `sistema_vencimiento`. |
+
+La documentación de respaldos está en `scripts/RESPALDOS.md`.
+
+### Roles y permisos
+
+| Acción | Postulante | Revisor (`is_inspector`) | Inspector-Jefe (`can_create_admins`) |
+|---|---|---|---|
+| Iniciar, editar y enviar su postulación | ✅ (solo en `borrador` / `requiere_subsanacion` y con el formulario no enviado) | ❌ | ❌ |
+| Ver formularios | solo los propios | todos | todos |
+| Editar formularios de un postulante | — | ❌ (403) | ❌ (403) |
+| Iniciar revisión, dictaminar, pedir subsanación | ❌ | ✅ | ✅ |
+| **Anular** (nuevo) | ❌ | ❌ (403) | ✅ con motivo |
+| Ver historial | el propio, con nombres de revisores ocultos | ✅ | ✅ |
+| Cambiar `estado` desde el admin de Django | — | ❌ (solo lectura) | ❌ (solo lectura) |
+| Borrar una postulación | ❌ | ❌ | solo borradores vacíos (admin) |
+| Borrar usuarios o concursos con postulaciones | — | — | ❌ (la FK `PROTECT` lo impide) |
+| Crear inspectores y borrar concursos sin postulaciones | ❌ | ❌ | ✅ (sin cambios) |
+
+---
+
+## H. Horas aproximadas por fase
+
+Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los logs de cada fase. **No incluye** el tiempo de revisión del usuario entre fases ni las esperas del CI.
+
+| Fase | Contenido | Commit | Horas aprox. |
+|---|---|---|---|
+| 0 | Auditoría y respaldo | `f1d2b46` | 0,7 |
+| 1 | Estados canónicos | `ffe7481` | 0,4 |
+| 2 | Formularios 1:1 con la postulación | `311be51` | 0,6 |
+| 3 | `HistorialEstado` y máquina de estados única | `fa712eb` | 0,4 |
+| 4 | Columnas promovidas y esquemas JSON versionados | `c748a0d` | 0,7 |
+| 5 | Restricciones, anulación e índices (incluye la corrección del CI en PostgreSQL y el orden del panel) | `66f93e5` | 2,0 |
+| 6 | Pruebas CP-21 a CP-26, corrección de la subida de archivos y restauración conjunta | `d45541b` | 0,8 |
+| 7 | — (no se indicó) | — | — |
+| 8 | Cierre: verificación en limpio, este documento y análisis de merge | (este commit) | 0,6 |
+| **Total** | | | **≈ 6,2 h** |
+
+---
+
+## I. Riesgos de hacer merge a `main`
+
+`main` sigue en `a79857c` (la base de la rama), así que **no hay conflictos de Git**. Los riesgos son de despliegue:
+
+1. **Migraciones de datos en producción.** Hay 13 migraciones nuevas: `backend` 0011–0017 (7) y `subvencion` 0006–0011 (6).
+   - Cambian los valores de estado (`aprobada` → `admisible`, etc.).
+   - Ligan cada formulario a su postulación (`subvencion/0008` crea una postulación para los formularios sin una).
+   - Eliminan de los formularios las columnas `user`, `concurso`, `estado`, `fecha_envio` y las de evaluación (`subvencion/0009`).
+   - Reparan datos inconsistentes (`backend/0016`): asignan folio y evaluador "Sistema". Esta migración no tiene reversa.
+   - **El rollback por migraciones pierde información** (el estado propio de cada formulario, lo que reparó la 0016). Antes de desplegar hay que tomar un punto con `scripts/backup.sh`, para poder volver con `restore.sh`.
+   - Conviene ensayar `migrate` sobre una copia de la base de producción y revisar el reporte que imprimen 0008, 0011 y 0016.
+2. **Backend y frontend deben desplegarse juntos.** Cambió el contrato de la API: nombres de acción en `evaluate`, `iniciar` obligatorio antes de enviar, nombres de estados, claves de estadísticas. Un frontend antiguo en caché fallaría. `deploy.sh` reconstruye las dos imágenes; hay que confirmarlo en el servidor.
+3. **Nueva dependencia `jsonschema==4.26.0`.** Hay que reconstruir la imagen del backend (no basta con reiniciarla).
+4. **Formularios con datos fuera de esquema.** La migración `subvencion/0011` solo *reporta* los formularios existentes que no cumplen el esquema; no los modifica. Esos formularios fallarán con 400 la próxima vez que el postulante los guarde, hasta que corrija los campos señalados. Hay que revisar el reporte en producción.
+5. **`PROTECT` en las FK.** Ya no se pueden borrar usuarios ni concursos que tengan postulaciones, ni postulaciones que no sean borradores vacíos. Es el comportamiento buscado, pero cambia lo que permite el admin de Django.
+6. **Respaldos.**
+   - `backup.sh` cambia de formato y pasa a `backups/puntos/`.
+   - `restaurar.sh` desaparece. Los respaldos antiguos (`backups/db/*.sql.gz`) solo restauran la base, con `restore.sh <archivo>.sql.gz`.
+   - El contenedor de copia de MinIO ahora corre con el usuario que ejecuta el cron. Hay que revisar el primer respaldo después del despliegue.
+7. **Archivos.**
+   - Las subidas nuevas tienen nombre único; los archivos antiguos se siguen leyendo igual.
+   - Puede haber archivos sin referencia de antes (en la base local de desarrollo había 167). Hay que correr `verificar_integridad` sin `--purgar` y revisar el reporte antes de purgar.
+8. **API para otros clientes.** Marcar un formulario como enviado exige reenviar todos los pasos en la misma petición, como hace el frontend. Un cliente que solo mande `estado=enviada` recibe 400 ("Falta este paso").
+9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra o durante una subsanación. Es una decisión pendiente.
+10. **Rama `feature/preverificacion-ia`** (solo local). Se escribió sobre el modelo antiguo y tendrá conflictos con estos cambios al retomarla.
+11. **Avisos del CI que no bloquean y ya existían:** la deprecación de Node 20 en las actions y los warnings de `react-hooks/exhaustive-deps` en el lint del frontend.
