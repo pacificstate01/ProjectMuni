@@ -459,7 +459,7 @@ La línea base en `main` era de 46 tests.
 ### Cambios de pantalla tras la prueba local
 
 - **Concursos:** se elige borrador o activo al crear. Los cerrados no se editan y su estado se muestra al revisar una postulación.
-- **Borradores:** abrir un concurso no crea una postulación; solo aparece cuando el postulante guarda o envía un formulario.
+- **Borradores:** abrir un concurso no crea una postulación. El borrador se guarda al avanzar con "Siguiente" o con "Guardar Borrador"; "Atrás" y los números de paso solo actualizan uno que ya existe. El paso 7 del F-2.B (presupuesto y sus archivos) se guarda con los botones de guardar o enviar.
 - **Subsanación:** F-2.A y F-2.B se corrigen en cualquier orden y se envían desde cualquier paso. Los campos corregidos se marcan en verde.
 - **Panel:** las cinco tarjetas de concursos van en una fila y los textos largos no desbordan en la comparación ANTES/AHORA.
 
@@ -536,7 +536,7 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
    - Las subidas nuevas tienen nombre único; los archivos antiguos se siguen leyendo igual.
    - Puede haber archivos sin referencia de antes (en la base local de desarrollo había 167). Hay que correr `verificar_integridad` sin `--purgar` y revisar el reporte antes de purgar.
 8. **API para otros clientes.** Marcar un formulario como enviado exige reenviar todos los pasos en la misma petición, como hace el frontend. Un cliente que solo mande `estado=enviada` recibe 400 ("Falta este paso").
-9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra o durante una subsanación. Es una decisión pendiente.
+9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra o durante una subsanación. Es una decisión tomada.
 10. **Rama `feature/preverificacion-ia`** (solo local). Se escribió sobre el modelo antiguo y tendrá conflictos con estos cambios al retomarla.
-11. **Concursos cerrados.** Nadie puede reabrirlos desde el panel ni por la API. Queda por decidir si el Inspector-Jefe debería poder, y si una subsanación puede continuar en un concurso cancelado (hoy no se bloquea por el cierre).
+11. **Concursos cerrados.** Nadie puede reabrirlos desde el panel ni por la API. Es una decisión tomada, también para el Inspector-Jefe. Una subsanación sí puede continuar en un concurso cancelado o finalizado.
 12. **Avisos del CI que no bloquean y ya existían:** la deprecación de Node 20 en las actions y los warnings de `react-hooks/exhaustive-deps` en el lint del frontend.

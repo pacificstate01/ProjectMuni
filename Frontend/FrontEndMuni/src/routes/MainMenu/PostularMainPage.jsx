@@ -440,7 +440,7 @@ const PostularMainPage = () => {
                 </div>
                 <div>
                   <h4 className="font-bold text-gray-800 mb-1">Guarda tu progreso</h4>
-                  <p className="text-gray-600 text-sm leading-relaxed">Usa el botón para guardar tu información como <strong>borrador</strong> antes de salir. Así puedes salir y continuar tu postulación más tarde.</p>
+                  <p className="text-gray-600 text-sm leading-relaxed">Al avanzar con &quot;Siguiente&quot;, tu información queda guardada como <strong>borrador</strong>. También puedes usar el botón &quot;Guardar Borrador&quot;. Así puedes salir y continuar tu postulación más tarde.</p>
                 </div>
               </div>
 
