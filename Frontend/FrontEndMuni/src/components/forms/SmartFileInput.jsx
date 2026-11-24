@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import Campo from './Campo';
+import { FORMATOS_ARCHIVO, errorFormatoArchivo } from '../../utils/formHelpers';
 
 const SmartFileInput = ({ 
   label, 
@@ -7,7 +8,7 @@ const SmartFileInput = ({
   currentFileUrl, // URL string from Database (e.g. from 'dbData')
   newFile,        // File Object from User (e.g. from 'contextFiles')
   onChange,       // Function to update parent state
-  accept = ".pdf,.jpg,.jpeg,.png",
+  accept = FORMATOS_ARCHIVO,
   maxSize,
   onError
 }) => {
@@ -34,6 +35,13 @@ const SmartFileInput = ({
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
+      const formatError = errorFormatoArchivo(file);
+      if (formatError) {
+        e.target.value = '';
+        if (onError) onError({ type: 'format', message: formatError, field: name });
+        else alert(formatError);
+        return;
+      }
       if (file.size > maxSize){
         const error = {
           type: 'fileSize',

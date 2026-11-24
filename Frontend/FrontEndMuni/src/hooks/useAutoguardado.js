@@ -2,13 +2,13 @@ import { useRef, useState } from "react";
 
 /**
  * Saves the draft when the applicant moves between steps. `guardar` does the
- * request; a failure never blocks the navigation, it is only shown through
- * `aviso` ({ error, texto }).
+ * request; a failure never blocks the navigation. `error` is the message of the
+ * last failed save, or null: a successful save shows nothing.
  */
 const useAutoguardado = (guardar) => {
   const enCurso = useRef(false);
   const [guardando, setGuardando] = useState(false);
-  const [aviso, setAviso] = useState(null);
+  const [error, setError] = useState(null);
 
   const autoguardar = async () => {
     if (enCurso.current) return;
@@ -16,19 +16,18 @@ const useAutoguardado = (guardar) => {
     setGuardando(true);
     try {
       await guardar();
-      const hora = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit" });
-      setAviso({ error: false, texto: `✓ Borrador guardado a las ${hora}` });
-    } catch (error) {
-      console.error("Error al guardar el borrador automáticamente:", error);
-      const detalle = error.response?.data?.detail;
-      setAviso({ error: true, texto: `No se pudo guardar el borrador${detalle ? `: ${detalle}` : "."}` });
+      setError(null);
+    } catch (err) {
+      console.error("Error al guardar el borrador automáticamente:", err);
+      const detalle = err.response?.data?.detail;
+      setError(`No se pudo guardar el borrador${detalle ? `: ${detalle}` : "."}`);
     } finally {
       enCurso.current = false;
       setGuardando(false);
     }
   };
 
-  return { autoguardar, guardando, aviso };
+  return { autoguardar, guardando, error };
 };
 
 export default useAutoguardado;

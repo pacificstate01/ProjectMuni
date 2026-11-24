@@ -14,10 +14,15 @@ from . import subsanacion, archivos
 
 # --- Upload rules ---
 # Field names become part of the storage path, so only plain identifiers are
-# accepted (no "/", "..", etc.). Only document and image formats that browsers
-# don't execute are allowed.
+# accepted (no "/", "..", etc.). Only PDF and images are allowed, and the content
+# must match the extension: renaming an Excel to .pdf doesn't get it through.
 UPLOAD_FIELD_RE = re.compile(r'^[A-Za-z0-9_]{1,100}$')
-UPLOAD_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.doc', '.docx', '.xls', '.xlsx'}
+UPLOAD_FIRMAS = {  # extension -> first bytes of the file
+    '.pdf': b'%PDF-',
+    '.jpg': b'\xff\xd8\xff',
+    '.jpeg': b'\xff\xd8\xff',
+    '.png': b'\x89PNG\r\n\x1a\n',
+}
 UPLOAD_MAX_BYTES = 10 * 1024 * 1024  # 10 MB per file
 UPLOAD_MAX_FILES = 60                # per request
 
@@ -34,13 +39,21 @@ def validar_archivos(files):
         if not UPLOAD_FIELD_RE.match(field_name):
             raise ValidationError({'detail': 'Nombre de archivo inválido.'})
         ext = os.path.splitext(file_obj.name)[1].lower()
-        if ext not in UPLOAD_EXTENSIONS:
+        if ext not in UPLOAD_FIRMAS:
             raise ValidationError({
                 'detail': f'El archivo "{file_obj.name}" tiene un formato no permitido. '
-                          f'Formatos válidos: {", ".join(sorted(e[1:] for e in UPLOAD_EXTENSIONS))}.'
+                          'Formatos válidos: PDF, JPG, PNG.'
             })
         if file_obj.size > UPLOAD_MAX_BYTES:
             raise ValidationError({'detail': f'El archivo "{file_obj.name}" supera el máximo de 10 MB.'})
+        inicio = file_obj.read(1024)
+        file_obj.seek(0)
+        # A PDF may carry a few bytes before its header
+        valido = UPLOAD_FIRMAS[ext] in inicio if ext == '.pdf' else inicio.startswith(UPLOAD_FIRMAS[ext])
+        if not valido:
+            raise ValidationError({
+                'detail': f'El contenido del archivo "{file_obj.name}" no corresponde a un {ext[1:].upper()} válido.'
+            })
 
 
 def guardar_archivo(instance, folder, field_name, file_obj):

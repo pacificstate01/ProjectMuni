@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import Swal from "sweetalert2";
+import { FORMATOS_ARCHIVO, errorFormatoArchivo } from "../../utils/formHelpers";
 import { errorCoincidenciaMontos, toNumber } from "../../utils/formValidators";
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
@@ -423,6 +424,11 @@ const handleServiciosChange = (value) => {
     }
 
     for (const file of newFiles) {
+      const formatError = errorFormatoArchivo(file);
+      if (formatError) {
+        alert(formatError);
+        return;
+      }
       if (file.size > MAX_FILE_SIZE) {
         alert(`El archivo ${file.name} excede 10MB`);
         return;
@@ -499,6 +505,11 @@ const handleServiciosChange = (value) => {
   
   // Check file sizes
   for (const file of newFiles) {
+    const formatError = errorFormatoArchivo(file);
+    if (formatError) {
+      alert(formatError);
+      return;
+    }
     if (file.size > MAX_FILE_SIZE) {
       alert(`El archivo ${file.name} excede 10MB`);
       return;
@@ -588,7 +599,7 @@ const handleServiciosChange = (value) => {
       <input
         type="file"
         multiple
-        accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+        accept={FORMATOS_ARCHIVO}
         onChange={(e) => {
           if (e.target.files.length > 0) {
             handleFileUpload(seccion, e.target.files);
@@ -1006,7 +1017,7 @@ const handleServiciosChange = (value) => {
                             <input
                               type="file"
                               multiple
-                              accept=".pdf,.jpg,.jpeg,.png,.doc,.docx,.xls,.xlsx"
+                              accept={FORMATOS_ARCHIVO}
                               onChange={(e) => {
                                 if (e.target.files.length > 0) {
                                   handleCotizacionUpload(categoriaIndex, e.target.files);

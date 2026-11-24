@@ -14,7 +14,7 @@ const Formulario2A5 = () => {
   );
   const [localFormData, setLocalFormData] = useState({
     concurso_id: concursoId,
-    haParticipado: existingData?.formData?.haParticipado ?? false,
+    haParticipado: null, // not answered yet
     historial_proyectos: [
       {
         year: "",
@@ -207,17 +207,10 @@ const Formulario2A5 = () => {
     if (selectedOption !== value) {
       setSelectedOption(value);
     }
-    if (value === false) {
-      setStepValidation((prev) => ({
-        ...prev,
-        paso5: true,
-      }));
-    } else {
-      setStepValidation((prev) => ({
-        ...prev,
-        paso5: false,
-      }));
-    }
+    // Answering isn't an error: drop any previous warning. What's missing is
+    // reported when the step is validated ("Siguiente" or sending the form).
+    setErrors({});
+    setStepValidation((prev) => ({ ...prev, paso5: undefined }));
   };
   /**
    * Validates the year when the user moves focus away frolocalFormData.historial_proyectosm the input.
@@ -333,6 +326,11 @@ const Formulario2A5 = () => {
       newErrors.concurso_id = "ID del concurso no encontrado";
     }
     const haParticipado = localFormData?.haParticipado;
+    if (typeof haParticipado !== "boolean") {
+      newErrors.haParticipado = "Indique si ha participado en programas anteriores.";
+      setErrors(newErrors);
+      return false;
+    }
     if (haParticipado === false) {
       setErrors(newErrors);
       return Object.keys(newErrors).length === 0;
@@ -433,6 +431,9 @@ const Formulario2A5 = () => {
           </Campo>
         </div>
       </div>
+      {errors.haParticipado && (
+        <p className="text-red-500 text-lg mt-1">{errors.haParticipado}</p>
+      )}
       {localFormData.haParticipado && (
         <Campo name="historial_proyectos" className="mt-8">
           {/* Header */}

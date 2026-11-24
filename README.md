@@ -1,0 +1,331 @@
+# ProjectMuni
+
+Sistema web de postulación a subvenciones municipales. Las organizaciones postulan a los concursos completando los formularios F-2.A y F-2.B, y el equipo municipal revisa, pide correcciones y dictamina.
+
+## Contenido
+
+- [Tecnologías](#tecnologías)
+- [Cómo funciona](#cómo-funciona)
+- [Instalación local](#instalación-local)
+- [Instalación con Docker](#instalación-con-docker)
+- [Variables de entorno](#variables-de-entorno)
+- [Pruebas y CI](#pruebas-y-ci)
+- [Despliegue](#despliegue)
+- [Respaldos](#respaldos)
+- [Comandos útiles](#comandos-útiles)
+- [API](#api)
+- [Estructura del proyecto](#estructura-del-proyecto)
+- [Más documentación](#más-documentación)
+
+## Tecnologías
+
+| Parte | Tecnología |
+|---|---|
+| Backend | Python 3.12, Django 5.2, Django REST Framework, JWT |
+| Frontend | React 19, Vite 7, Tailwind CSS 4 |
+| Base de datos | PostgreSQL 15 (SQLite opcional en desarrollo) |
+| Archivos | MinIO privado (disco local en desarrollo) |
+| Servidor | Docker Compose, Gunicorn y nginx |
+| CI | GitHub Actions |
+
+## Cómo funciona
+
+### Roles
+
+| Rol | Qué puede hacer |
+|---|---|
+| Postulante | Crear, editar y enviar sus postulaciones, y corregirlas si se le pide |
+| Revisor (inspector) | Crear y editar concursos, revisar postulaciones, pedir correcciones y dictaminar |
+| Inspector-Jefe | Lo anterior, más crear inspectores, anular postulaciones y borrar concursos sin postulaciones |
+
+Los postulantes entran por `/` y el personal municipal por `/admin`, con su correo.
+
+### Estados de una postulación
+
+```mermaid
+stateDiagram-v2
+    [*] --> borrador
+    borrador --> enviada: postulante envía
+    enviada --> en_revision: revisor abre
+    en_revision --> requiere_subsanacion: pide corrección
+    requiere_subsanacion --> enviada: postulante reenvía
+    requiere_subsanacion --> no_admisible: vencen 15 días
+    en_revision --> admisible
+    en_revision --> no_admisible
+    borrador --> anulada
+    enviada --> anulada
+    requiere_subsanacion --> anulada
+```
+
+- Solo `backend/maquina_estados.py` cambia el estado, y cada cambio queda en `HistorialEstado`.
+- `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo y solo lo hace el Inspector-Jefe.
+
+### Reglas principales
+
+- **Concursos:** pasan por `borrador`, `activo`, `finalizado` o `cancelado`. Los dos últimos no se editan ni se reabren. Un concurso con postulaciones no vuelve a borrador.
+- **Borradores:** abrir un concurso no crea una postulación. Se guarda al presionar "Siguiente" o "Guardar Borrador". El paso 7 del F-2.B solo se guarda con "Guardar Borrador" o al enviar.
+- **Envío:** exige ambos formularios completos, y que el monto del F-2.A (paso 4) coincida con el presupuesto del F-2.B (paso 7).
+- **Subsanación:** el revisor marca campos concretos y el postulante solo puede editar esos. Se puede subsanar aunque el concurso esté cerrado, dentro del plazo.
+- **Archivos:** hasta 10 MB cada uno, solo PDF, JPG o PNG (se revisa también el contenido). Nunca son públicos: se entregan con enlaces firmados que vencen.
+
+## Instalación local
+
+Requisitos: Python 3.12, Node.js 20 o superior y Git. No hace falta Docker.
+
+```bash
+git clone https://github.com/pacificstate01/ProjectMuni.git
+cd ProjectMuni
+```
+
+### 1. Backend
+
+Crear `Backend/.env`:
+
+```env
+DJANGO_SECRET_KEY=una-clave-solo-para-desarrollo
+DJANGO_DEBUG=True
+DB_ENGINE=django.db.backends.sqlite3
+CORS_ALLOWED_ORIGINS=http://localhost:5173
+EMAIL_BACKEND=console
+```
+
+Instalar las dependencias. En Windows (PowerShell):
+
+```powershell
+cd Backend
+python -m venv venv
+venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+$env:PYTHONUTF8 = "1"   # necesario para los scripts que imprimen emojis
+```
+
+En Linux o macOS:
+
+```bash
+cd Backend
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+```
+
+Preparar la base e iniciar el servidor (el segundo comando crea la tabla de caché y es obligatorio):
+
+```bash
+python manage.py migrate
+python manage.py createcachetable
+python manage.py runserver
+```
+
+### 2. Primer Inspector-Jefe
+
+En otra terminal, con el entorno virtual activado y dentro de `Backend`:
+
+```powershell
+# Windows
+$env:PYTHONUTF8 = "1"; $env:ADMIN_EMAIL = "jefe@ejemplo.cl"; python create_users.py
+```
+
+```bash
+# Linux o macOS
+ADMIN_EMAIL=jefe@ejemplo.cl python create_users.py
+```
+
+Muestra una vez la contraseña temporal, que hay que cambiar al primer ingreso. Los demás inspectores se crean desde el panel, y los postulantes se registran en `/registro`.
+
+Para cargar datos de ejemplo (solo desarrollo): `python manage.py seed_test_data`.
+
+### 3. Frontend
+
+```bash
+cd Frontend/FrontEndMuni
+npm ci
+npm run dev
+```
+
+| Dirección | Qué es |
+|---|---|
+| http://localhost:5173 | Portal de postulantes |
+| http://localhost:5173/admin | Ingreso municipal |
+| http://localhost:8000/api/ | API |
+| http://localhost:8000/gestion-interna-muni/ | Admin de Django |
+
+Usar `localhost` y no `127.0.0.1` para el frontend: CORS solo acepta el origen configurado.
+
+## Instalación con Docker
+
+Levanta el sistema como en el servidor, con PostgreSQL y MinIO. En Windows, correr los scripts desde Git Bash.
+
+```bash
+./scripts/generar_env.sh localhost
+docker compose build
+docker compose up -d
+docker compose exec -e ADMIN_EMAIL=jefe@ejemplo.cl backend python create_users.py
+```
+
+El sitio queda en http://localhost. Las migraciones corren solas al iniciar el backend.
+
+| Servicio | Función |
+|---|---|
+| `frontend` | nginx: sirve React y redirige `/api`. Es el único publicado |
+| `backend` | API con Gunicorn |
+| `scheduler` | Cada hora cierra las subsanaciones vencidas |
+| `db` | PostgreSQL, en red interna |
+| `minio` | Archivos, en red interna |
+| `createbuckets` | Crea el bucket privado y termina |
+
+Para usar Vite contra el backend de Docker, publicarlo en `127.0.0.1:8000`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+```
+
+## Variables de entorno
+
+En Docker se usa el `.env` de la raíz; sin Docker, `Backend/.env`. **Nunca se suben a Git.** La plantilla comentada es [`.env.example`](.env.example).
+
+| Variable | Uso |
+|---|---|
+| `DJANGO_SECRET_KEY` | Obligatoria |
+| `DJANGO_DEBUG` | `False` en producción |
+| `ALLOWED_HOSTS` | Dominio o IP del sitio |
+| `DJANGO_HTTPS` | `True` cuando haya HTTPS |
+| `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS` | Orígenes permitidos, con `http://` o `https://` |
+| `FRONTEND_URL` | Base de los enlaces de los correos |
+| `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Base de datos. Docker fija el motor, el host y el puerto |
+| `USE_MINIO`, `MINIO_ENDPOINT` | Los fija Docker. En local, sin definirlas, se usa el disco |
+| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME` | Acceso a los archivos |
+| `EMAIL_BACKEND` | `console` (solo logs) o `smtp` |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Envío de correos |
+| `VITE_API_URL` | Vacía en producción (mismo dominio). En desarrollo, sin definir usa `http://localhost:8000` |
+| `FRONTEND_BIND` | Puerto publicado (por defecto `80:80`) |
+| `BACKUP_PING_URL` | Opcional: aviso si falla el respaldo |
+
+Los secretos no deben contener `$`, porque Docker Compose lo interpreta. PostgreSQL y MinIO guardan sus credenciales al crear el volumen: cambiarlas después en el `.env` no basta.
+
+## Pruebas y CI
+
+```bash
+# Desde Backend
+python manage.py test
+python manage.py makemigrations --check
+
+# Desde Frontend/FrontEndMuni
+npm run lint
+npm run build
+```
+
+En SQLite se omiten dos pruebas de concurrencia que requieren PostgreSQL.
+
+El CI corre en cada pull request a `main`: pruebas y migraciones en PostgreSQL 15, lint y build del frontend, vulnerabilidades en dependencias, y el stack Docker completo con un simulacro de respaldo y restauración.
+
+## Despliegue
+
+Mergear a `main` **no despliega**: se hace a mano en el servidor.
+
+**Primera vez:**
+
+1. Instalar Docker con Compose y clonar el repositorio.
+2. `./scripts/generar_env.sh <dominio o IP>`, y revisar el `.env` (correo y HTTPS).
+3. `./scripts/deploy.sh`
+4. Crear el Inspector-Jefe: `docker compose exec -e ADMIN_EMAIL=<correo> backend python create_users.py`
+5. Programar el respaldo diario (ver [Respaldos](#respaldos)).
+
+Para HTTPS, seguir los comentarios de [`nginx.conf`](Frontend/FrontEndMuni/nginx.conf), o usar un proxy del servidor con `FRONTEND_BIND`.
+
+**Actualizaciones:**
+
+```bash
+./scripts/backup.sh
+git pull
+./scripts/deploy.sh
+curl -fsS https://<dominio>/api/health/
+docker compose exec backend python manage.py verificar_integridad
+```
+
+> **Si el servidor tiene una versión anterior al PR #37:** hay 13 migraciones de datos y una no tiene reversa. Conviene ensayarlas antes sobre una copia de la base y leer la [sección I de CAMBIOS_MODELO.md](docs/CAMBIOS_MODELO.md#i-riesgos-de-hacer-merge-a-main). Además, el `backup.sh` nuevo reemplaza al anterior.
+
+## Respaldos
+
+Cada respaldo guarda la base y los archivos juntos en `backups/puntos/<fecha>/`, durante 14 días.
+
+```bash
+./scripts/backup.sh                                # crear
+./scripts/restore.sh                               # listar
+./scripts/restore.sh backups/puntos/<fecha>        # restaurar (pide confirmación)
+./scripts/verificar_restauracion.sh backups/puntos/<fecha>
+```
+
+Para el respaldo diario, en `crontab -e`:
+
+```cron
+0 3 * * * cd /ruta/a/ProjectMuni && ./scripts/backup.sh >> backups/backup.log 2>&1
+```
+
+Copiar `backups/` también fuera del servidor. Detalles en [`scripts/RESPALDOS.md`](scripts/RESPALDOS.md).
+
+## Comandos útiles
+
+Con Docker, anteponer `docker compose exec backend`.
+
+| Comando | Qué hace |
+|---|---|
+| `python manage.py verificar_integridad` | Compara la base con los archivos. `--purgar` borra los archivos sin referencia: revisar antes el reporte |
+| `python manage.py expire_subsanaciones` | Declara no admisibles las subsanaciones vencidas |
+| `python manage.py seed_test_data` | Datos de ejemplo, solo para desarrollo. `--clear` borra antes los datos de prueba existentes |
+| `docker compose logs -f backend` | Ver los logs |
+| `docker compose ps` | Estado de los servicios |
+
+### Problemas frecuentes
+
+| Problema | Solución |
+|---|---|
+| `No DJANGO_SECRET_KEY set` | Falta `Backend/.env` o la variable |
+| `no such table: django_cache` | `python manage.py createcachetable` |
+| `UnicodeEncodeError` en Windows | `$env:PYTHONUTF8 = "1"` antes del comando |
+| Error de CORS en el navegador | Entrar por el mismo origen de `CORS_ALLOWED_ORIGINS` |
+| `DisallowedHost` o error 400 | Agregar el dominio a `ALLOWED_HOSTS` |
+| No llegan correos | Con `EMAIL_BACKEND=console` solo se ven en los logs |
+
+## API
+
+La API usa tokens JWT: `Authorization: Bearer <token>`.
+
+| Ruta | Uso |
+|---|---|
+| `/api/health/` | Estado del servicio |
+| `/api/auth/` | Ingreso, registro, perfil, contraseñas e inspectores |
+| `/api/concursos/` | Concursos |
+| `/api/postulaciones/` | Consulta, envío, evaluación, subsanación, anulación e historial |
+| `/api/subvencion/form2a/` y `form2b/` | Formularios y sus archivos |
+| `/api/admin/stats/`, `/api/analytics/` | Estadísticas y exportación a CSV y Excel |
+
+Los errores de formulario vuelven por campo: `{"detail": "...", "campos": {"paso1.correo": "..."}}`. Una transición de estado inválida responde 409.
+
+## Estructura del proyecto
+
+```text
+Backend/
+  BackendMuni/     configuración de Django
+  backend/         concursos, postulaciones, estados, historial, estadísticas
+  subvencion/      formularios F-2.A y F-2.B, archivos, reglas
+    schemas/       esquemas JSON versionados
+  users/           usuarios e ingreso
+Frontend/FrontEndMuni/src/
+  routes/          pantallas (postulante, formularios, administrador)
+  components/      componentes compartidos
+  constants/       estados, espejo de backend/estados.py
+  services/api.js  llamadas a la API
+scripts/           despliegue, respaldo y restauración
+docs/              documentación técnica
+```
+
+Al cambiar estados, actualizar a la vez `Backend/backend/estados.py` y `src/constants/estados.js`.
+
+**Para contribuir:** crear una rama desde `main`, correr las pruebas y abrir un pull request. Si cambian los modelos, incluir las migraciones.
+
+## Más documentación
+
+- [Modelo de datos, transiciones, permisos y riesgos](docs/CAMBIOS_MODELO.md)
+- [Esquemas JSON de los formularios](docs/esquemas-json.md)
+- [Respaldos y restauración](scripts/RESPALDOS.md)
+- [Auditoría inicial del modelo](docs/auditoria-fase0.md)
