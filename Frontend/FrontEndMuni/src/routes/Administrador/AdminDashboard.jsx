@@ -111,7 +111,7 @@ const AdminDashboard = () => {
   const handleCloseConcurso = async (concursoId) => {
     const result = await Swal.fire({
       title: '¿Finalizar Concurso?',
-      text: 'El concurso dejará de aceptar postulaciones. Esta acción se puede revertir editando el estado.',
+      text: 'El concurso dejará de aceptar postulaciones. Después ya no se podrá editar ni reabrir.',
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#d97706',
@@ -121,14 +121,14 @@ const AdminDashboard = () => {
     });
     if (result.isConfirmed) {
       try {
-        await adminAPI.updateConcurso(concursoId, { estado: 'finalizado', activo: false });
+        await adminAPI.updateConcurso(concursoId, { estado: 'finalizado' });
         setConcursos(concursos.map((c) =>
           c.id === concursoId ? { ...c, estado: 'finalizado', activo: false } : c
         ));
         Swal.fire('Finalizado', 'El concurso ha sido finalizado exitosamente.', 'success');
       } catch (error) {
         console.error("Error closing concurso:", error);
-        Swal.fire('Error', 'No se pudo cerrar el concurso.', 'error');
+        Swal.fire('Error', error.response?.data?.message || 'No se pudo cerrar el concurso.', 'error');
       }
     }
   };
@@ -182,33 +182,34 @@ const AdminDashboard = () => {
   const ConcursosStats = () => {
     const activos = concursos.filter(c => c.estado === 'activo').length;
     const borradores = concursos.filter(c => c.estado === 'borrador').length;
+    const cancelados = concursos.filter(c => c.estado === 'cancelado').length;
     const finalizados = concursos.filter(c => c.estado === 'finalizado').length;
 
-    const getCardClass = (type, baseColor) => {
-      const isSelected = concursoStatusFilter === type;
-      return `border rounded-lg p-4 text-center shadow-sm cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-md ${
-        isSelected ? `bg-${baseColor}-100 border-${baseColor}-400 ring-2 ring-${baseColor}-500 ring-offset-1` : `bg-${baseColor}-50 border-${baseColor}-200`
-      }`;
-    };
+    // Full class names: Tailwind only generates the classes it can read in the source
+    const tarjetas = [
+      { key: 'all', label: 'Total', cantidad: concursos.length, base: 'bg-purple-50 border-purple-200', activa: 'bg-purple-100 border-purple-400 ring-2 ring-purple-500 ring-offset-1', texto: 'text-purple-700' },
+      { key: 'activo', label: 'Activos', cantidad: activos, base: 'bg-blue-50 border-blue-200', activa: 'bg-blue-100 border-blue-400 ring-2 ring-blue-500 ring-offset-1', texto: 'text-blue-700' },
+      { key: 'borrador', label: 'Borradores', cantidad: borradores, base: 'bg-yellow-50 border-yellow-200', activa: 'bg-yellow-100 border-yellow-400 ring-2 ring-yellow-500 ring-offset-1', texto: 'text-yellow-700' },
+      { key: 'finalizado', label: 'Finalizados', cantidad: finalizados, base: 'bg-gray-50 border-gray-200', activa: 'bg-gray-100 border-gray-400 ring-2 ring-gray-500 ring-offset-1', texto: 'text-gray-700' },
+      { key: 'cancelado', label: 'Cancelados', cantidad: cancelados, base: 'bg-red-50 border-red-200', activa: 'bg-red-100 border-red-400 ring-2 ring-red-500 ring-offset-1', texto: 'text-red-700' },
+    ];
 
     return (
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div onClick={() => setConcursoStatusFilter('all')} className={`border rounded-lg p-4 text-center shadow-sm cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-md ${concursoStatusFilter === 'all' ? 'bg-purple-100 border-purple-400 ring-2 ring-purple-500 ring-offset-1' : 'bg-purple-50 border-purple-200'}`}>
-          <div className="text-2xl font-bold text-purple-600">{concursos.length}</div>
-          <div className="text-sm text-purple-800 font-medium">Total Concursos</div>
-        </div>
-        <div onClick={() => setConcursoStatusFilter(concursoStatusFilter === 'activo' ? 'all' : 'activo')} className={getCardClass('activo', 'blue')}>
-          <div className="text-2xl font-bold text-blue-600">{activos}</div>
-          <div className="text-sm text-blue-800 font-medium">Concursos Activos</div>
-        </div>
-        <div onClick={() => setConcursoStatusFilter(concursoStatusFilter === 'borrador' ? 'all' : 'borrador')} className={getCardClass('borrador', 'yellow')}>
-          <div className="text-2xl font-bold text-yellow-600">{borradores}</div>
-          <div className="text-sm text-yellow-800 font-medium">Borradores</div>
-        </div>
-        <div onClick={() => setConcursoStatusFilter(concursoStatusFilter === 'finalizado' ? 'all' : 'finalizado')} className={getCardClass('finalizado', 'gray')}>
-          <div className="text-2xl font-bold text-gray-600">{finalizados}</div>
-          <div className="text-sm text-gray-800 font-medium">Finalizados</div>
-        </div>
+      <div className="grid grid-cols-5 gap-2 mb-6">
+        {tarjetas.map((t) => {
+          const seleccionada = concursoStatusFilter === t.key;
+          return (
+            <div
+              key={t.key}
+              onClick={() => setConcursoStatusFilter(seleccionada ? 'all' : t.key)}
+              title={t.label}
+              className={`border rounded-lg p-2 min-w-0 text-center shadow-sm cursor-pointer transition-all duration-200 hover:shadow-md ${seleccionada ? t.activa : t.base}`}
+            >
+              <div className={`text-lg md:text-xl font-bold leading-none mb-1 ${t.texto}`}>{t.cantidad}</div>
+              <div className={`text-[10px] md:text-xs font-semibold tracking-tight truncate ${t.texto}`}>{t.label}</div>
+            </div>
+          );
+        })}
       </div>
     );
   };
@@ -447,8 +448,13 @@ const AdminDashboard = () => {
                                 )}
                                 <button
                                   onClick={() => navigate(`/admin/editar-concurso/${concurso.id}`)}
-                                  className="px-3 py-1 rounded text-sm text-white bg-blue-500 hover:bg-blue-600 transition-colors"
-                                  title="Editar concurso"
+                                  disabled={isGreyedOut}
+                                  className={`px-3 py-1 rounded text-sm transition-colors ${
+                                    isGreyedOut
+                                      ? "bg-gray-300 cursor-not-allowed text-gray-500"
+                                      : "text-white bg-blue-500 hover:bg-blue-600"
+                                  }`}
+                                  title={isGreyedOut ? `No se puede editar: el concurso está ${concurso.estado}` : "Editar concurso"}
                                 >
                                   Editar
                                 </button>

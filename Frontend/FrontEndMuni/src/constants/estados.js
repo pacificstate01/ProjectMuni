@@ -34,6 +34,10 @@ export const LISTA_ESTADOS = Object.freeze([
   ESTADOS.ANULADA,
 ]);
 
+/** Borrador sin ningún formulario guardado: para el postulante todavía no existe. */
+export const esBorradorSinGuardar = (p) =>
+  p.estado === ESTADOS.BORRADOR && !p.form2a_id && !p.form2b_id;
+
 // El postulante puede editar y (re)enviar
 export const EDITABLES = Object.freeze([ESTADOS.BORRADOR, ESTADOS.REQUIERE_SUBSANACION]);
 // Pendientes de decisión del revisor

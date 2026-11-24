@@ -93,7 +93,13 @@ class FormularioSerializerBase(serializers.ModelSerializer):
         if not campos:
             return None
         return {
-            paso: {field: {'motivo': (detalle or {}).get('motivo', '')} for field, detalle in fields.items()}
+            paso: {
+                field: {
+                    'motivo': (detalle or {}).get('motivo', ''),
+                    'corregido': subsanacion.fue_corregido(getattr(obj, f'{paso}_data', None), field, detalle),
+                }
+                for field, detalle in fields.items()
+            }
             for paso, fields in campos.items()
         }
 

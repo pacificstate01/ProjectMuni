@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import api, { formsAPI } from "../../services/api";
 import { etiquetaEstado } from "../../constants/estados";
@@ -278,6 +279,7 @@ const DetallePostulacion = () => {
                     <div>
                         <h1 className="text-xl sm:text-2xl font-bold leading-tight">{concurso?.nombre || "Cargando Concurso..."}</h1>
                         <p className="text-blue-200 text-sm mt-1 font-medium">ID Concurso: {concursoId}</p>
+                        {concurso?.estado && <div className="mt-2"><EstadoConcursoBadge estado={concurso.estado} prefijo="Concurso: " /></div>}
                     </div>
                 </div>
                 
@@ -287,6 +289,8 @@ const DetallePostulacion = () => {
                 </button>
             </div>
         </div>
+
+        <AvisoConcursoCerrado estado={concurso?.estado} />
 
         {errorMsg && (
           <div className="bg-red-50 text-red-600 p-4 mb-6 rounded-xl border border-red-200 flex items-center shadow-sm">

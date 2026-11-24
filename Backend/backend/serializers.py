@@ -60,6 +60,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
     usuario_email = serializers.EmailField(source='usuario.email', read_only=True)
     usuario_nombre = serializers.SerializerMethodField()
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
+    concurso_estado = serializers.CharField(source='concurso.estado', read_only=True)
 
     completa = serializers.BooleanField(read_only=True)
     puede_enviar = serializers.BooleanField(read_only=True)
@@ -97,6 +98,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'usuario_email',
             'usuario_nombre',
             'concurso_nombre',
+            'concurso_estado',
 
             'completa',
             'puede_enviar',

@@ -3,11 +3,11 @@
 Para el equipo que revisa y despliega estos cambios. Describe el modelo **tal como queda en el código**: las tablas de la sección A se generaron desde los metadatos de Django (`Model._meta`), no a mano.
 
 - **Base:** `main` @ `a79857c`. `main` no avanzó desde que se creó la rama, así que el merge sería *fast-forward*.
-- **Commits:** uno por fase, de la 0 a la 6. No hubo Fase 7.
-- **Estado de cierre (Fase 8, 2026-11-24):**
-  - 108 tests OK (SQLite local y PostgreSQL 15 en el CI).
+- **Commits:** uno por fase, de la 0 a la 6 y la 8 (no hubo Fase 7), más uno con los ajustes de la prueba local.
+- **Estado de cierre (2026-11-24):**
+  - 114 tests en la suite (ver F.2).
   - `makemigrations --check` limpio.
-  - Docker Compose levantado desde cero con una BD nueva, y flujo completo verificado de punta a punta (ver F.3).
+  - Docker Compose levantado desde cero con una BD nueva, y flujo completo verificado de punta a punta en la Fase 8, antes de los ajustes de la prueba local (ver F.3).
 
 ---
 
@@ -352,6 +352,7 @@ Los resultados son del commit `d45541b`, en SQLite local y en PostgreSQL 15 (con
 
 | Entorno | Tests | Resultado |
 |---|---|---|
+| SQLite (local, ajustes de la prueba local) | 114 | OK (2 omitidos: los † de arriba) |
 | SQLite (local, Fase 8) | 108 | OK (2 omitidos: los † de arriba) |
 | PostgreSQL 15 (contenedor local, Fase 6) | 108 | OK |
 | CI GitHub Actions (PostgreSQL 15 + frontend + stack Docker), commit `d45541b` | 108 | OK, los 3 jobs en verde |
@@ -423,7 +424,7 @@ La línea base en `main` era de 46 tests.
 
 | Método y ruta | Quién | Qué hace |
 |---|---|---|
-| `POST /api/postulaciones/iniciar/` `{concurso_id}` | Postulante | Crea la postulación en `borrador` al elegir el concurso (201), o devuelve la existente (200). |
+| `POST /api/postulaciones/iniciar/` `{concurso_id}` | Postulante | Crea la postulación en `borrador` (201), o devuelve la existente (200). El frontend ya no lo llama: la postulación se crea al guardar o enviar por primera vez un formulario. |
 | `POST /api/postulaciones/{id}/anular/` `{motivo}` | Inspector-Jefe | Anula desde `borrador`, `enviada` o `requiere_subsanacion`. |
 | `GET /api/postulaciones/{id}/historial/` | Revisor (cualquiera) / postulante (solo las suyas) | Historial de estados. |
 
@@ -433,10 +434,14 @@ La línea base en `main` era de 46 tests.
 |---|---|---|
 | `POST /api/postulaciones/{id}/evaluate/` | `accion`: `iniciar_revision`, `aprobar`, `rechazar`; aprobar y rechazar eran posibles desde `enviada` | `accion`: `iniciar_revision`, `declarar_admisible`, `declarar_no_admisible`. Dictaminar exige `en_revision`. Transición inválida → **409**. |
 | `POST /api/postulaciones/{id}/solicitar-correccion/` | Desde `enviada` o `revisando` | Solo desde `en_revision`. Inválida → 409. |
-| `POST /api/postulaciones/submit_postulacion/` | Creaba la postulación si no existía | Solo envía o reenvía una existente (creada con `iniciar`). Valida concurso, formularios completos y montos. |
+| `POST /api/postulaciones/submit_postulacion/` | Creaba la postulación si no existía | Solo envía o reenvía una existente (creada al guardar un formulario, o con `iniciar`). Valida concurso, formularios completos y montos. |
 | `GET /api/postulaciones/` (revisores) | Todas, incluidos borradores | Solo las enviadas alguna vez, ordenadas por `-fecha_envio` (usa índice). `?search=` busca en folio, institución, RUT, título y correo. |
 | Respuesta de una postulación | Ids de formularios por subconsulta | Agrega `rut_institucion`, `nombre_institucion`, `titulo_proyecto`, `monto_solicitado` e ids desde la relación 1:1. Los estados usan los nombres nuevos. |
 | `POST/PATCH /api/subvencion/form2a/` y `form2b/` | El formulario tenía `estado` propio | `estado` es solo la *intención* (`borrador` / `enviada`) y no se guarda. Ver detalle abajo. |
+| `GET /api/concursos/{id}/` (postulante) | Solo concursos activos | También los concursos a los que postuló, en cualquier estado. La lista sigue mostrando solo los activos. |
+| `PUT/PATCH /api/concursos/{id}/` | Se podía editar en cualquier estado | Un concurso `finalizado` o `cancelado` no se edita, y uno con postulaciones no vuelve a `borrador` → **409**. |
+| Respuesta de una postulación (estado del concurso) | No venía | Agrega `concurso_estado`. |
+| `campos_observados` de un formulario | `{motivo}` por campo | `{motivo, corregido}`: `corregido` indica que el valor guardado ya es distinto del observado. |
 | Archivos subidos | Se sobrescribían en la misma ruta | Ver detalle abajo. |
 | `GET /api/admin/stats/`, `/api/analytics/*`, exportaciones CSV/Excel | Claves `aprobadas` / `rechazadas`; incluían borradores | Claves `admisibles`, `no_admisibles`, `en_revision`, `requiere_subsanacion`, `anuladas`, `tasa_admisibilidad`. Los borradores se excluyen. Las exportaciones agregan Folio, Institución, RUT, Título y Monto. |
 
@@ -450,6 +455,13 @@ La línea base en `main` era de 46 tests.
 - Cada subida recibe un nombre único: `<campo>_<id>_<hex>.<ext>`.
 - Guardado y subida van en una sola transacción, con compensación si algo falla.
 - El archivo reemplazado se borra después del commit.
+
+### Cambios de pantalla tras la prueba local
+
+- **Concursos:** se elige borrador o activo al crear. Los cerrados no se editan y su estado se muestra al revisar una postulación.
+- **Borradores:** abrir un concurso no crea una postulación; solo aparece cuando el postulante guarda o envía un formulario.
+- **Subsanación:** F-2.A y F-2.B se corrigen en cualquier orden y se envían desde cualquier paso. Los campos corregidos se marcan en verde.
+- **Panel:** las cinco tarjetas de concursos van en una fila y los textos largos no desbordan en la comparación ANTES/AHORA.
 
 ### Comandos y scripts nuevos o cambiados
 
@@ -495,8 +507,9 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 | 5 | Restricciones, anulación e índices (incluye la corrección del CI en PostgreSQL y el orden del panel) | `66f93e5` | 2,0 |
 | 6 | Pruebas CP-21 a CP-26, corrección de la subida de archivos y restauración conjunta | `d45541b` | 0,8 |
 | 7 | — (no se indicó) | — | — |
-| 8 | Cierre: verificación en limpio, este documento y análisis de merge | (este commit) | 0,6 |
-| **Total** | | | **≈ 6,2 h** |
+| 8 | Cierre: verificación en limpio, este documento y análisis de merge | `f22015f` | 0,6 |
+| — | Ajustes tras la prueba local | (este commit) | no estimado |
+| **Total (fases 0 a 8)** | | | **≈ 6,2 h** |
 
 ---
 
@@ -511,7 +524,7 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
    - Reparan datos inconsistentes (`backend/0016`): asignan folio y evaluador "Sistema". Esta migración no tiene reversa.
    - **El rollback por migraciones pierde información** (el estado propio de cada formulario, lo que reparó la 0016). Antes de desplegar hay que tomar un punto con `scripts/backup.sh`, para poder volver con `restore.sh`.
    - Conviene ensayar `migrate` sobre una copia de la base de producción y revisar el reporte que imprimen 0008, 0011 y 0016.
-2. **Backend y frontend deben desplegarse juntos.** Cambió el contrato de la API: nombres de acción en `evaluate`, `iniciar` obligatorio antes de enviar, nombres de estados, claves de estadísticas. Un frontend antiguo en caché fallaría. `deploy.sh` reconstruye las dos imágenes; hay que confirmarlo en el servidor.
+2. **Backend y frontend deben desplegarse juntos.** Cambió el contrato de la API: nombres de acción en `evaluate`, la postulación debe existir antes de enviarla, nombres de estados, claves de estadísticas. Un frontend antiguo en caché fallaría. `deploy.sh` reconstruye las dos imágenes; hay que confirmarlo en el servidor.
 3. **Nueva dependencia `jsonschema==4.26.0`.** Hay que reconstruir la imagen del backend (no basta con reiniciarla).
 4. **Formularios con datos fuera de esquema.** La migración `subvencion/0011` solo *reporta* los formularios existentes que no cumplen el esquema; no los modifica. Esos formularios fallarán con 400 la próxima vez que el postulante los guarde, hasta que corrija los campos señalados. Hay que revisar el reporte en producción.
 5. **`PROTECT` en las FK.** Ya no se pueden borrar usuarios ni concursos que tengan postulaciones, ni postulaciones que no sean borradores vacíos. Es el comportamiento buscado, pero cambia lo que permite el admin de Django.
@@ -525,4 +538,5 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 8. **API para otros clientes.** Marcar un formulario como enviado exige reenviar todos los pasos en la misma petición, como hace el frontend. Un cliente que solo mande `estado=enviada` recibe 400 ("Falta este paso").
 9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra o durante una subsanación. Es una decisión pendiente.
 10. **Rama `feature/preverificacion-ia`** (solo local). Se escribió sobre el modelo antiguo y tendrá conflictos con estos cambios al retomarla.
-11. **Avisos del CI que no bloquean y ya existían:** la deprecación de Node 20 en las actions y los warnings de `react-hooks/exhaustive-deps` en el lint del frontend.
+11. **Concursos cerrados.** Nadie puede reabrirlos desde el panel ni por la API. Queda por decidir si el Inspector-Jefe debería poder, y si una subsanación puede continuar en un concurso cancelado (hoy no se bloquea por el cierre).
+12. **Avisos del CI que no bloquean y ya existían:** la deprecación de Node 20 en las actions y los warnings de `react-hooks/exhaustive-deps` en el lint del frontend.

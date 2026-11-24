@@ -6,7 +6,7 @@ import { formsAPI } from "../../services/api";
 import { ESTADOS } from "../../constants/estados";
 
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
-import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
+import SubsanacionBanner, { pasoCorregido } from "../../components/forms/SubsanacionBanner";
 import { validateForm2B } from "../../utils/formValidators";
 
 
@@ -26,6 +26,7 @@ const Form2BLayout = () => {
   // Fields flagged by the reviewer ({ paso2: { rut: { motivo } } }), null when not under field-level subsanación
   const [camposObservados, setCamposObservados] = useState(null);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [enSubsanacion, setEnSubsanacion] = useState(false);
 
   const stepValidationRef = useRef({});
 
@@ -52,6 +53,7 @@ const Form2BLayout = () => {
         const resData2B = response.data.results || response.data;
         let data2B = Array.isArray(resData2B) ? resData2B[0] : resData2B;
         setCamposObservados(data2B?.campos_observados || null);
+        setEnSubsanacion(data2B?.postulacion_estado === ESTADOS.REQUIERE_SUBSANACION);
 
         if (data2B) {
           if (data2B.editable) {
@@ -248,11 +250,12 @@ const Form2BLayout = () => {
       const response = await formsAPI.saveForm2BDraft(draftData);
       if (response.status === 201 || response.status === 200) {
         await Swal.fire({
-          title: "¡Borrador guardado!",
+          title: enSubsanacion ? "Cambios guardados" : "¡Borrador guardado!",
+          text: enSubsanacion ? "Todavía falta enviarlos con el botón \"Enviar correcciones\"." : undefined,
           icon: "success",
           confirmButtonColor: "#3085d6",
         });
-        navigate("/postulaciones");
+        navigate(enSubsanacion ? `/postulacionmenu/${concursoId}` : "/postulaciones");
       }
     } catch {
       await Swal.fire({
@@ -273,7 +276,7 @@ const Form2BLayout = () => {
 
       if (validation.isValid) {
         const result = await Swal.fire({
-          title: "¿Está seguro de enviar el formulario?",
+          title: enSubsanacion ? "¿Enviar las correcciones de este formulario?" : "¿Está seguro de enviar el formulario?",
           text: "Una vez enviado, no podrá realizar modificaciones.",
           icon: "question",
           showCancelButton: true,
@@ -345,7 +348,7 @@ const Form2BLayout = () => {
                   type="button"
                   onClick={() => navigateToStep(num)}
                   title={camposObservados?.[`paso${num}`] ? "Este paso tiene campos a corregir" : undefined}
-                  className={`relative w-8 h-8 rounded-full focus:outline-none ${camposObservados?.[`paso${num}`] ? "ring-2 ring-red-500" : ""} ${currentStep === `paso${num}`
+                  className={`relative w-8 h-8 rounded-full focus:outline-none ${camposObservados?.[`paso${num}`] ? (pasoCorregido(camposObservados[`paso${num}`]) ? "ring-2 ring-green-500" : "ring-2 ring-red-500") : ""} ${currentStep === `paso${num}`
                     ? "bg-blue-600 text-white"
                     : "bg-gray-200"
                     } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
@@ -370,7 +373,7 @@ const Form2BLayout = () => {
                 onClick={handleGuardarBorrador}
                 className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
               >
-                Guardar Borrador
+                {enSubsanacion ? "Guardar sin enviar" : "Guardar Borrador"}
               </button>
             </div>
           </div>
@@ -434,7 +437,8 @@ const Form2BLayout = () => {
                 </button>
               )}
 
-              {currentStep === "paso7" && (
+              {/* Under subsanación the corrections can be sent from any step */}
+              {(isLastStep || enSubsanacion) && (
                 <button
                   onClick={handleSubmitForm}
                   disabled={isSubmitting}
@@ -446,7 +450,7 @@ const Form2BLayout = () => {
                   ) : (
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                   )}
-                  {isSubmitting ? "Enviando..." : "Enviar Formulario"}
+                  {isSubmitting ? "Enviando..." : enSubsanacion ? "Enviar correcciones" : "Enviar Formulario"}
                 </button>
               )}
             </div>

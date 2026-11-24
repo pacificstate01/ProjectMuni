@@ -17,13 +17,14 @@ const findFlaggedField = (campos, name) =>
 
 export const useCampoObservado = (name) => {
   const { activo, campos } = useContext(SubsanacionContext);
-  if (!activo || !name) return { activo: false, bloqueado: false, observado: false, motivo: null };
+  if (!activo || !name) return { activo: false, bloqueado: false, observado: false, corregido: false, motivo: null };
 
   const flagged = findFlaggedField(campos, name);
   return {
     activo: true,
     bloqueado: !flagged,
     observado: !!flagged,
+    corregido: !!flagged && !!campos[flagged]?.corregido,
     // Only the flagged field itself shows the reason, not its companion inputs
     motivo: flagged === name ? campos[flagged]?.motivo || "" : null,
   };

@@ -70,3 +70,8 @@ def aplicar_bloqueo(instance, validated_data, campos_observados):
 def snapshot_campo(paso_data, field):
     """Stored value of a field and its companion keys, used to show before/after to the reviewer."""
     return {k: v for k, v in (paso_data or {}).items() if k == field or k.startswith(field + '_')}
+
+def fue_corregido(paso_data, field, detalle):
+    """True if the applicant already saved a value different from the one the reviewer flagged."""
+    anterior = (detalle or {}).get('valor_anterior')
+    return anterior is not None and snapshot_campo(paso_data, field) != anterior

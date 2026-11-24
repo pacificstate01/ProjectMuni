@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
+import { AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
-import { ESTADOS, EDITABLES, etiquetaEstado, estadoFormulario } from '../../constants/estados';
+import { ESTADOS, EDITABLES, esBorradorSinGuardar, etiquetaEstado, estadoFormulario } from '../../constants/estados';
 
 import { formsAPI, postulacionAPI } from "../../services/api"; 
 import Swal from "sweetalert2";
@@ -42,14 +43,8 @@ const PostularMainPage = () => {
   };
 
   const checkExistingPostulacion = async () => {
-    // Picking the concurso starts the postulación (in borrador) if it doesn't exist yet
-    try {
-      const response = await postulacionAPI.iniciar(concursoId);
-      setExistingPostulacion(response.data);
-      return;
-    } catch {
-      // Closed concurso without a postulación: fall back to the list (nothing to start)
-    }
+    // Opening this page creates nothing: the backend creates the postulación (in
+    // borrador) the first time the applicant saves or sends a form.
     try {
       const response = await postulacionAPI.getMyPostulaciones();
       let list = [];
@@ -57,7 +52,7 @@ const PostularMainPage = () => {
       else if (Array.isArray(response.data)) list = response.data;
 
       const found = list.find(p => p.concurso === parseInt(concursoId));
-      if (found) {
+      if (found && !esBorradorSinGuardar(found)) {
         setExistingPostulacion(found);
       }
     } catch (error) {
@@ -168,7 +163,12 @@ const PostularMainPage = () => {
       return formStatus === ESTADOS.REQUIERE_SUBSANACION;
   };
 
-  const isForm2BEnabled = formsStatus.form2A.hasEnviada;
+  const enSubsanacion = existingPostulacion?.estado === ESTADOS.REQUIERE_SUBSANACION;
+  // Under subsanación both forms already exist: each one is corrected in any order
+  const isForm2BEnabled = formsStatus.form2A.hasEnviada || enSubsanacion;
+  const faltaCorregir = enSubsanacion
+    ? [!formsStatus.form2A.hasEnviada && "F-2.A", !formsStatus.form2B.hasEnviada && "F-2.B"].filter(Boolean)
+    : [];
 
   const getBannerConfig = (estado) => {
     switch(estado) {
@@ -207,6 +207,7 @@ const PostularMainPage = () => {
               <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
               Volver a Postulaciones
             </button>
+            <AvisoConcursoCerrado estado={concurso?.estado} />
             <h1 className="text-2xl font-bold text-gray-800 mb-2">{concurso?.nombre}</h1>
             <div className="flex items-center space-x-4 mb-4">
               {existingPostulacion?.codigo_folio && (
@@ -248,7 +249,12 @@ const PostularMainPage = () => {
 
                 {existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION && (
                     <div className="mt-5">
-                        <button onClick={handleCrearPostulacionFinal} disabled={enviando} className="bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-8 rounded-full shadow transition-transform hover:scale-105">
+                        {faltaCorregir.length > 0 && (
+                            <p className="text-sm text-orange-800 mb-3">
+                                Falta corregir y enviar: <strong>{faltaCorregir.join(" y ")}</strong>.
+                            </p>
+                        )}
+                        <button onClick={handleCrearPostulacionFinal} disabled={enviando || faltaCorregir.length > 0} className="disabled:opacity-50 disabled:cursor-not-allowed bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-8 rounded-full shadow transition-transform hover:scale-105">
                             {enviando ? 'Enviando...' : 'Volver a Enviar Postulación'}
                         </button>
                     </div>
@@ -293,7 +299,7 @@ const PostularMainPage = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                       <div className="flex items-center gap-2 text-yellow-700 bg-yellow-50 px-4 py-2 rounded-lg border border-yellow-200 font-bold">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                        Borrador / Pendiente
+                        {enSubsanacion ? "Requiere corrección" : "Borrador / Pendiente"}
                       </div>
                       {!isFormUnlocked(formsStatus.form2A.status) ? (
                           <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2">
@@ -302,7 +308,7 @@ const PostularMainPage = () => {
                           </button>
                       ) : (
                           <button onClick={() => handleContinueDraft("2A", formsStatus.form2A.draftId)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-lg shadow-sm transition-colors">
-                            Continuar / Corregir
+                            {enSubsanacion ? "Corregir" : "Continuar"}
                           </button>
                       )}
                     </div>
@@ -355,7 +361,7 @@ const PostularMainPage = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                       <div className="flex items-center gap-2 text-yellow-700 bg-yellow-50 px-4 py-2 rounded-lg border border-yellow-200 font-bold">
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
-                        Borrador / Pendiente
+                        {enSubsanacion ? "Requiere corrección" : "Borrador / Pendiente"}
                       </div>
                       {!isFormUnlocked(formsStatus.form2B.status) ? (
                           <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2">
@@ -364,7 +370,7 @@ const PostularMainPage = () => {
                           </button>
                       ) : (
                           <button onClick={() => handleContinueDraft("2B", formsStatus.form2B.draftId)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-lg shadow-sm transition-colors">
-                            Continuar / Corregir
+                            {enSubsanacion ? "Corregir" : "Continuar"}
                           </button>
                       )}
                     </div>
@@ -434,7 +440,7 @@ const PostularMainPage = () => {
                 </div>
                 <div>
                   <h4 className="font-bold text-gray-800 mb-1">Guarda tu progreso</h4>
-                  <p className="text-gray-600 text-sm leading-relaxed">El sistema autoguarda tu información como <strong>borrador</strong>. Puedes salir y continuar tu postulación más tarde.</p>
+                  <p className="text-gray-600 text-sm leading-relaxed">Usa el botón para guardar tu información como <strong>borrador</strong> antes de salir. Así puedes salir y continuar tu postulación más tarde.</p>
                 </div>
               </div>
 

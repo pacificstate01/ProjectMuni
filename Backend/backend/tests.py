@@ -227,7 +227,58 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.client.force_authenticate(self.postulante)
         response = self.client.get(f'/api/subvencion/form2a/{self.form2a.id}/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['campos_observados'], {'paso2': {'rut': {'motivo': 'DV no coincide'}}})
+        self.assertEqual(response.data['campos_observados'], {'paso2': {'rut': {'motivo': 'DV no coincide', 'corregido': False}}})
+
+
+class SubsanacionDeAmbosFormulariosTestCase(TestCase):
+    """Corrections asked in F-2.A and F-2.B at once: each one can be corrected and sent in any order."""
+
+    def test_ambos_formularios_se_corrigen_en_cualquier_orden(self):
+        from rest_framework.test import APIClient
+        from backend.maquina_estados import cambiar_estado
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3',
+                                             is_inspector=True)
+        for n, orden in enumerate((('form2a', 'form2b'), ('form2b', 'form2a'))):
+            with self.subTest(orden=orden):
+                vecino = User.objects.create_user(username=f'v{n}', email=f'v{n}@example.com', password='x', rut=f'9{n}')
+                concurso = Concurso.objects.create(
+                    nombre='C', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+                    fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+                )
+                completos = {
+                    'form2a': {**FORM2A_COMPLETO, 'paso6_data': {
+                        'no_residente': False, **{f'doc{i}': f'uploads/{i}.pdf' for i in range(1, 15)}}},
+                    'form2b': FORM2B_COMPLETO,
+                }
+                p, _, _ = crear_postulacion(vecino, concurso, estado=estados.EN_REVISION, **completos)
+                campos = {'form2a': ('paso1', 'institucion'), 'form2b': ('paso1', 'titulo')}
+                cambiar_estado(
+                    p, estados.REQUIERE_SUBSANACION, inspector, motivo='x', desbloquear=('form2a', 'form2b'),
+                    observaciones={k: {paso: {campo: {
+                        'motivo': 'm', 'valor_anterior': {campo: completos[k][f'{paso}_data'][campo]}}}}
+                        for k, (paso, campo) in campos.items()},
+                )
+                client = APIClient()
+                client.force_authenticate(vecino)
+                for key in orden:
+                    paso, campo = campos[key]
+                    form = getattr(Postulacion.objects.get(pk=p.pk), key)
+                    url = f'/api/subvencion/{key}/{form.id}/'
+                    self.assertFalse(client.get(url).data['campos_observados'][paso][campo]['corregido'])
+                    datos = {k: v for k, v in client.get(url).data.items() if k.endswith('_data')}
+                    datos[f'{paso}_data'] = {**datos[f'{paso}_data'], campo: 'Valor corregido'}
+                    # Saving the draft marks the field as corrected, but doesn't send the form
+                    response = client.patch(url, {'estado': estados.BORRADOR, **datos}, format='json')
+                    self.assertEqual(response.status_code, 200, response.content)
+                    self.assertTrue(response.data['campos_observados'][paso][campo]['corregido'])
+                    self.assertFalse(response.data['completado'])
+                    response = client.patch(url, {'estado': estados.ENVIADA, **datos}, format='json')
+                    self.assertEqual(response.status_code, 200, response.content)
+                    self.assertTrue(response.data['completado'])
+                response = client.post('/api/postulaciones/submit_postulacion/', {'concurso_id': concurso.id}, format='json')
+                self.assertEqual(response.status_code, 200, response.content)
+                p.refresh_from_db()
+                self.assertEqual(p.estado, estados.ENVIADA)
 
 
 class SeguridadPermisosTestCase(TestCase):
@@ -291,6 +342,79 @@ class SeguridadPermisosTestCase(TestCase):
             self.assertEqual(response.status_code, 403)
         self.form2a.refresh_from_db()
         self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan')
+
+    def test_postulante_ve_su_postulacion_aunque_el_concurso_se_cancele(self):
+        for estado_concurso in ('cancelado', 'finalizado'):
+            with self.subTest(estado_concurso=estado_concurso):
+                Concurso.objects.filter(pk=self.concurso.pk).update(estado=estado_concurso)
+                self.client.force_authenticate(self.vecino)
+                self.assertEqual(self.client.get(f'/api/concursos/{self.concurso.id}/').status_code, 200)
+                listado = self.client.get('/api/concursos/').data
+                listado = listado.get('results', listado) if isinstance(listado, dict) else listado
+                self.assertNotIn(self.concurso.id, [c['id'] for c in listado])  # not offered as open
+                response = self.client.get(f'/api/subvencion/form2a/?concurso={self.concurso.id}')
+                filas = response.data.get('results', response.data) if isinstance(response.data, dict) else response.data
+                self.assertEqual([f['id'] for f in filas], [self.form2a.id])
+                self.assertEqual(self.client.get(f'/api/postulaciones/{self.postulacion.id}/').status_code, 200)
+
+                # Someone who never applied still can't see a closed concurso
+                self.client.force_authenticate(self.otro)
+                self.assertEqual(self.client.get(f'/api/concursos/{self.concurso.id}/').status_code, 404)
+
+    def test_concurso_cerrado_no_se_edita(self):
+        url = f'/api/concursos/{self.concurso.id}/'
+        for estado_concurso in ('finalizado', 'cancelado'):
+            Concurso.objects.filter(pk=self.concurso.pk).update(estado=estado_concurso)
+            for user in (self.inspector, self.jefe):
+                self.client.force_authenticate(user)
+                with self.subTest(estado=estado_concurso, user=user.username):
+                    self.assertEqual(self.client.patch(url, {'nombre': 'Otro'}, format='json').status_code, 409)
+                    self.assertEqual(self.client.patch(url, {'estado': 'activo'}, format='json').status_code, 409)
+                    completo = {'nombre': 'Otro', 'descripcion': 'x', 'estado': 'activo'}
+                    self.assertEqual(self.client.put(url, completo, format='json').status_code, 409)
+            self.concurso.refresh_from_db()
+            self.assertEqual((self.concurso.nombre, self.concurso.estado), ('Concurso', estado_concurso))
+
+    def test_concurso_con_postulaciones_no_vuelve_a_borrador(self):
+        jefe = User.objects.create_user(username='jefe_b', email='jefe_b@example.com', password='x',
+                                        rut='71', is_inspector=True, can_create_admins=True)
+        self.client.force_authenticate(jefe)
+        vacio = Concurso.objects.create(
+            nombre='Vacio', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        self.assertTrue(self.concurso.postulaciones.exists())
+        for concurso, codigo, estado in ((self.concurso, 409, 'activo'), (vacio, 200, 'borrador')):
+            with self.subTest(concurso=concurso.nombre):
+                response = self.client.patch(f'/api/concursos/{concurso.id}/', {'estado': 'borrador'}, format='json')
+                self.assertEqual(response.status_code, codigo, response.content)
+                concurso.refresh_from_db()
+                self.assertEqual(concurso.estado, estado)
+
+    def test_concurso_se_crea_en_borrador_se_publica_y_se_finaliza(self):
+        self.client.force_authenticate(self.inspector)
+        response = self.client.post('/api/concursos/', {
+            'nombre': 'Nuevo', 'descripcion': 'd', 'estado': 'borrador',
+            'fecha_apertura': timezone.now().isoformat(),
+            'fecha_cierre': (timezone.now() + timezone.timedelta(days=5)).isoformat(),
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        url = f"/api/concursos/{response.data['id']}/"
+        self.client.force_authenticate(self.vecino)
+        self.assertEqual(self.client.get(url).status_code, 404)  # a draft isn't public
+        self.client.force_authenticate(self.inspector)
+        # The "Finalizar" button sends only the state: that needs PATCH, PUT rejects it
+        self.assertEqual(self.client.put(url, {'estado': 'activo'}, format='json').status_code, 400)
+        for nuevo in ('activo', 'finalizado'):
+            response = self.client.patch(url, {'estado': nuevo}, format='json')
+            self.assertEqual((response.status_code, response.data['estado']), (200, nuevo))
+
+    def test_la_postulacion_indica_el_estado_del_concurso(self):
+        Concurso.objects.filter(pk=self.concurso.pk).update(estado='cancelado')
+        for user in (self.vecino, self.inspector):
+            self.client.force_authenticate(user)
+            response = self.client.get(f'/api/postulaciones/{self.postulacion.id}/')
+            self.assertEqual(response.data['concurso_estado'], 'cancelado')
 
     def test_postulante_no_ve_formularios_ajenos(self):
         self.client.force_authenticate(self.otro)

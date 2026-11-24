@@ -6,7 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
@@ -49,6 +49,20 @@ class ConcursoViewSet(viewsets.ModelViewSet):
             if not (user.is_superuser or user.is_inspector or user.can_create_admins):
                 raise permissions.PermissionDenied('No tiene permisos para modificar concursos.')
 
+    def update(self, request, *args, **kwargs):
+        # Also covers partial_update. Judged by the stored state, so a request
+        # can't reopen a closed concurso and edit it at the same time.
+        concurso = self.get_object()
+        if concurso.estado in Concurso.ESTADOS_CERRADOS:
+            mensaje = f'El concurso está {concurso.get_estado_display().lower()} y ya no se puede editar.'
+            return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
+        # Going back to borrador would hide the concurso from those who already applied
+        if (concurso.estado != 'borrador' and request.data.get('estado') == 'borrador'
+                and concurso.postulaciones.exists()):
+            mensaje = 'El concurso ya tiene postulaciones y no puede volver a borrador.'
+            return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
+        return super().update(request, *args, **kwargs)
+
     def destroy(self, request, *args, **kwargs):
         # Only the Inspector-Jefe can delete, and never a concurso with postulaciones
         # (deleting it would cascade to every postulación and form).
@@ -69,7 +83,12 @@ class ConcursoViewSet(viewsets.ModelViewSet):
         ).order_by('-fecha_creacion')
         if user.is_superuser or user.can_create_admins or getattr(user, 'is_inspector', False):
             return base.all()
-        return base.filter(estado='activo')
+        if self.action == 'list':
+            # Applicants browse only the concursos open to new postulaciones
+            return base.filter(estado='activo')
+        # Detail: also the concursos the applicant already applied to, whatever their
+        # state now (finalizado, cancelado...), so they can still read what they submitted
+        return base.filter(Q(estado='activo') | Q(id__in=Postulacion.objects.filter(usuario=user).values('concurso_id')))
 
 class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     # Read-only: postulaciones are created and changed only through the actions

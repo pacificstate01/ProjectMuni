@@ -9,7 +9,7 @@ import { useCampoObservado } from "../../context/SubsanacionContext";
  * flagged field is highlighted with the reviewer's reason.
  */
 const Campo = ({ name, className = "", children }) => {
-  const { activo, bloqueado, observado, motivo } = useCampoObservado(name);
+  const { activo, bloqueado, observado, corregido, motivo } = useCampoObservado(name);
 
   if (!activo) return <div className={className}>{children}</div>;
 
@@ -17,12 +17,12 @@ const Campo = ({ name, className = "", children }) => {
     <fieldset
       disabled={bloqueado}
       className={`min-w-0 ${className} ${bloqueado ? "campo-bloqueado" : ""} ${
-        observado ? "rounded-md ring-2 ring-red-400 bg-red-50 p-2" : ""
+        observado ? `rounded-md ring-2 p-2 ${corregido ? "ring-green-400 bg-green-50" : "ring-red-400 bg-red-50"}` : ""
       }`}
     >
       {motivo !== null && (
         <p className="mb-1 text-xs font-semibold text-red-700">
-          ⚠ Corregir: {motivo || "el revisor marcó este campo como incorrecto"}
+          {corregido ? "✓ Corregido. Observación: " : "⚠ Corregir: "}{motivo || "el revisor marcó este campo como incorrecto"}
         </p>
       )}
       {children}

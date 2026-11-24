@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
 import { adminAPI } from '../../services/api';
@@ -376,10 +377,10 @@ const RevisarPostulacion = () => {
             href={fullUrl} 
             target="_blank" 
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 mt-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 transition-colors text-sm font-medium"
+            className="inline-flex max-w-full items-center gap-2 mt-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 transition-colors text-sm font-medium"
           >
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-            Ver Archivo ({fileName})
+            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
+            <span className="min-w-0 [overflow-wrap:anywhere]">Ver Archivo ({fileName})</span>
           </a>
         );
       }
@@ -406,7 +407,7 @@ const RevisarPostulacion = () => {
           return (
             <div key={field} className={`py-2 px-2 -mx-2 rounded transition-colors ${isFlagged ? 'bg-red-50' : ''}`}>
               <div className="flex items-start justify-between gap-3">
-                <div className="text-sm flex-1 min-w-0">
+                <div className="text-sm flex-1 min-w-0 [overflow-wrap:anywhere]">
                   <span className={`font-semibold ${isFlagged ? 'text-red-700' : 'text-gray-700'}`}>
                     {formatFieldName(field)}:
                   </span>{" "}
@@ -530,12 +531,17 @@ const RevisarPostulacion = () => {
         </div>
       </div>
 
+      <div className="max-w-4xl mx-auto">
+        <AvisoConcursoCerrado estado={postulacion.concurso_estado} />
+      </div>
+
       <div className="max-w-4xl mx-auto grid grid-cols-1 gap-6">
         {/* Project Info */}
         <div className="bg-white shadow rounded-lg p-6">
           <h2 className="text-lg font-medium text-gray-900 border-b pb-2 mb-4">Información General</h2>
           <div className="grid grid-cols-2 gap-4">
              <div><label className="block text-sm text-gray-500">Concurso</label><div className="font-medium">{postulacion.concurso_nombre}</div></div>
+             <div><label className="block text-sm text-gray-500">Estado del concurso</label><EstadoConcursoBadge estado={postulacion.concurso_estado} /></div>
              <div><label className="block text-sm text-gray-500">Postulante</label><div className="font-medium">{postulacion.usuario_nombre}</div></div>
              <div><label className="block text-sm text-gray-500">Email</label><div className="font-medium">{postulacion.usuario_email}</div></div>
              <div><label className="block text-sm text-gray-500">Fecha Envío</label><div className="font-medium">{new Date(postulacion.fecha_envio).toLocaleDateString()}</div></div>
@@ -602,8 +608,8 @@ const RevisarPostulacion = () => {
                             <div key={key} className={`border rounded-lg p-4 transition-colors ${
                                 verdict === 'ok' ? 'border-green-300 bg-green-50/40' : verdict === 'mal' ? 'border-red-300 bg-red-50/40' : 'border-gray-200'
                             }`}>
-                                <div className="flex flex-wrap justify-between gap-2 mb-3">
-                                    <div>
+                                <div className="flex justify-between gap-3 mb-3">
+                                    <div className="min-w-0 [overflow-wrap:anywhere]">
                                         <p className="text-xs font-bold text-gray-500 uppercase">{stepLabel(o.form, o.paso).replace('Detalles ', '')}</p>
                                         <p className="font-semibold text-gray-900">{formatFieldName(o.field)}</p>
                                         {o.value?.motivo && <p className="text-xs text-red-700 mt-0.5">Observación: {o.value.motivo}</p>}
@@ -629,11 +635,11 @@ const RevisarPostulacion = () => {
                                     </div>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
-                                    <div className="bg-gray-50 rounded p-2 border border-gray-200 min-w-0">
+                                    <div className="bg-gray-50 rounded p-2 border border-gray-200 min-w-0 [overflow-wrap:anywhere]">
                                         <p className="text-xs font-bold text-gray-500 mb-1">ANTES</p>
                                         {renderValue(anterior)}
                                     </div>
-                                    <div className="bg-white rounded p-2 border border-blue-200 min-w-0">
+                                    <div className="bg-white rounded p-2 border border-blue-200 min-w-0 [overflow-wrap:anywhere]">
                                         <p className="text-xs font-bold text-blue-600 mb-1">AHORA</p>
                                         {renderValue(actual)}
                                     </div>
@@ -668,7 +674,7 @@ const RevisarPostulacion = () => {
                             <p className="text-xs text-gray-500">
                                 {new Date(h.fecha).toLocaleString('es-CL')} · {h.usuario_nombre} · {h.origen_label}
                             </p>
-                            {h.motivo && <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap">{h.motivo}</p>}
+                            {h.motivo && <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{h.motivo}</p>}
                         </li>
                     ))}
                 </ol>

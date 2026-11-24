@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import Swal from 'sweetalert2';
+import { concursoCerrado, etiquetaConcurso } from "../../constants/concursos";
 
 const EditConcurso = () => {
     const navigate = useNavigate();
@@ -19,6 +20,9 @@ const EditConcurso = () => {
     
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    // Estado guardado (formData.estado cambia con el selector)
+    const [estadoGuardado, setEstadoGuardado] = useState("");
+    const borradorBloqueado = formData.hasPostulations && estadoGuardado !== "borrador";
 
     useEffect(() => {
         loadConcurso();
@@ -28,6 +32,17 @@ const EditConcurso = () => {
         try {
             const response = await adminAPI.getConcurso(id);
             const data = response.data || response;
+            if (concursoCerrado(data.estado)) {
+                await Swal.fire({
+                    title: "Concurso cerrado",
+                    text: `Este concurso está ${etiquetaConcurso(data.estado).toLowerCase()} y ya no se puede editar.`,
+                    icon: "info",
+                    confirmButtonColor: "#3085d6",
+                });
+                navigate("/admin/dashboard", { replace: true });
+                return;
+            }
+            setEstadoGuardado(data.estado);
             setFormData({
                 nombre: data.nombre || "",
                 descripcion: data.descripcion || "",
@@ -61,6 +76,18 @@ const EditConcurso = () => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (concursoCerrado(formData.estado)) {
+            const { isConfirmed } = await Swal.fire({
+                title: `¿Dejar el concurso como ${etiquetaConcurso(formData.estado).toLowerCase()}?`,
+                text: "Después de guardar ya no se podrá editar ni reabrir.",
+                icon: "warning",
+                showCancelButton: true,
+                confirmButtonColor: "#d97706",
+                confirmButtonText: "Sí, guardar",
+                cancelButtonText: "Volver",
+            });
+            if (!isConfirmed) return;
+        }
         setSaving(true);
 
         try {
@@ -215,13 +242,18 @@ const EditConcurso = () => {
                                 className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
                                 disabled={saving}
                             >
-                                {(!formData.hasPostulations || formData.estado === 'borrador') && (
-                                    <option value="borrador">Borrador (Invisible al público)</option>
-                                )}
+                                <option value="borrador" disabled={borradorBloqueado}>
+                                    Borrador (Invisible al público){borradorBloqueado ? " - no disponible" : ""}
+                                </option>
                                 <option value="activo">Activo (Abierto a postulaciones)</option>
                                 <option value="cancelado">Cancelado</option>
                                 <option value="finalizado">Finalizado</option>
                             </select>
+                            {borradorBloqueado && (
+                                <p className="text-xs text-amber-600 mt-1">
+                                    No se puede volver a "Borrador" porque este concurso ya tiene postulaciones.
+                                </p>
+                            )}
                         </div>
 
                         {/* Fecha Apertura */}

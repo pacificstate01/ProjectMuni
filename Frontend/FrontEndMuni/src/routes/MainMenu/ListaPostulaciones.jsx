@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
+import { EstadoConcursoBadge } from "../../components/EstadoConcurso";
 import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
-import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado, estadoFormulario } from "../../constants/estados";
+import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado, estadoFormulario, esBorradorSinGuardar } from "../../constants/estados";
 
 // UI-only states for concursos without a postulación yet (not postulación states)
 const EN_PROCESO = "en_proceso";
@@ -148,7 +149,7 @@ const ListaPostulaciones = () => {
         const postRes = await postulacionAPI.getMyPostulaciones();
         const postList = postRes.data?.results || postRes.data || [];
         if (Array.isArray(postList)) {
-          postList.forEach((p) => {
+          postList.filter((p) => !esBorradorSinGuardar(p)).forEach((p) => {
             const concursoId = p.concurso;
             if (!formsByConcurso[concursoId]) {
               formsByConcurso[concursoId] = {
@@ -763,6 +764,9 @@ const ListaPostulaciones = () => {
                             <p className="text-xs text-gray-500 mb-4">
                               ID Concurso: {item.concurso_id}
                             </p>
+                            <div className="mb-4">
+                              <EstadoConcursoBadge estado={item.concurso_info?.estado} prefijo="Concurso: " />
+                            </div>
 
                             <div className="flex space-x-3 bg-gray-50 rounded-lg p-3 border border-gray-100">
                               <div className="flex items-center gap-1.5 flex-1">

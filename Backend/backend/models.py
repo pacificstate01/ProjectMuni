@@ -14,6 +14,9 @@ class Concurso(models.Model):
         ('cancelado', 'Cancelado'),
     ]
     
+    # A closed concurso can't be edited any more (see ConcursoViewSet.update)
+    ESTADOS_CERRADOS = ('finalizado', 'cancelado')
+
     TIPOS_CONCURSO = [
         ('ordinario', 'Ordinario'),
         ('extraordinario', 'Extraordinario'),
