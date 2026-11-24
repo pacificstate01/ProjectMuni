@@ -112,8 +112,8 @@ jobs:
         run: |
           test "$(docker compose exec -T backend id -u)" != "0"
           test "$(docker compose exec -T scheduler id -u)" != "0"
-      - name: Respaldo
-        run: ./scripts/backup.sh && ls -l backups/db/
+      - name: Respaldo y restauración conjunta BD + MinIO (CP-26)
+        run: ./scripts/probar_restauracion.sh && ls -l backups/puntos/
       - name: Logs si algo falló
         if: failure()
         run: docker compose logs --tail=100

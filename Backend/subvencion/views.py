@@ -1,14 +1,16 @@
 import os
 import re
+import secrets
 import typing
 from django.core.files.storage import default_storage
 from django.core.files.base import ContentFile
+from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import Form2ASubmission, Form2BSubmission
 from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer
-from . import subsanacion
+from . import subsanacion, archivos
 
 # --- Upload rules ---
 # Field names become part of the storage path, so only plain identifiers are
@@ -42,14 +44,16 @@ def validar_archivos(files):
 
 
 def guardar_archivo(instance, folder, field_name, file_obj):
-    """Stores an already-validated upload and returns its storage path."""
+    """
+    Stores an already-validated upload under a new, unique name and returns its
+    storage path. Nothing is overwritten or deleted here: the file it replaces
+    is removed only after the database commits the new path (see _save).
+    """
     ext = os.path.splitext(file_obj.name)[1].lower()
     postulacion = instance.postulacion
-    # Same layout as before the forms were linked to the postulación, so existing files keep working
+    # Same folder layout as before the forms were linked to the postulación, so existing files keep working
     file_path = (f"uploads/concurso_{postulacion.concurso_id}/{folder}_user_{postulacion.usuario_id}/"
-                 f"{field_name}_{instance.id}{ext}")
-    if default_storage.exists(file_path):
-        default_storage.delete(file_path)
+                 f"{field_name}_{instance.id}_{secrets.token_hex(6)}{ext}")
     # Store the private storage path; readers get a signed URL (see archivos.py)
     return default_storage.save(file_path, ContentFile(file_obj.read()))
 
@@ -94,14 +98,44 @@ class BaseFormViewSet(viewsets.ModelViewSet):
     def destroy(self, request, *args, **kwargs):
         raise PermissionDenied('Los formularios no se pueden eliminar.')
 
-    def _handle_files(self, request, instance):
+    def _handle_files(self, request, instance, subir):
+        """Stores request.FILES through `subir(field_name, file_obj, ruta_anterior)` and saves the new paths."""
         raise NotImplementedError
 
     def _save(self, serializer, **kwargs):
+        """
+        Saves the form and its uploads so storage and database can't disagree:
+        - the DB work runs in one transaction; new files get unique names;
+        - if anything fails (upload, DB write or commit), the files uploaded by
+          this request are deleted again: no object without a path;
+        - the files they replace are deleted only after the commit, so the DB
+          never points to an object that is gone: no path without an object.
+        """
         validar_archivos(self.request.FILES)
-        instance = serializer.save(**kwargs)
-        if self.request.FILES:
-            self._handle_files(self.request, instance)
+        subidos, reemplazados = [], []
+
+        def subir(field_name, file_obj, ruta_anterior):
+            ruta = guardar_archivo(instance, self.form_key, field_name, file_obj)
+            subidos.append(ruta)
+            if ruta_anterior and isinstance(ruta_anterior, str):
+                reemplazados.extend(archivos.rutas_en(ruta_anterior))
+            return ruta
+
+        try:
+            with transaction.atomic():
+                instance = serializer.save(**kwargs)
+                if self.request.FILES:
+                    self._handle_files(self.request, instance, subir)
+                    # Keep a replaced file if the form (or a subsanación snapshot) still points to it
+                    en_uso = archivos.rutas_en(
+                        *(getattr(instance, f.name) for f in instance._meta.fields if f.name.endswith('_data')),
+                        instance.postulacion.observaciones_campos,
+                    )
+                    sobrantes = [r for r in reemplazados if r not in en_uso and r not in subidos]
+                    transaction.on_commit(lambda: archivos.borrar(sobrantes))
+        except BaseException:
+            archivos.borrar(subidos)
+            raise
 
     def perform_create(self, serializer):
         self._save(serializer)
@@ -115,7 +149,7 @@ class Form2AViewSet(BaseFormViewSet):
     form_model = Form2ASubmission
     form_key = 'form2a'
 
-    def _handle_files(self, request, instance):
+    def _handle_files(self, request, instance, subir):
         updated_paso2 = instance.paso2_data.copy() if instance.paso2_data else {}
         updated_paso6 = instance.paso6_data.copy() if instance.paso6_data else {}
         campos_bloqueo = subsanacion.get_campos_observados(instance, self.form_key)
@@ -132,7 +166,7 @@ class Form2AViewSet(BaseFormViewSet):
             if campos_bloqueo is not None and not subsanacion.campo_permitido(campos_bloqueo.get(paso) or {}, json_key):
                 continue
 
-            target[json_key] = guardar_archivo(instance, 'form2a', field_name, file_obj)
+            target[json_key] = subir(field_name, file_obj, target.get(json_key))
             should_save = True
 
         if should_save:
@@ -146,7 +180,7 @@ class Form2BViewSet(BaseFormViewSet):
     form_model = Form2BSubmission
     form_key = 'form2b'
 
-    def _handle_files(self, request, instance):
+    def _handle_files(self, request, instance, subir):
         # All Form 2B files go to paso7_data
         updated_paso7 = instance.paso7_data.copy() if instance.paso7_data else {}
         campos_bloqueo = subsanacion.get_campos_observados(instance, self.form_key)
@@ -155,7 +189,7 @@ class Form2BViewSet(BaseFormViewSet):
         for field_name, file_obj in request.FILES.items():
             if campos_bloqueo is not None and not subsanacion.campo_permitido(campos_bloqueo.get('paso7') or {}, field_name):
                 continue
-            updated_paso7[field_name] = guardar_archivo(instance, 'form2b', field_name, file_obj)
+            updated_paso7[field_name] = subir(field_name, file_obj, updated_paso7.get(field_name))
             should_save = True
 
         if should_save:

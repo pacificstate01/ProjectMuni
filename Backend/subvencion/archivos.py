@@ -11,6 +11,7 @@ from storage.
 Older rows stored "/media/..." or absolute URLs; they're recognised by the same
 path pattern, so they keep working.
 """
+import logging
 import mimetypes
 import re
 
@@ -18,6 +19,8 @@ from django.core import signing
 from django.core.files.storage import default_storage
 from django.http import FileResponse, Http404, HttpResponseForbidden
 from django.urls import reverse
+
+logger = logging.getLogger(__name__)
 
 URL_MAX_AGE = 4 * 60 * 60  # signed links stay valid for 4 hours
 _SIGNER = signing.TimestampSigner(salt='subvencion.archivos')
@@ -54,6 +57,64 @@ def normalizar(data, prefix):
         path = match.group(1)
         return path if path.startswith(prefix) else ''
     return _map_strings(data, fn)
+
+
+def rutas_en(*valores):
+    """Every stored file path referenced anywhere inside the given JSON values."""
+    rutas = set()
+
+    def fn(text):
+        rutas.update(PATH_RE.findall(text))
+        return text
+    for valor in valores:
+        _map_strings(valor, fn)
+    return rutas
+
+
+def rutas_referenciadas():
+    """
+    Paths referenced by any form, plus the snapshots kept in a subsanación's
+    observations (the reviewer may still need the previous document).
+    """
+    from backend.models import Postulacion
+    from .models import Form2ASubmission, Form2BSubmission
+    rutas = set()
+    for modelo in (Form2ASubmission, Form2BSubmission):
+        campos = [f.name for f in modelo._meta.fields if f.name.endswith('_data')]
+        for fila in modelo.objects.values_list(*campos).iterator():
+            rutas |= rutas_en(*fila)
+    for observaciones in Postulacion.objects.exclude(observaciones_campos={}).values_list(
+            'observaciones_campos', flat=True).iterator():
+        rutas |= rutas_en(observaciones)
+    return rutas
+
+
+def objetos_en_storage(carpeta='uploads'):
+    """Every file stored under `carpeta` (walks the folders; works with local storage and S3/MinIO)."""
+    objetos = set()
+    pendientes = [carpeta]
+    while pendientes:
+        actual = pendientes.pop()
+        try:
+            dirs, files = default_storage.listdir(actual)
+        except FileNotFoundError:
+            continue
+        objetos.update(f'{actual}/{f}' for f in files)
+        pendientes.extend(f'{actual}/{d}' for d in dirs)
+    return objetos
+
+
+def borrar(rutas):
+    """
+    Best-effort delete. A failure only leaves an unreferenced object behind
+    (logged; `manage.py verificar_integridad --purgar` removes it later), never
+    a reference without its object.
+    """
+    for ruta in rutas:
+        try:
+            default_storage.delete(ruta)
+        except Exception:
+            logger.exception('No se pudo borrar el archivo %s del almacenamiento', ruta)
 
 
 def url_firmada(request, path):

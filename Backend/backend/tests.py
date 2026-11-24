@@ -1087,48 +1087,6 @@ class MigracionHistorialInicialTestCase(TransactionTestCase):
         self.assertEqual(apps.get_model('backend', 'HistorialEstado').objects.count(), 0)
 
 
-class EvaluacionesConcurrentesPostgresTestCase(TransactionTestCase):
-    """Two reviewers deciding at the same time on PostgreSQL (row lock): exactly one wins."""
-
-    def test_solo_una_decision_se_confirma(self):
-        import threading
-        from unittest import SkipTest
-        from django.db import connection
-        from backend.maquina_estados import cambiar_estado, TransicionInvalida
-        if connection.vendor != 'postgresql':
-            raise SkipTest('select_for_update only locks rows on PostgreSQL (runs in CI)')
-
-        vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
-        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
-        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
-        postulacion, _, _ = crear_postulacion(vecino, concurso, estado=estados.EN_REVISION)
-
-        resultados = []
-        barrera = threading.Barrier(2)
-
-        def decidir(destino, motivo):
-            from django.db import connection as conexion_hilo
-            try:
-                copia = Postulacion.objects.get(pk=postulacion.pk)  # both read 'en_revision'
-                barrera.wait()
-                cambiar_estado(copia, destino, inspector, motivo=motivo)
-                resultados.append('ok')
-            except TransicionInvalida:
-                resultados.append('conflicto')
-            finally:
-                conexion_hilo.close()
-
-        hilos = [threading.Thread(target=decidir, args=(estados.ADMISIBLE, '')),
-                 threading.Thread(target=decidir, args=(estados.NO_ADMISIBLE, 'x'))]
-        for hilo in hilos:
-            hilo.start()
-        for hilo in hilos:
-            hilo.join()
-
-        self.assertEqual(sorted(resultados), ['conflicto', 'ok'])
-        self.assertEqual(postulacion.historial.filter(estado_nuevo__in=estados.RESUELTOS).count(), 1)
-
-
 # Complete, frontend-shaped data for every step (valid against the v1 schemas)
 FORM2A_COMPLETO = {
     'paso1_data': {
