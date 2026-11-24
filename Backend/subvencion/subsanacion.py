@@ -3,7 +3,7 @@ Field-level locking for forms under subsanación.
 
 When a reviewer requests corrections, the flagged fields are stored in
 Postulacion.observaciones_campos as { form_key: { paso: { field: {...} } } }.
-While the postulación is in 'subsanacion', the applicant may only change those
+While the postulación is in 'requiere_subsanacion', the applicant may only change those
 fields; every other value is kept from the database.
 
 A flagged field also covers its companion keys: flagging "rut" allows
@@ -42,15 +42,10 @@ def get_campos_observados(form_instance, form_key):
     Returns { paso: { field: {...} } } when the form is under field-level
     subsanación, or None when the applicant is not restricted to specific fields.
     """
-    from backend.models import Postulacion
+    from backend import estados
 
-    postulacion = (
-        Postulacion.objects
-        .filter(usuario_id=form_instance.user_id, concurso_id=form_instance.concurso_id)
-        .only('estado', 'observaciones_campos')
-        .first()
-    )
-    if not postulacion or postulacion.estado != 'subsanacion':
+    postulacion = form_instance.postulacion
+    if postulacion.estado != estados.REQUIERE_SUBSANACION:
         return None
     return (postulacion.observaciones_campos or {}).get(form_key) or None
 
@@ -75,3 +70,8 @@ def aplicar_bloqueo(instance, validated_data, campos_observados):
 def snapshot_campo(paso_data, field):
     """Stored value of a field and its companion keys, used to show before/after to the reviewer."""
     return {k: v for k, v in (paso_data or {}).items() if k == field or k.startswith(field + '_')}
+
+def fue_corregido(paso_data, field, detalle):
+    """True if the applicant already saved a value different from the one the reviewer flagged."""
+    anterior = (detalle or {}).get('valor_anterior')
+    return anterior is not None and snapshot_campo(paso_data, field) != anterior

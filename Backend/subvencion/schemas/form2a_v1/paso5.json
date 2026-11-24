@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "haParticipado": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "historial_proyectos": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "pattern": "^\\d{0,4}$"
+          },
+          "project": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "financing": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "amount": {
+            "type": "string",
+            "maxLength": 30
+          },
+          "delivery_date": {
+            "type": "string",
+            "maxLength": 10,
+            "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+            "description": "AAAA-MM-DD"
+          },
+          "submission_date": {
+            "type": "string",
+            "maxLength": 10,
+            "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+            "description": "AAAA-MM-DD"
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "title": "F-2.A Paso 5: Participación en concursos anteriores"
+}

@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "actividades": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "properties": {
+          "actividad": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "fechaInicio": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "fechaTermino": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "responsable": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "antecedente": {
+            "type": "string",
+            "maxLength": 3000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "planDifusion": {
+      "type": "object",
+      "properties": {
+        "registroFotografico": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "mediosDifusion": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "hitoComunicacional": {
+          "type": "string",
+          "maxLength": 3000
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "actividades"
+  ],
+  "title": "F-2.B Paso 5: Actividades y difusión"
+}

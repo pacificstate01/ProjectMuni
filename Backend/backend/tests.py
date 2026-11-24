@@ -1,7 +1,8 @@
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from backend.models import Concurso, Postulacion
+from backend import estados
 
 User = get_user_model()
 
@@ -12,6 +13,22 @@ PASO7_2B_OK = {
         {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}],
     'incluyeServiciosHonorarios': False,
 }
+
+
+def crear_postulacion(usuario, concurso, estado=estados.BORRADOR, completados=True, form2a=None, form2b=None, **campos):
+    """
+    A postulación with its two forms. `form2a` / `form2b` are the forms' step data
+    (dict) or False to leave that form unstarted. Returns (postulacion, form2a, form2b).
+    """
+    from subvencion.models import Form2ASubmission, Form2BSubmission
+    from subvencion import datos_ejemplo
+    # Coherent with the DB constraints (submission date, folio, evaluator...) for any state
+    postulacion = datos_ejemplo.postulacion(
+        usuario, concurso, estado, form2a_completado=completados, form2b_completado=completados, **campos,
+    )
+    f2a = Form2ASubmission.objects.create(postulacion=postulacion, **(form2a or {})) if form2a is not False else None
+    f2b = Form2BSubmission.objects.create(postulacion=postulacion, **(form2b or {})) if form2b is not False else None
+    return postulacion, f2a, f2b
 
 class PostulacionFolioTestCase(TestCase):
     def setUp(self):
@@ -127,7 +144,6 @@ class SubsanacionPorCampoTestCase(TestCase):
 
     def setUp(self):
         from rest_framework.test import APIClient
-        from subvencion.models import Form2ASubmission, Form2BSubmission
 
         self.client = APIClient()
         self.postulante = User.objects.create_user(
@@ -145,15 +161,9 @@ class SubsanacionPorCampoTestCase(TestCase):
             nombre='Concurso', descripcion='Test', estado='activo',
             fecha_apertura=timezone.now(), fecha_cierre=timezone.now() + timezone.timedelta(days=10),
         )
-        self.postulacion = Postulacion.objects.create(
-            usuario=self.postulante, concurso=self.concurso, estado='revisando',
-        )
-        self.form2a = Form2ASubmission.objects.create(
-            user=self.postulante, concurso=self.concurso, estado='revisando',
-            paso2_data={'nombre': 'Juan Pérez', 'rut': '11.111.111-1', 'rut_body': '11.111.111', 'rut_dv': '1'},
-        )
-        self.form2b = Form2BSubmission.objects.create(
-            user=self.postulante, concurso=self.concurso, estado='revisando',
+        self.postulacion, self.form2a, self.form2b = crear_postulacion(
+            self.postulante, self.concurso, estado=estados.EN_REVISION,
+            form2a={'paso2_data': {'nombre': 'Juan Pérez', 'rut': '11.111.111-1', 'rut_body': '11.111.111', 'rut_dv': '1'}},
         )
         self.url = f'/api/postulaciones/{self.postulacion.id}/solicitar-correccion/'
 
@@ -166,7 +176,7 @@ class SubsanacionPorCampoTestCase(TestCase):
         response = self.client.post(self.url, {'unlock_form2a': True}, format='json')
         self.assertEqual(response.status_code, 403)
         self.postulacion.refresh_from_db()
-        self.assertEqual(self.postulacion.estado, 'revisando')
+        self.assertEqual(self.postulacion.estado, estados.EN_REVISION)
 
     def test_solicitar_correccion_guarda_campos_y_desbloquea_solo_ese_formulario(self):
         response = self._solicitar({'form2a': {'paso2': {'rut': 'DV no coincide'}}})
@@ -175,19 +185,22 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.postulacion.refresh_from_db()
         self.form2a.refresh_from_db()
         self.form2b.refresh_from_db()
-        self.assertEqual(self.postulacion.estado, 'subsanacion')
+        self.assertEqual(self.postulacion.estado, estados.REQUIERE_SUBSANACION)
         observacion = self.postulacion.observaciones_campos['form2a']['paso2']['rut']
         self.assertEqual(observacion['motivo'], 'DV no coincide')
         self.assertEqual(observacion['valor_anterior']['rut'], '11.111.111-1')
         self.assertEqual(observacion['valor_anterior']['rut_dv'], '1')
-        self.assertEqual(self.form2a.estado, 'subsanacion')
-        self.assertEqual(self.form2b.estado, 'revisando')
+        # Only the observed form is unlocked: it is no longer complete and becomes editable
+        self.assertFalse(self.postulacion.form2a_completado)
+        self.assertTrue(self.postulacion.form2b_completado)
+        self.assertTrue(self.postulacion.formulario_editable('form2a'))
+        self.assertFalse(self.postulacion.formulario_editable('form2b'))
 
     def test_campo_inexistente_es_rechazado(self):
         response = self._solicitar({'form2a': {'paso2': {'no_existe': ''}}})
         self.assertEqual(response.status_code, 400)
         self.postulacion.refresh_from_db()
-        self.assertEqual(self.postulacion.estado, 'revisando')
+        self.assertEqual(self.postulacion.estado, estados.EN_REVISION)
 
     def test_postulante_solo_puede_modificar_campos_observados(self):
         import json
@@ -196,10 +209,9 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.client.force_authenticate(self.postulante)
         response = self.client.post('/api/subvencion/form2a/', {
             'concurso': self.concurso.id,
-            'estado': 'borrador',
+            'estado': estados.BORRADOR,
             'paso2_data': json.dumps({
                 'nombre': 'Nombre Cambiado', 'rut': '12.345.678-5', 'rut_body': '12.345.678', 'rut_dv': '5',
-                'campo_nuevo': 'x',
             }),
         })
         self.assertIn(response.status_code, (200, 201), response.content)
@@ -207,8 +219,7 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.form2a.refresh_from_db()
         self.assertEqual(self.form2a.paso2_data['rut'], '12.345.678-5')
         self.assertEqual(self.form2a.paso2_data['rut_dv'], '5')
-        self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan Pérez')
-        self.assertNotIn('campo_nuevo', self.form2a.paso2_data)
+        self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan Pérez')  # not observed: kept
 
     def test_formulario_expone_campos_observados_al_postulante(self):
         self._solicitar({'form2a': {'paso2': {'rut': 'DV no coincide'}}})
@@ -216,7 +227,58 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.client.force_authenticate(self.postulante)
         response = self.client.get(f'/api/subvencion/form2a/{self.form2a.id}/')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['campos_observados'], {'paso2': {'rut': {'motivo': 'DV no coincide'}}})
+        self.assertEqual(response.data['campos_observados'], {'paso2': {'rut': {'motivo': 'DV no coincide', 'corregido': False}}})
+
+
+class SubsanacionDeAmbosFormulariosTestCase(TestCase):
+    """Corrections asked in F-2.A and F-2.B at once: each one can be corrected and sent in any order."""
+
+    def test_ambos_formularios_se_corrigen_en_cualquier_orden(self):
+        from rest_framework.test import APIClient
+        from backend.maquina_estados import cambiar_estado
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3',
+                                             is_inspector=True)
+        for n, orden in enumerate((('form2a', 'form2b'), ('form2b', 'form2a'))):
+            with self.subTest(orden=orden):
+                vecino = User.objects.create_user(username=f'v{n}', email=f'v{n}@example.com', password='x', rut=f'9{n}')
+                concurso = Concurso.objects.create(
+                    nombre='C', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+                    fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+                )
+                completos = {
+                    'form2a': {**FORM2A_COMPLETO, 'paso6_data': {
+                        'no_residente': False, **{f'doc{i}': f'uploads/{i}.pdf' for i in range(1, 15)}}},
+                    'form2b': FORM2B_COMPLETO,
+                }
+                p, _, _ = crear_postulacion(vecino, concurso, estado=estados.EN_REVISION, **completos)
+                campos = {'form2a': ('paso1', 'institucion'), 'form2b': ('paso1', 'titulo')}
+                cambiar_estado(
+                    p, estados.REQUIERE_SUBSANACION, inspector, motivo='x', desbloquear=('form2a', 'form2b'),
+                    observaciones={k: {paso: {campo: {
+                        'motivo': 'm', 'valor_anterior': {campo: completos[k][f'{paso}_data'][campo]}}}}
+                        for k, (paso, campo) in campos.items()},
+                )
+                client = APIClient()
+                client.force_authenticate(vecino)
+                for key in orden:
+                    paso, campo = campos[key]
+                    form = getattr(Postulacion.objects.get(pk=p.pk), key)
+                    url = f'/api/subvencion/{key}/{form.id}/'
+                    self.assertFalse(client.get(url).data['campos_observados'][paso][campo]['corregido'])
+                    datos = {k: v for k, v in client.get(url).data.items() if k.endswith('_data')}
+                    datos[f'{paso}_data'] = {**datos[f'{paso}_data'], campo: 'Valor corregido'}
+                    # Saving the draft marks the field as corrected, but doesn't send the form
+                    response = client.patch(url, {'estado': estados.BORRADOR, **datos}, format='json')
+                    self.assertEqual(response.status_code, 200, response.content)
+                    self.assertTrue(response.data['campos_observados'][paso][campo]['corregido'])
+                    self.assertFalse(response.data['completado'])
+                    response = client.patch(url, {'estado': estados.ENVIADA, **datos}, format='json')
+                    self.assertEqual(response.status_code, 200, response.content)
+                    self.assertTrue(response.data['completado'])
+                response = client.post('/api/postulaciones/submit_postulacion/', {'concurso_id': concurso.id}, format='json')
+                self.assertEqual(response.status_code, 200, response.content)
+                p.refresh_from_db()
+                self.assertEqual(p.estado, estados.ENVIADA)
 
 
 class SeguridadPermisosTestCase(TestCase):
@@ -224,7 +286,6 @@ class SeguridadPermisosTestCase(TestCase):
 
     def setUp(self):
         from rest_framework.test import APIClient
-        from subvencion.models import Form2ASubmission
 
         self.client = APIClient()
         self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
@@ -241,9 +302,8 @@ class SeguridadPermisosTestCase(TestCase):
             nombre='Concurso', descripcion='Test', estado='activo',
             fecha_apertura=timezone.now(), fecha_cierre=timezone.now() + timezone.timedelta(days=10),
         )
-        self.postulacion = Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso, estado='aprobada')
-        self.form2a = Form2ASubmission.objects.create(
-            user=self.vecino, concurso=self.concurso, estado='borrador', paso2_data={'nombre': 'Juan'},
+        self.postulacion, self.form2a, _ = crear_postulacion(
+            self.vecino, self.concurso, completados=False, form2a={'paso2_data': {'nombre': 'Juan'}}, form2b=False,
         )
 
     def test_postulante_no_puede_borrar_ni_editar_postulacion(self):
@@ -278,10 +338,83 @@ class SeguridadPermisosTestCase(TestCase):
             url = f'/api/subvencion/form2a/{self.form2a.id}/'
             self.assertEqual(self.client.patch(url, {'paso2_data': {'nombre': 'X'}}, format='json').status_code, 403)
             self.assertEqual(self.client.delete(url).status_code, 403)
-            response = self.client.post('/api/subvencion/form2a/', {'concurso': self.concurso.id, 'estado': 'borrador'}, format='json')
+            response = self.client.post('/api/subvencion/form2a/', {'concurso': self.concurso.id, 'estado': estados.BORRADOR}, format='json')
             self.assertEqual(response.status_code, 403)
         self.form2a.refresh_from_db()
         self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan')
+
+    def test_postulante_ve_su_postulacion_aunque_el_concurso_se_cancele(self):
+        for estado_concurso in ('cancelado', 'finalizado'):
+            with self.subTest(estado_concurso=estado_concurso):
+                Concurso.objects.filter(pk=self.concurso.pk).update(estado=estado_concurso)
+                self.client.force_authenticate(self.vecino)
+                self.assertEqual(self.client.get(f'/api/concursos/{self.concurso.id}/').status_code, 200)
+                listado = self.client.get('/api/concursos/').data
+                listado = listado.get('results', listado) if isinstance(listado, dict) else listado
+                self.assertNotIn(self.concurso.id, [c['id'] for c in listado])  # not offered as open
+                response = self.client.get(f'/api/subvencion/form2a/?concurso={self.concurso.id}')
+                filas = response.data.get('results', response.data) if isinstance(response.data, dict) else response.data
+                self.assertEqual([f['id'] for f in filas], [self.form2a.id])
+                self.assertEqual(self.client.get(f'/api/postulaciones/{self.postulacion.id}/').status_code, 200)
+
+                # Someone who never applied still can't see a closed concurso
+                self.client.force_authenticate(self.otro)
+                self.assertEqual(self.client.get(f'/api/concursos/{self.concurso.id}/').status_code, 404)
+
+    def test_concurso_cerrado_no_se_edita(self):
+        url = f'/api/concursos/{self.concurso.id}/'
+        for estado_concurso in ('finalizado', 'cancelado'):
+            Concurso.objects.filter(pk=self.concurso.pk).update(estado=estado_concurso)
+            for user in (self.inspector, self.jefe):
+                self.client.force_authenticate(user)
+                with self.subTest(estado=estado_concurso, user=user.username):
+                    self.assertEqual(self.client.patch(url, {'nombre': 'Otro'}, format='json').status_code, 409)
+                    self.assertEqual(self.client.patch(url, {'estado': 'activo'}, format='json').status_code, 409)
+                    completo = {'nombre': 'Otro', 'descripcion': 'x', 'estado': 'activo'}
+                    self.assertEqual(self.client.put(url, completo, format='json').status_code, 409)
+            self.concurso.refresh_from_db()
+            self.assertEqual((self.concurso.nombre, self.concurso.estado), ('Concurso', estado_concurso))
+
+    def test_concurso_con_postulaciones_no_vuelve_a_borrador(self):
+        jefe = User.objects.create_user(username='jefe_b', email='jefe_b@example.com', password='x',
+                                        rut='71', is_inspector=True, can_create_admins=True)
+        self.client.force_authenticate(jefe)
+        vacio = Concurso.objects.create(
+            nombre='Vacio', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        self.assertTrue(self.concurso.postulaciones.exists())
+        for concurso, codigo, estado in ((self.concurso, 409, 'activo'), (vacio, 200, 'borrador')):
+            with self.subTest(concurso=concurso.nombre):
+                response = self.client.patch(f'/api/concursos/{concurso.id}/', {'estado': 'borrador'}, format='json')
+                self.assertEqual(response.status_code, codigo, response.content)
+                concurso.refresh_from_db()
+                self.assertEqual(concurso.estado, estado)
+
+    def test_concurso_se_crea_en_borrador_se_publica_y_se_finaliza(self):
+        self.client.force_authenticate(self.inspector)
+        response = self.client.post('/api/concursos/', {
+            'nombre': 'Nuevo', 'descripcion': 'd', 'estado': 'borrador',
+            'fecha_apertura': timezone.now().isoformat(),
+            'fecha_cierre': (timezone.now() + timezone.timedelta(days=5)).isoformat(),
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.content)
+        url = f"/api/concursos/{response.data['id']}/"
+        self.client.force_authenticate(self.vecino)
+        self.assertEqual(self.client.get(url).status_code, 404)  # a draft isn't public
+        self.client.force_authenticate(self.inspector)
+        # The "Finalizar" button sends only the state: that needs PATCH, PUT rejects it
+        self.assertEqual(self.client.put(url, {'estado': 'activo'}, format='json').status_code, 400)
+        for nuevo in ('activo', 'finalizado'):
+            response = self.client.patch(url, {'estado': nuevo}, format='json')
+            self.assertEqual((response.status_code, response.data['estado']), (200, nuevo))
+
+    def test_la_postulacion_indica_el_estado_del_concurso(self):
+        Concurso.objects.filter(pk=self.concurso.pk).update(estado='cancelado')
+        for user in (self.vecino, self.inspector):
+            self.client.force_authenticate(user)
+            response = self.client.get(f'/api/postulaciones/{self.postulacion.id}/')
+            self.assertEqual(response.data['concurso_estado'], 'cancelado')
 
     def test_postulante_no_ve_formularios_ajenos(self):
         self.client.force_authenticate(self.otro)
@@ -313,7 +446,6 @@ class ReglasDeNegocioTestCase(TestCase):
 
     def setUp(self):
         from rest_framework.test import APIClient
-        from subvencion.models import Form2ASubmission, Form2BSubmission
 
         self.client = APIClient()
         self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
@@ -326,17 +458,24 @@ class ReglasDeNegocioTestCase(TestCase):
             nombre='Abierto', descripcion='Test', estado='activo', tipo='ordinario',
             fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
         )
-        self.form2a = Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
-                                                      paso4_data=PASO4_2A_OK)
-        self.form2b = Form2BSubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
-                                                      paso7_data=PASO7_2B_OK)
+        # A borrador postulación (created when the concurso was picked) with both forms sent
+        _, self.form2a, self.form2b = crear_postulacion(
+            self.vecino, self.concurso, form2a={'paso4_data': PASO4_2A_OK}, form2b={'paso7_data': PASO7_2B_OK},
+        )
 
     @property
     def postulacion(self):
         return Postulacion.objects.get(usuario=self.vecino, concurso=self.concurso)
 
-    def _crear_postulacion(self, **kwargs):
-        return Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso, **kwargs)
+    def _ajustar(self, **campos):
+        Postulacion.objects.filter(usuario=self.vecino, concurso=self.concurso).update(**campos)
+        return self.postulacion
+
+    def _como_subsanacion(self, **campos):
+        """Puts the borrador straight in requiere_subsanacion, with what the DB requires of a sent one."""
+        hace = timezone.now() - timezone.timedelta(days=16)
+        return self._ajustar(estado=estados.REQUIERE_SUBSANACION, fecha_envio=timezone.now(),
+                             codigo_folio='PO9999001', fecha_subsanacion=hace, **campos)
 
     def _submit(self):
         self.client.force_authenticate(self.vecino)
@@ -349,12 +488,21 @@ class ReglasDeNegocioTestCase(TestCase):
     def test_envio_asigna_folio(self):
         response = self._submit()
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self.postulacion.estado, 'enviada')
+        self.assertEqual(self.postulacion.estado, estados.ENVIADA)
         self.assertTrue(self.postulacion.codigo_folio.startswith('PO'))
         self.assertEqual(response.data['codigo_folio'], self.postulacion.codigo_folio)
 
-    def test_envio_desde_borrador_existente_asigna_folio(self):
-        self._crear_postulacion(estado='borrador')
+    def test_envio_no_crea_la_postulacion(self):
+        """The postulación is created when the concurso is picked, never by the submission."""
+        from subvencion.models import Form2ASubmission, Form2BSubmission
+        Form2ASubmission.objects.all().delete()
+        Form2BSubmission.objects.all().delete()
+        Postulacion.objects.all().delete()
+        self.assertEqual(self._submit().status_code, 400)
+        self.assertFalse(Postulacion.objects.exists())
+
+    def test_borrador_no_tiene_folio_hasta_enviar(self):
+        self.assertIsNone(self.postulacion.codigo_folio)
         self.assertEqual(self._submit().status_code, 200)
         self.assertTrue(self.postulacion.codigo_folio)
 
@@ -365,61 +513,58 @@ class ReglasDeNegocioTestCase(TestCase):
         self.concurso.estado = 'finalizado'
         self.concurso.save()
         self.assertEqual(self._submit().status_code, 400)
-        self.assertFalse(Postulacion.objects.filter(usuario=self.vecino).exists())
+        self.assertEqual(self.postulacion.estado, estados.BORRADOR)
+        self.assertIsNone(self.postulacion.codigo_folio)
 
     def test_no_se_puede_postular_con_formulario_en_borrador(self):
-        self.form2b.estado = 'borrador'
-        self.form2b.save()
+        self._ajustar(form2b_completado=False)
         response = self._submit()
         self.assertEqual(response.status_code, 400)
         self.assertIn('F-2.B', response.data['error'])
 
     def test_formularios_no_se_guardan_con_concurso_cerrado(self):
         import json
-        self.form2a.estado = 'borrador'
-        self.form2a.save()
+        self._ajustar(form2a_completado=False)
         self._cerrar_concurso()
         self.client.force_authenticate(self.vecino)
         response = self.client.post('/api/subvencion/form2a/', {
-            'concurso': self.concurso.id, 'estado': 'borrador', 'paso1_data': json.dumps({'institucion': 'X'}),
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR, 'paso1_data': json.dumps({'institucion': 'X'}),
         })
         self.assertEqual(response.status_code, 400)
 
     def test_subsanacion_permitida_despues_del_cierre_pero_no_vencida(self):
         self._submit()
         folio = self.postulacion.codigo_folio
+        self._evaluar(estados.INICIAR_REVISION)
         self.client.force_authenticate(self.inspector)
         self.client.post(f'/api/postulaciones/{self.postulacion.id}/solicitar-correccion/',
                          {'unlock_form2a': True, 'comentarios': 'Corregir'}, format='json')
         self._cerrar_concurso()
 
         # The unlocked form must be re-sent before re-submitting
+        self.assertFalse(self.postulacion.form2a_completado)
         response = self._submit()
         self.assertEqual(response.status_code, 400)
         self.assertIn('F-2.A', response.data['error'])
 
-        self.form2a.refresh_from_db()
-        self.form2a.estado = 'enviada'
-        self.form2a.save()
+        self._ajustar(form2a_completado=True)
         self.assertEqual(self._submit().status_code, 200)
         self.assertEqual(self.postulacion.codigo_folio, folio)  # the folio doesn't change on re-submission
 
     def test_subsanacion_vencida_no_se_puede_reenviar(self):
-        self._crear_postulacion(estado='subsanacion', fecha_subsanacion=timezone.now() - timezone.timedelta(days=16))
+        self._como_subsanacion()
         response = self._submit()
         self.assertEqual(response.status_code, 400)
         self.assertIn('plazo', response.data['error'])
 
-    def test_comando_vencimiento_rechaza_y_bloquea_formularios(self):
+    def test_comando_vencimiento_declara_no_admisible_y_bloquea_formularios(self):
         from django.core.management import call_command
         from io import StringIO
-        self._crear_postulacion(estado='subsanacion', fecha_subsanacion=timezone.now() - timezone.timedelta(days=16))
-        self.form2a.estado = 'subsanacion'
-        self.form2a.save()
+        self._como_subsanacion(form2a_completado=False)
+        self.assertTrue(self.postulacion.formulario_editable('form2a'))
         call_command('expire_subsanaciones', stdout=StringIO())
-        self.form2a.refresh_from_db()
-        self.assertEqual(self.postulacion.estado, 'rechazada')
-        self.assertEqual(self.form2a.estado, 'rechazada')
+        self.assertEqual(self.postulacion.estado, estados.NO_ADMISIBLE)
+        self.assertFalse(self.postulacion.formulario_editable('form2a'))
 
     def _evaluar(self, accion, comentarios=''):
         self.client.force_authenticate(self.inspector)
@@ -427,32 +572,35 @@ class ReglasDeNegocioTestCase(TestCase):
                                 {'accion': accion, 'comentarios': comentarios}, format='json')
 
     def test_evaluacion_respeta_estados_y_registra_revisor(self):
-        # A borrador can't be approved
-        borrador = self._crear_postulacion(estado='borrador')
-        self.assertEqual(self._evaluar('aprobar').status_code, 400)
+        # A borrador can't be declared admisible (invalid transition -> 409)
+        borrador = self.postulacion
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 409)
 
         self._submit()
         self.assertEqual(self.postulacion.id, borrador.id)
-        self.assertEqual(self._evaluar('rechazar').status_code, 400)  # reason required
-        self.assertEqual(self._evaluar('aprobar').status_code, 200)
-        self.assertEqual(self.postulacion.estado, 'aprobada')
+        # From enviada the only step is starting the review
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 409)
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 200)
+        self.assertEqual(self._evaluar(estados.DECLARAR_NO_ADMISIBLE).status_code, 400)  # reason required
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 200)
+        self.assertEqual(self.postulacion.estado, estados.ADMISIBLE)
         self.assertEqual(self.postulacion.evaluado_por, self.inspector)
         self.assertIsNotNone(self.postulacion.fecha_evaluacion)
 
         # A decided postulación can't be reopened or changed
-        self.assertEqual(self._evaluar('iniciar_revision').status_code, 400)
-        self.assertEqual(self._evaluar('rechazar', 'x').status_code, 400)
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 409)
+        self.assertEqual(self._evaluar(estados.DECLARAR_NO_ADMISIBLE, 'x').status_code, 409)
 
 
-    def test_rechazo_deja_la_postulacion_rechazada_no_en_subsanacion(self):
-        """Rejecting must end in 'rechazada' with the forms locked, never in 'subsanacion'."""
+    def test_no_admisible_no_queda_en_subsanacion(self):
+        """Declaring no admisible must end in no_admisible with the forms locked, never in subsanación."""
         self._submit()
-        response = self._evaluar('rechazar', 'No cumple las bases')
+        self._evaluar(estados.INICIAR_REVISION)
+        response = self._evaluar(estados.DECLARAR_NO_ADMISIBLE, 'No cumple las bases')
         self.assertEqual(response.status_code, 200, response.content)
-        self.assertEqual(self.postulacion.estado, 'rechazada')
-        for form in (self.form2a, self.form2b):
-            form.refresh_from_db()
-            self.assertEqual(form.estado, 'rechazada')
+        self.assertEqual(self.postulacion.estado, estados.NO_ADMISIBLE)
+        for form_key in Postulacion.FORM_KEYS:
+            self.assertFalse(self.postulacion.formulario_editable(form_key))
 
     def test_no_se_puede_postular_si_montos_no_coinciden(self):
         self.form2b.paso7_data = {**PASO7_2B_OK, 'presupuesto': [{'categoria': 'Materiales', 'items': [
@@ -465,7 +613,8 @@ class ReglasDeNegocioTestCase(TestCase):
     def _enviar_form2b(self, paso7):
         import json
         from subvencion.models import Form2BSubmission
-        Form2BSubmission.objects.filter(user=self.vecino, concurso=self.concurso).delete()
+        Form2BSubmission.objects.filter(postulacion__usuario=self.vecino).delete()
+        self._ajustar(form2b_completado=False)
         pasos = {
             'paso1_data': {'titulo': 'Proyecto', 'pregunta1': 'a', 'pregunta2': 'b', 'pregunta3': 'c', 'pregunta4': 'd'},
             'paso2_data': {'objetivoGeneral': 'General', 'objetivosEspecificos': ['Uno']},
@@ -478,7 +627,7 @@ class ReglasDeNegocioTestCase(TestCase):
         }
         self.client.force_authenticate(self.vecino)
         return self.client.post('/api/subvencion/form2b/', {
-            'concurso': self.concurso.id, 'estado': 'enviada', **{k: json.dumps(v) for k, v in pasos.items()},
+            'concurso': self.concurso.id, 'estado': estados.ENVIADA, **{k: json.dumps(v) for k, v in pasos.items()},
         })
 
     def test_form2b_exige_montos_iguales_y_respuesta_de_honorarios(self):
@@ -516,7 +665,6 @@ class ReglasDeNegocioTestCase(TestCase):
 class NotificacionesYExportacionTestCase(TestCase):
     def setUp(self):
         from rest_framework.test import APIClient
-        from subvencion.models import Form2ASubmission, Form2BSubmission
 
         self.client = APIClient()
         self.vecino = User.objects.create_user(username='vecino', email='vecino@example.com', password='x', rut='1')
@@ -528,10 +676,11 @@ class NotificacionesYExportacionTestCase(TestCase):
             nombre='Concurso', descripcion='Test', estado='activo',
             fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
         )
-        Form2ASubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
-                                        paso1_data={'correo': 'institucion@example.com'}, paso4_data=PASO4_2A_OK)
-        Form2BSubmission.objects.create(user=self.vecino, concurso=self.concurso, estado='enviada',
-                                        paso7_data=PASO7_2B_OK)
+        crear_postulacion(
+            self.vecino, self.concurso,
+            form2a={'paso1_data': {'correo': 'institucion@example.com'}, 'paso4_data': PASO4_2A_OK},
+            form2b={'paso7_data': PASO7_2B_OK},
+        )
 
     def test_correos_de_comprobante_y_resultado(self):
         from django.core import mail
@@ -546,10 +695,28 @@ class NotificacionesYExportacionTestCase(TestCase):
         self.client.force_authenticate(self.inspector)
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
-                             {'accion': 'rechazar', 'comentarios': 'Falta documentación'}, format='json')
+                             {'accion': estados.INICIAR_REVISION}, format='json')
+            self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
+                             {'accion': estados.DECLARAR_NO_ADMISIBLE, 'comentarios': 'Falta documentación'}, format='json')
         self.assertEqual(len(mail.outbox), 2)
-        self.assertIn('rechazada', mail.outbox[1].subject)
+        self.assertIn('no admisible', mail.outbox[1].subject)
         self.assertIn('Falta documentación', mail.outbox[1].body)
+
+    def test_correo_admisible_no_dice_que_la_subvencion_fue_aprobada(self):
+        from django.core import mail
+        self.client.force_authenticate(self.vecino)
+        self.client.post('/api/postulaciones/submit_postulacion/', {'concurso_id': self.concurso.id}, format='json')
+        postulacion = Postulacion.objects.get(usuario=self.vecino)
+        self.client.force_authenticate(self.inspector)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
+                             {'accion': estados.INICIAR_REVISION}, format='json')
+            self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
+                             {'accion': estados.DECLARAR_ADMISIBLE}, format='json')
+        correo = mail.outbox[-1]
+        self.assertIn('admisible', correo.subject)
+        self.assertNotIn('aprobada', correo.subject.lower())
+        self.assertIn('no significa que la subvención haya sido aprobada', correo.body)
 
     def test_exportacion_neutraliza_formulas(self):
         from backend.analytics import _celda
@@ -627,3 +794,872 @@ class HealthCheckTestCase(TestCase):
     def test_other_paths_still_validate_host(self):
         response = self.client.get('/api/auth/token/', HTTP_HOST='not-allowed.example')
         self.assertEqual(response.status_code, 400)
+
+
+class MigracionEstadosCanonicosTestCase(TransactionTestCase):
+    """0012 converts the old state names to the canonical ones, and back."""
+
+    antes = [('backend', '0011_estados_canonicos'), ('subvencion', '0006_estados_canonicos')]
+    despues = [('backend', '0012_migrar_estados_canonicos')]
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        # Include every users migration so the historical user model matches its table
+        estado = destino + executor.loader.graph.leaf_nodes('users')
+        return executor.loader.project_state(estado).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_ida_y_vuelta(self):
+        apps = self._migrar(self.antes)
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        Form2A_ = apps.get_model('subvencion', 'Form2ASubmission')
+
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d')
+        viejos = ['borrador', 'enviada', 'revisando', 'subsanacion', 'aprobada', 'rechazada']
+        for i, estado in enumerate(viejos):
+            user = User_.objects.create(username=f'u{i}', email=f'u{i}@example.com')
+            Postulacion_.objects.create(usuario=user, concurso=concurso, estado=estado)
+            Form2A_.objects.create(user=user, concurso=concurso, estado=estado)
+
+        apps = self._migrar(self.despues)
+        esperados = ['borrador', 'enviada', 'en_revision', 'requiere_subsanacion', 'admisible', 'no_admisible']
+        for model in (apps.get_model('backend', 'Postulacion'), apps.get_model('subvencion', 'Form2ASubmission')):
+            self.assertEqual(sorted(model.objects.values_list('estado', flat=True)), sorted(esperados))
+
+        apps = self._migrar(self.antes)
+        for model in (apps.get_model('backend', 'Postulacion'), apps.get_model('subvencion', 'Form2ASubmission')):
+            self.assertEqual(sorted(model.objects.values_list('estado', flat=True)), sorted(viejos))
+
+
+class FormulariosLigadosAPostulacionTestCase(TestCase):
+    """The postulación is created in borrador when the concurso is picked; forms live inside it (1:1)."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        now = timezone.now()
+        self.concurso = Concurso.objects.create(
+            nombre='Abierto', descripcion='Test', estado='activo',
+            fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
+        )
+
+    def _iniciar(self, concurso=None):
+        self.client.force_authenticate(self.vecino)
+        return self.client.post('/api/postulaciones/iniciar/', {'concurso_id': (concurso or self.concurso).id}, format='json')
+
+    def test_iniciar_crea_un_solo_borrador(self):
+        primera = self._iniciar()
+        self.assertEqual(primera.status_code, 201, primera.content)
+        self.assertEqual(primera.data['estado'], estados.BORRADOR)
+        self.assertIsNone(primera.data['codigo_folio'])
+        segunda = self._iniciar()
+        self.assertEqual(segunda.status_code, 200)
+        self.assertEqual(segunda.data['id'], primera.data['id'])
+        self.assertEqual(Postulacion.objects.filter(usuario=self.vecino).count(), 1)
+
+    def test_iniciar_rechaza_concurso_cerrado(self):
+        cerrado = Concurso.objects.create(
+            nombre='Cerrado', descripcion='Test', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=10),
+            fecha_cierre=timezone.now() - timezone.timedelta(days=1),
+        )
+        self.assertEqual(self._iniciar(cerrado).status_code, 400)
+        self.assertFalse(Postulacion.objects.filter(concurso=cerrado).exists())
+
+    def test_guardar_borrador_crea_la_postulacion_y_el_formulario(self):
+        import json
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post('/api/subvencion/form2a/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR, 'paso1_data': json.dumps({'institucion': 'X'}),
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        postulacion = Postulacion.objects.get(usuario=self.vecino, concurso=self.concurso)
+        self.assertEqual(postulacion.estado, estados.BORRADOR)
+        self.assertEqual(postulacion.form2a.paso1_data, {'institucion': 'X'})
+        self.assertEqual(response.data['postulacion'], postulacion.id)
+        self.assertEqual(response.data['concurso'], self.concurso.id)
+        self.assertTrue(response.data['editable'])
+        self.assertFalse(response.data['completado'])
+
+        # A second save updates the same form instead of creating another
+        self.client.post('/api/subvencion/form2a/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR, 'paso1_data': json.dumps({'institucion': 'Y'}),
+        })
+        postulacion.form2a.refresh_from_db()
+        self.assertEqual(postulacion.form2a.paso1_data, {'institucion': 'Y'})
+
+    def test_formulario_completado_queda_bloqueado(self):
+        postulacion, form2a, _ = crear_postulacion(self.vecino, self.concurso, completados=False, form2b=False)
+        postulacion.marcar_formulario('form2a', True)
+        postulacion.save()
+        self.client.force_authenticate(self.vecino)
+        response = self.client.patch(f'/api/subvencion/form2a/{form2a.id}/', {'paso1_data': {'x': 1}}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_listado_del_revisor_ignora_borradores(self):
+        borrador, _, _ = crear_postulacion(self.vecino, self.concurso)
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x', rut='2')
+        enviada, _, _ = crear_postulacion(otro, self.concurso, estado=estados.ENVIADA)
+        self.client.force_authenticate(self.inspector)
+        data = self.client.get('/api/postulaciones/').data
+        ids = {p['id'] for p in data.get('results', data)}
+        self.assertEqual(ids, {enviada.id})
+        stats = self.client.get('/api/admin/stats/').data
+        self.assertEqual(stats['totalPostulaciones'], 1)
+        # The applicant still sees their own draft
+        self.client.force_authenticate(self.vecino)
+        data = self.client.get('/api/postulaciones/').data
+        self.assertEqual({p['id'] for p in data.get('results', data)}, {borrador.id})
+
+    def test_concurso_con_borrador_sigue_disponible(self):
+        crear_postulacion(self.vecino, self.concurso)
+        self.client.force_authenticate(self.vecino)
+        ids = {c['id'] for c in self.client.get('/api/concursos-disponibles/').data}
+        self.assertIn(self.concurso.id, ids)
+
+
+class MigracionFormulariosPostulacionTestCase(TransactionTestCase):
+    """subvencion 0007-0009 link every form to its postulación, creating one for orphans, and back."""
+
+    antes = [('subvencion', '0006_estados_canonicos'), ('backend', '0012_migrar_estados_canonicos')]
+    despues = [('subvencion', '0009_formularios_sin_estado_propio')]
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_enlaza_crea_huerfanos_y_revierte(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        apps = self._migrar(self.antes)
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        Form2A_ = apps.get_model('subvencion', 'Form2ASubmission')
+        Form2B_ = apps.get_model('subvencion', 'Form2BSubmission')
+
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d')
+        enviada = timezone.now() - timezone.timedelta(days=3)
+        # 1) Postulación in review with both forms
+        u1 = User_.objects.create(username='u1', email='u1@example.com')
+        p1 = Postulacion_.objects.create(usuario=u1, concurso=concurso, estado='en_revision')
+        Form2A_.objects.create(user=u1, concurso=concurso, estado='en_revision', fecha_envio=enviada)
+        Form2B_.objects.create(user=u1, concurso=concurso, estado='en_revision', fecha_envio=enviada)
+        # 2) Orphan forms (no postulación): F-2.A sent, F-2.B still a draft
+        u2 = User_.objects.create(username='u2', email='u2@example.com')
+        Form2A_.objects.create(user=u2, concurso=concurso, estado='enviada', fecha_envio=enviada)
+        Form2B_.objects.create(user=u2, concurso=concurso, estado='borrador')
+        # 3) Subsanación: only the F-2.A was unlocked
+        u3 = User_.objects.create(username='u3', email='u3@example.com')
+        Postulacion_.objects.create(usuario=u3, concurso=concurso, estado='requiere_subsanacion',
+                                    form2a_completado=True, form2b_completado=True)
+        Form2A_.objects.create(user=u3, concurso=concurso, estado='requiere_subsanacion')
+        Form2B_.objects.create(user=u3, concurso=concurso, estado='enviada')
+
+        salida = StringIO()
+        with redirect_stdout(salida):
+            apps = self._migrar(self.despues)
+        self.assertIn('F-2.A=1, F-2.B=1; postulaciones borrador creadas para ellos: 1', salida.getvalue())
+
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        Form2A_ = apps.get_model('subvencion', 'Form2ASubmission')
+        self.assertEqual(Form2A_.objects.count(), 3)
+        p1 = Postulacion_.objects.get(pk=p1.pk)
+        self.assertTrue(p1.form2a_completado and p1.form2b_completado)
+        self.assertEqual(p1.form2a_fecha_completado, enviada)
+        p2 = Postulacion_.objects.get(usuario_id=u2.pk)
+        self.assertEqual(p2.estado, 'borrador')
+        self.assertTrue(p2.form2a_completado)
+        self.assertFalse(p2.form2b_completado)
+        p3 = Postulacion_.objects.get(usuario_id=u3.pk)
+        self.assertFalse(p3.form2a_completado)
+        self.assertTrue(p3.form2b_completado)
+
+        apps = self._migrar(self.antes)
+        Form2A_ = apps.get_model('subvencion', 'Form2ASubmission')
+        Form2B_ = apps.get_model('subvencion', 'Form2BSubmission')
+        self.assertEqual(Form2A_.objects.get(user_id=u1.pk).estado, 'en_revision')
+        self.assertEqual(Form2A_.objects.get(user_id=u2.pk).estado, 'enviada')
+        self.assertEqual(Form2B_.objects.get(user_id=u2.pk).estado, 'borrador')
+        self.assertEqual(Form2A_.objects.get(user_id=u3.pk).estado, 'requiere_subsanacion')
+        self.assertEqual(Form2A_.objects.get(user_id=u1.pk).concurso_id, concurso.pk)
+
+
+class MaquinaDeEstadosTestCase(TestCase):
+    """Single state machine: allowed transitions, history, associated fields, locking and notifications."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.otro = User.objects.create_user(username='otro', email='o@example.com', password='x', rut='2')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3',
+                                                  primer_nombre='Ines', primer_apellido='Pector')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        now = timezone.now()
+        self.concurso = Concurso.objects.create(
+            nombre='Abierto', descripcion='Test', estado='activo',
+            fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
+        )
+        self.postulacion, _, _ = crear_postulacion(
+            self.vecino, self.concurso, estado=estados.EN_REVISION,
+            form2a={'paso4_data': PASO4_2A_OK}, form2b={'paso7_data': PASO7_2B_OK},
+        )
+
+    def test_tabla_de_transiciones(self):
+        e, M, S, V = estados, estados.ORIGEN_MANUAL, estados.ORIGEN_ENVIO, estados.ORIGEN_SISTEMA_VENCIMIENTO
+        permitidas = {
+            (e.BORRADOR, e.ENVIADA, S),
+            (e.ENVIADA, e.EN_REVISION, M),
+            (e.EN_REVISION, e.REQUIERE_SUBSANACION, M),
+            (e.EN_REVISION, e.ADMISIBLE, M),
+            (e.EN_REVISION, e.NO_ADMISIBLE, M),
+            (e.REQUIERE_SUBSANACION, e.ENVIADA, S),
+            (e.REQUIERE_SUBSANACION, e.NO_ADMISIBLE, V),
+            (e.BORRADOR, e.ANULADA, M),
+            (e.ENVIADA, e.ANULADA, M),
+            (e.REQUIERE_SUBSANACION, e.ANULADA, M),
+        }
+        todos = [valor for valor, _ in e.ESTADOS_POSTULACION]
+        origenes = [valor for valor, _ in e.ORIGENES]
+        for actual in todos:
+            for nuevo in todos:
+                for origen in origenes:
+                    self.assertEqual(e.puede_pasar(actual, nuevo, origen), (actual, nuevo, origen) in permitidas,
+                                     (actual, nuevo, origen))
+        for final in e.FINALES:
+            self.assertEqual(e.TRANSICIONES[final], {})
+
+    def test_registra_historial_y_campos_asociados(self):
+        from backend.maquina_estados import cambiar_estado
+        cambiar_estado(self.postulacion, estados.REQUIERE_SUBSANACION, self.inspector, motivo='Corregir RUT',
+                       observaciones={'form2a': {'paso2': {'rut': {'motivo': 'x'}}}}, desbloquear=['form2a'])
+        p = self.postulacion
+        self.assertEqual(p.estado, estados.REQUIERE_SUBSANACION)  # the passed instance is refreshed
+        self.assertEqual(p.comentarios_admin, 'Corregir RUT')
+        self.assertEqual(p.evaluado_por, self.inspector)
+        self.assertIsNotNone(p.fecha_subsanacion)
+        self.assertFalse(p.form2a_completado)
+        self.assertTrue(p.form2b_completado)
+        fila = p.historial.last()
+        self.assertEqual((fila.estado_anterior, fila.estado_nuevo), (estados.EN_REVISION, estados.REQUIERE_SUBSANACION))
+        self.assertEqual((fila.usuario, fila.motivo, fila.origen), (self.inspector, 'Corregir RUT', estados.ORIGEN_MANUAL))
+
+    def test_transicion_invalida_no_cambia_nada(self):
+        from backend.maquina_estados import cambiar_estado, TransicionInvalida
+        cambiar_estado(self.postulacion, estados.ADMISIBLE, self.inspector)
+        filas = self.postulacion.historial.count()
+        with self.assertRaises(TransicionInvalida):
+            cambiar_estado(self.postulacion, estados.EN_REVISION, self.inspector)
+        self.assertEqual(self.postulacion.estado, estados.ADMISIBLE)
+        self.assertEqual(self.postulacion.historial.count(), filas)
+
+    def test_dos_evaluaciones_simultaneas_solo_una_se_confirma(self):
+        """Both reviewers loaded the postulación in review; the second decision is checked on the locked row."""
+        from backend.maquina_estados import cambiar_estado, TransicionInvalida
+        revisor_a = Postulacion.objects.get(pk=self.postulacion.pk)
+        revisor_b = Postulacion.objects.get(pk=self.postulacion.pk)
+        cambiar_estado(revisor_a, estados.ADMISIBLE, self.inspector)
+        self.assertEqual(revisor_b.estado, estados.EN_REVISION)  # stale copy
+        with self.assertRaises(TransicionInvalida):
+            cambiar_estado(revisor_b, estados.NO_ADMISIBLE, self.inspector, motivo='x')
+        self.postulacion.refresh_from_db()
+        self.assertEqual(self.postulacion.estado, estados.ADMISIBLE)
+        self.assertEqual(self.postulacion.historial.filter(estado_nuevo__in=estados.RESUELTOS).count(), 1)
+
+    def test_la_api_responde_409_a_la_segunda_evaluacion(self):
+        self.client.force_authenticate(self.inspector)
+        url = f'/api/postulaciones/{self.postulacion.id}/evaluate/'
+        self.assertEqual(self.client.post(url, {'accion': estados.DECLARAR_ADMISIBLE}, format='json').status_code, 200)
+        segunda = self.client.post(url, {'accion': estados.DECLARAR_NO_ADMISIBLE, 'comentarios': 'x'}, format='json')
+        self.assertEqual(segunda.status_code, 409)
+        self.assertIn('No se puede pasar', segunda.data['error'])
+
+    def test_el_correo_sale_despues_del_commit(self):
+        from django.core import mail
+        from backend.maquina_estados import cambiar_estado
+        with self.captureOnCommitCallbacks() as callbacks:
+            cambiar_estado(self.postulacion, estados.ADMISIBLE, self.inspector)
+            self.assertEqual(len(mail.outbox), 0)
+        self.assertEqual(len(mail.outbox), 0)  # nothing sent while the transaction is open
+        with self.captureOnCommitCallbacks(execute=True):  # "commit": run what was deferred
+            for callback in callbacks:
+                callback()
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_vencimiento_registra_historial_del_sistema(self):
+        from io import StringIO
+        from django.core.management import call_command
+        Postulacion.objects.filter(pk=self.postulacion.pk).update(
+            estado=estados.REQUIERE_SUBSANACION, fecha_subsanacion=timezone.now() - timezone.timedelta(days=16))
+        call_command('expire_subsanaciones', stdout=StringIO())
+        self.postulacion.refresh_from_db()
+        self.assertEqual(self.postulacion.estado, estados.NO_ADMISIBLE)
+        fila = self.postulacion.historial.last()
+        self.assertIsNone(fila.usuario)
+        self.assertEqual(fila.origen, estados.ORIGEN_SISTEMA_VENCIMIENTO)
+        self.assertIn('[SISTEMA]', self.postulacion.comentarios_admin)
+
+    def test_iniciar_registra_la_creacion(self):
+        nueva = Concurso.objects.create(
+            nombre='Otro', descripcion='Test', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        postulacion, creada = Postulacion.iniciar(self.vecino, nueva)
+        self.assertTrue(creada)
+        fila = postulacion.historial.get()
+        self.assertEqual((fila.estado_anterior, fila.estado_nuevo, fila.origen), ('', estados.BORRADOR, estados.ORIGEN_SISTEMA))
+        Postulacion.iniciar(self.vecino, nueva)
+        self.assertEqual(postulacion.historial.count(), 1)
+
+    def test_endpoint_historial_y_permisos(self):
+        from backend.maquina_estados import cambiar_estado
+        cambiar_estado(self.postulacion, estados.REQUIERE_SUBSANACION, self.inspector, motivo='Corregir')
+        url = f'/api/postulaciones/{self.postulacion.id}/historial/'
+
+        self.client.force_authenticate(self.inspector)
+        filas = self.client.get(url).data
+        self.assertEqual(filas[-1]['estado_nuevo'], estados.REQUIERE_SUBSANACION)
+        self.assertEqual(filas[-1]['estado_nuevo_label'], 'Requiere subsanación')
+        self.assertEqual(filas[-1]['usuario_nombre'], 'Ines Pector')
+        self.assertEqual(filas[-1]['motivo'], 'Corregir')
+
+        self.client.force_authenticate(self.vecino)
+        filas = self.client.get(url).data
+        self.assertEqual(filas[-1]['usuario_nombre'], 'Municipalidad')  # reviewer names stay internal
+
+        self.client.force_authenticate(self.otro)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 405)
+
+    def test_ningun_otro_codigo_asigna_el_estado(self):
+        """Only backend/maquina_estados.py may assign Postulacion.estado."""
+        import re
+        from pathlib import Path
+        raiz = Path(__file__).resolve().parent.parent
+        patron = re.compile(r'\.estado\s*=(?!=)')
+        excluidos = {'maquina_estados.py', 'tests.py'}
+        ofensores = []
+        for archivo in list((raiz / 'backend').rglob('*.py')) + list((raiz / 'subvencion').rglob('*.py')):
+            if 'migrations' in archivo.parts or archivo.name in excluidos:
+                continue
+            for n, linea in enumerate(archivo.read_text(encoding='utf-8').splitlines(), 1):
+                if patron.search(linea):
+                    ofensores.append(f'{archivo.relative_to(raiz)}:{n}: {linea.strip()}')
+        self.assertEqual(ofensores, [])
+
+
+class MigracionHistorialInicialTestCase(TransactionTestCase):
+    """0014 creates one 'sistema / migración' history row per existing postulación, and removes them on reverse."""
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_crea_y_revierte(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        apps = self._migrar([('backend', '0013_historialestado')])
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d')
+        for i, estado in enumerate([estados.BORRADOR, estados.EN_REVISION, estados.ADMISIBLE]):
+            user = User_.objects.create(username=f'u{i}', email=f'u{i}@example.com')
+            Postulacion_.objects.create(usuario=user, concurso=concurso, estado=estado)
+
+        with redirect_stdout(StringIO()):
+            apps = self._migrar([('backend', '0014_historial_inicial')])
+        HistorialEstado_ = apps.get_model('backend', 'HistorialEstado')
+        filas = HistorialEstado_.objects.all()
+        self.assertEqual(filas.count(), 3)
+        self.assertEqual({f.estado_nuevo for f in filas}, {estados.BORRADOR, estados.EN_REVISION, estados.ADMISIBLE})
+        self.assertTrue(all(f.origen == 'sistema' and f.motivo == 'migración' and f.usuario_id is None for f in filas))
+
+        apps = self._migrar([('backend', '0013_historialestado')])
+        self.assertEqual(apps.get_model('backend', 'HistorialEstado').objects.count(), 0)
+
+
+# Complete, frontend-shaped data for every step (valid against the v1 schemas)
+FORM2A_COMPLETO = {
+    'paso1_data': {
+        'concurso_id': '1', 'institucion': 'Junta de Vecinos Las Palmas', 'numero_decreto': '123',
+        'entidad_decreto': 'Registro Civil', 'entidad_decreto_otro': '', 'fecha_decreto': '2020-01-01',
+        'rut_body': '76.354.771', 'rut_dv': 'K', 'rut': '76.354.771-K', 'domicilio': 'Calle 1',
+        'telefono': '+56 9 1234 5678', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
+        'banco': 'BE', 'banco_otro': '', 'tipo_cuenta': 'Corriente', 'numero_cuenta': '123456',
+        'objetivos': 'Objetivos', 'certificado_numero': '55', 'certificado_fecha': '2026-11-01',
+        'certificado_institucion': 'Registro Civil',
+        'directiva': [{'cargo': 'Presidente', 'nombre': 'Ana', 'cedula': '11.111.111-1', 'cedula_body': '11.111.111',
+                       'cedula_dv': '1', 'telefono': '+56 9 1111 1111'}],
+    },
+    'paso2_data': {'concurso_id': 1, 'nombre': 'Ana', 'rut_body': '12.345.678', 'rut_dv': '5', 'rut': '12.345.678-5',
+                   'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '+56 9 1234 5678', 'correo': 'r@b.cl',
+                   'correo_confirmacion': 'r@b.cl', 'documento_representacion': 'uploads/x.pdf'},
+    'paso3_data': {'areas_destino': ['Educación y Cultura'], 'colaboracion_municipal': 'Texto'},
+    'paso4_data': {'monto_total': '50.000', 'numero_cuotas': '1', 'plazo_maximo': '10 días hábiles antes de la siguiente cuota.',
+                   'programa_caja': {'enero': '50.000', 'febrero': ''}},
+    'paso5_data': {'haParticipado': True, 'historial_proyectos': [
+        {'year': '2024', 'project': 'P', 'financing': 'F', 'amount': '100.000', 'delivery_date': '2024-05-01',
+         'submission_date': '2024-06-01', 'website': 'https://x.cl'}]},
+    'paso6_data': {'no_residente': False, 'doc1': 'uploads/a.pdf', 'doc13': 'uploads/b.pdf'},
+}
+FORM2B_COMPLETO = {
+    'paso1_data': {'titulo': 'Proyecto', 'pregunta1': 'a', 'pregunta2': 'b', 'pregunta3': 'c', 'pregunta4': 'd',
+                   'informacionRelevante': ''},
+    'paso2_data': {'objetivoGeneral': 'General', 'objetivosEspecificos': ['Uno', 'Dos']},
+    'paso3_data': {'numeroBeneficiariosDirectos': '40', 'caracteristicasBeneficiariosDirectos': 'x',
+                   'numeroBeneficiariosIndirectos': '120', 'caracteristicasBeneficiariosIndirectos': 'y'},
+    'paso4_data': {'criteriosSeleccionados': ['genero', 'ambiental'], 'accionGenero': 'Acción',
+                   'accionesAmbiental': {'medida': 'm', 'accion': 'a'}, 'accionesInclusion': {'accion1': '', 'accion2': ''}},
+    'paso5_data': {'actividades': [{'actividad': 'T', 'fechaInicio': '2026-11', 'fechaTermino': '2026-12',
+                                    'responsable': 'D', 'antecedente': ''}],
+                   'planDifusion': {'registroFotografico': '', 'mediosDifusion': '', 'hitoComunicacional': ''}},
+    'paso6_data': {'resultados': [{'resultado': 'R', 'nivelExito': '80', 'mediosVerificacion': 'L'}]},
+    'paso7_data': {**PASO7_2B_OK, 'cotizaciones': {'0': ['uploads/c.pdf']},
+                   'justificacionServicios': {'descripcion': '', 'archivos': []},
+                   'cotizacion_cat0_file0': 'uploads/c.pdf', 'servicios_file_0': 'uploads/s.pdf'},
+}
+
+
+class EsquemasJSONTestCase(TestCase):
+    """Versioned JSON Schemas per step: types, catalogs, unknown keys, mandatory fields only on send."""
+
+    def test_los_esquemas_cargan_y_aceptan_datos_del_frontend(self):
+        from subvencion import esquemas
+        from jsonschema import Draft202012Validator
+        for form_key, pasos in esquemas.PASOS.items():
+            for paso in pasos:
+                Draft202012Validator.check_schema(esquemas.cargar(form_key, 1, paso))
+        self.assertEqual(esquemas.errores_formulario('form2a', FORM2A_COMPLETO, completo=True), {})
+        self.assertEqual(esquemas.errores_formulario('form2b', FORM2B_COMPLETO, completo=True), {})
+
+    def test_borrador_incompleto_es_valido_pero_al_enviar_no(self):
+        from subvencion import esquemas
+        borrador = {'paso1_data': {'titulo': '', 'pregunta1': 'algo'}}
+        self.assertEqual(esquemas.errores_formulario('form2b', borrador), {})
+        errores = esquemas.errores_formulario('form2b', borrador, completo=True)
+        self.assertEqual(errores['paso1.titulo'], 'Campo obligatorio.')
+        self.assertEqual(errores['paso1.pregunta2'], 'Campo obligatorio.')
+        self.assertEqual(errores['paso7'], 'Falta este paso del formulario.')
+
+    def test_errores_por_campo(self):
+        from subvencion import esquemas
+        errores = esquemas.errores_formulario('form2a', {
+            'paso1_data': {'banco': 'XX', 'institucion': 'x' * 300, 'telefono': 'abc', 'inventado': 1,
+                           'directiva': [{'cargo': 'P', 'extra': 'x'}]},
+            'paso3_data': {'areas_destino': ['No existe']},
+        })
+        self.assertEqual(errores['paso1.banco'], 'Valor no permitido.')
+        self.assertEqual(errores['paso1.institucion'], 'Máximo 255 caracteres.')
+        self.assertEqual(errores['paso1.telefono'], 'Formato inválido.')
+        self.assertEqual(errores['paso1.inventado'], 'Campo no permitido.')
+        self.assertEqual(errores['paso1.directiva[0].extra'], 'Campo no permitido.')
+        self.assertEqual(errores['paso3.areas_destino[0]'], 'Valor no permitido.')
+
+    def test_la_api_rechaza_claves_desconocidas_con_errores_por_campo(self):
+        import json
+        vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(vecino)
+        response = client.post('/api/subvencion/form2a/', {
+            'concurso': concurso.id, 'estado': estados.BORRADOR,
+            'paso1_data': json.dumps({'institucion': 'X', 'clave_rara': 'y'}),
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data['campos']['paso1.clave_rara'], 'Campo no permitido.')
+        self.assertFalse(Postulacion.objects.filter(usuario=vecino).exists())  # nothing saved
+
+    def test_migrar_form_mecanismo_de_versiones(self):
+        from unittest import mock
+        from subvencion import esquemas
+        vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+        _, _, form = crear_postulacion(vecino, concurso, form2a=False, form2b={'paso1_data': {'titulo': 'T'}})
+        self.assertEqual(form.schema_version, 1)
+
+        # 1 -> 1: no-op example
+        esquemas.migrar_form(form, 1, 1)
+        self.assertEqual((form.schema_version, form.paso1_data), (1, {'titulo': 'T'}))
+
+        with self.assertRaises(ValueError):
+            esquemas.migrar_form(form, 2, 2)   # form is not in v2
+        with self.assertRaises(ValueError):
+            esquemas.migrar_form(form, 1, 3)   # v3 doesn't exist
+
+        # How a future v2 plugs in: a registered step rewrites the data and bumps the version
+        def v1_a_v2(f):
+            f.paso1_data = {**f.paso1_data, 'titulo_corto': f.paso1_data['titulo'][:10]}
+        with mock.patch.object(esquemas, 'SCHEMA_VERSION_ACTUAL', 2), \
+                mock.patch.dict(esquemas.MIGRACIONES, {('form2b', 1): v1_a_v2}):
+            esquemas.migrar_form(form, 1, 2)
+        self.assertEqual(form.schema_version, 2)
+        self.assertEqual(form.paso1_data['titulo_corto'], 'T')
+
+
+class ColumnasPromovidasTestCase(TestCase):
+    """rut / institución / monto / título live in Postulacion columns, synced on every form save."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        self.concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+
+    def _guardar(self, form, **pasos):
+        import json
+        self.client.force_authenticate(self.vecino)
+        return self.client.post(f'/api/subvencion/{form}/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR,
+            **{k: json.dumps(v) for k, v in pasos.items()},
+        })
+
+    def test_se_sincronizan_al_guardar(self):
+        self.assertEqual(self._guardar('form2a', paso1_data={'institucion': ' Club Deportivo Arica ', 'rut': '76.354.771-k'},
+                                       paso4_data={'monto_total': '1.500.000'}).status_code, 201)
+        self.assertEqual(self._guardar('form2b', paso1_data={'titulo': 'Escuela de fútbol'}).status_code, 201)
+        p = Postulacion.objects.get(usuario=self.vecino)
+        self.assertEqual(p.nombre_institucion, 'Club Deportivo Arica')
+        self.assertEqual(p.rut_institucion, '76354771-K')
+        self.assertEqual(p.monto_solicitado, 1500000)
+        self.assertEqual(p.titulo_proyecto, 'Escuela de fútbol')
+        self.assertEqual(p.form2a.schema_version, 1)
+
+        self._guardar('form2a', paso1_data={'institucion': 'Otro nombre', 'rut': ''}, paso4_data={'monto_total': ''})
+        p.refresh_from_db()
+        self.assertEqual((p.nombre_institucion, p.rut_institucion, p.monto_solicitado), ('Otro nombre', '', None))
+
+    def test_busqueda_y_exportacion_usan_las_columnas(self):
+        import csv, io
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA,
+                                    nombre_institucion='Club Deportivo Arica', rut_institucion='76354771-K',
+                                    titulo_proyecto='Escuela de fútbol', monto_solicitado=50000)
+        self.client.force_authenticate(self.inspector)
+        for termino in ('deportivo', '76354771', 'fútbol'):
+            data = self.client.get('/api/postulaciones/', {'search': termino}).data
+            self.assertEqual([x['id'] for x in data.get('results', data)], [p.id], termino)
+        data = self.client.get('/api/postulaciones/', {'search': 'inexistente'}).data
+        self.assertEqual(data.get('results', data), [])
+
+        contenido = self.client.get('/api/analytics/export/csv/').content.decode('utf-8')
+        filas = list(csv.DictReader(io.StringIO(contenido)))
+        self.assertEqual(filas[0]['Institución'], 'Club Deportivo Arica')
+        self.assertEqual(filas[0]['Monto Solicitado'], '50000')
+
+    def test_schema_version_no_lo_fija_el_cliente(self):
+        import json
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post('/api/subvencion/form2b/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR, 'schema_version': 9,
+            'paso1_data': json.dumps({'titulo': 'X'}),
+        })
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data['schema_version'], 1)
+
+
+class MigracionColumnasYEsquemaTestCase(TransactionTestCase):
+    """subvencion 0011 fills the promoted columns and reports (doesn't touch) JSON that breaks the schema."""
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_rellena_y_reporta(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        antes = [('subvencion', '0010_schema_version'), ('backend', '0015_columnas_promovidas')]
+        apps = self._migrar(antes)
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        Form2A_ = apps.get_model('subvencion', 'Form2ASubmission')
+        Form2B_ = apps.get_model('subvencion', 'Form2BSubmission')
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d')
+        user = User_.objects.create(username='u', email='u@example.com')
+        p = Postulacion_.objects.create(usuario=user, concurso=concurso)
+        Form2A_.objects.create(postulacion=p, paso1_data={'institucion': 'Junta', 'rut': '76.354.771-K',
+                                                          'monto_solicitado': 5},  # legacy dummy key
+                               paso4_data={'monto_total': '1.000.000'})
+        Form2B_.objects.create(postulacion=p, paso1_data={'titulo': 'Proyecto'})
+
+        salida = StringIO()
+        with redirect_stdout(salida):
+            apps = self._migrar([('subvencion', '0011_rellenar_columnas_y_validar_esquema')])
+        p = apps.get_model('backend', 'Postulacion').objects.get(pk=p.pk)
+        self.assertEqual((p.nombre_institucion, p.rut_institucion, p.monto_solicitado, p.titulo_proyecto),
+                         ('Junta', '76354771-K', 1000000, 'Proyecto'))
+        self.assertIn('Form2ASubmission: 1 formularios, 1 no cumplen el esquema v1', salida.getvalue())
+        self.assertIn('monto_solicitado', salida.getvalue())
+        self.assertIn('Form2BSubmission: 1 formularios, 0 no cumplen', salida.getvalue())
+        form = apps.get_model('subvencion', 'Form2ASubmission').objects.get(postulacion_id=p.pk)
+        self.assertEqual(form.paso1_data['monto_solicitado'], 5)  # reported, not modified
+        self.assertEqual(form.schema_version, 1)
+
+
+class DatosDeEjemploTestCase(TestCase):
+    def test_los_scripts_de_datos_generan_json_valido(self):
+        """seed_test_data / generate_dummy_data build their forms with subvencion.datos_ejemplo."""
+        from subvencion import datos_ejemplo, esquemas
+        self.assertEqual(esquemas.errores_formulario('form2a', datos_ejemplo.form2a('Club Deportivo', 1500000), completo=True), {})
+        self.assertEqual(esquemas.errores_formulario('form2b', datos_ejemplo.form2b('Proyecto', 1500000), completo=True), {})
+
+
+class IntegridadBaseDeDatosTestCase(TestCase):
+    """The database itself rejects postulaciones whose fields contradict their state."""
+
+    def setUp(self):
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+
+    def _viola(self, nombre_restriccion, **campos):
+        from django.db import IntegrityError, transaction
+        p = Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso)
+        with self.assertRaisesMessage(IntegrityError, nombre_restriccion), transaction.atomic():
+            Postulacion.objects.filter(pk=p.pk).update(**campos)
+        p.delete()
+
+    def test_cada_restriccion(self):
+        # After the rows' creation, so each case breaks exactly one constraint (PostgreSQL
+        # and SQLite may report a different one first when a row breaks several)
+        ahora = timezone.now() + timezone.timedelta(hours=1)
+        enviada = dict(fecha_envio=ahora, codigo_folio='PO2611900')
+        self._viola('postulacion_fecha_envio_segun_estado', estado=estados.BORRADOR, fecha_envio=ahora)
+        self._viola('postulacion_fecha_envio_segun_estado', estado=estados.ENVIADA, codigo_folio='PO2611901')
+        self._viola('postulacion_subsanacion_con_fecha', estado=estados.REQUIERE_SUBSANACION, **enviada)
+        self._viola('postulacion_dictamen_con_evaluador', estado=estados.ADMISIBLE, fecha_evaluacion=ahora, **enviada)
+        self._viola('postulacion_enviada_con_folio', estado=estados.EN_REVISION, fecha_envio=ahora)
+        self._viola('postulacion_envio_despues_de_creacion', estado=estados.ENVIADA, codigo_folio='PO2611902',
+                    fecha_envio=ahora - timezone.timedelta(days=30))
+
+    def test_anulada_desde_borrador_no_exige_envio(self):
+        p = Postulacion.objects.create(usuario=self.vecino, concurso=self.concurso)
+        Postulacion.objects.filter(pk=p.pk).update(estado=estados.ANULADA)  # no fecha_envio / folio: allowed
+
+    def test_concurso_cierre_antes_de_apertura(self):
+        from django.db import IntegrityError
+        with self.assertRaisesMessage(IntegrityError, 'concurso_cierre_despues_de_apertura'):
+            Concurso.objects.create(nombre='X', descripcion='d', fecha_apertura=timezone.now(),
+                                    fecha_cierre=timezone.now() - timezone.timedelta(days=1))
+
+
+class AnulacionYBorradoTestCase(TestCase):
+    """Anulada: final, Inspector-Jefe only, reason required. Only empty drafts can be deleted."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        self.inspector.is_inspector = True
+        self.inspector.save()
+        self.jefe = User.objects.create_user(username='jefe', email='j@example.com', password='x', rut='4')
+        self.jefe.is_inspector = True
+        self.jefe.can_create_admins = True
+        self.jefe.save()
+        self.concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo',
+            fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+
+    def _anular(self, postulacion, usuario, motivo='Duplicada'):
+        self.client.force_authenticate(usuario)
+        return self.client.post(f'/api/postulaciones/{postulacion.id}/anular/', {'motivo': motivo}, format='json')
+
+    def test_jefe_anula_con_motivo_y_queda_en_el_historial(self):
+        from django.core import mail
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self._anular(p, self.jefe, motivo='Postulación duplicada')
+        self.assertEqual(response.status_code, 200, response.content)
+        p.refresh_from_db()
+        self.assertEqual(p.estado, estados.ANULADA)
+        fila = p.historial.last()
+        self.assertEqual((fila.estado_nuevo, fila.usuario, fila.motivo), (estados.ANULADA, self.jefe, 'Postulación duplicada'))
+        self.assertIn('anulada', mail.outbox[-1].subject)
+        # Final: nothing else is possible
+        self.assertEqual(self._anular(p, self.jefe).status_code, 409)
+
+    def test_reglas_de_anulacion(self):
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        self.assertEqual(self._anular(p, self.inspector).status_code, 403)   # not a jefe
+        self.assertEqual(self._anular(p, self.jefe, motivo='  ').status_code, 400)  # reason required
+        p.refresh_from_db()
+        self.assertEqual(p.estado, estados.ENVIADA)
+        for estado in (estados.EN_REVISION, estados.ADMISIBLE, estados.NO_ADMISIBLE):
+            otro = User.objects.create_user(username=estado, email=f'{estado}@example.com', password='x')
+            q, _, _ = crear_postulacion(otro, self.concurso, estado=estado)
+            self.assertEqual(self._anular(q, self.jefe).status_code, 409, estado)
+
+    def test_anular_un_borrador_sin_enviar(self):
+        p, _, _ = crear_postulacion(self.vecino, self.concurso)
+        self.assertEqual(self._anular(p, self.jefe).status_code, 200)
+        p.refresh_from_db()
+        self.assertEqual(p.estado, estados.ANULADA)
+        self.assertIsNone(p.fecha_envio)
+
+    def test_borrado_fisico(self):
+        from django.db.models import ProtectedError
+        from backend.models import BorradoNoPermitido
+        enviada, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        with self.assertRaises(BorradoNoPermitido):
+            enviada.delete()
+        with self.assertRaises(BorradoNoPermitido):
+            Postulacion.objects.filter(pk=enviada.pk).delete()  # bulk delete follows the same rule
+        with self.assertRaises(ProtectedError):
+            self.concurso.delete()  # PROTECT: a concurso with postulaciones stays
+        self.assertTrue(Postulacion.objects.filter(pk=enviada.pk).exists())
+
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x')
+        con_datos, _, _ = crear_postulacion(otro, self.concurso, form2a={'paso1_data': {'institucion': 'X'}})
+        with self.assertRaises(BorradoNoPermitido):
+            con_datos.delete()
+
+        tercero = User.objects.create_user(username='tercero', email='t@example.com', password='x')
+        vacio, _ = Postulacion.iniciar(tercero, self.concurso)  # has a history row
+        from subvencion.models import Form2ASubmission
+        Form2ASubmission.objects.create(postulacion=vacio)  # started but empty form
+        vacio.delete()
+        self.assertFalse(Postulacion.objects.filter(pk=vacio.pk).exists())
+
+    def test_vencimiento_conserva_al_revisor_o_usa_sistema(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from backend.maquina_estados import SISTEMA_EMAIL
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.REQUIERE_SUBSANACION)
+        hace = timezone.now() - timezone.timedelta(days=16)
+        Postulacion.objects.filter(pk=p.pk).update(fecha_subsanacion=hace, evaluado_por=self.inspector)
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x')
+        q, _, _ = crear_postulacion(otro, self.concurso, estado=estados.REQUIERE_SUBSANACION)
+        Postulacion.objects.filter(pk=q.pk).update(fecha_subsanacion=hace)
+        call_command('expire_subsanaciones', stdout=StringIO())
+        p.refresh_from_db()
+        q.refresh_from_db()
+        self.assertEqual((p.estado, p.evaluado_por), (estados.NO_ADMISIBLE, self.inspector))
+        self.assertEqual(q.estado, estados.NO_ADMISIBLE)
+        self.assertEqual(q.evaluado_por.email, SISTEMA_EMAIL)
+        self.assertFalse(q.evaluado_por.is_active)
+
+
+class MigracionReparacionIntegridadTestCase(TransactionTestCase):
+    """backend 0016 repairs incoherent rows so 0017 can add the constraints, and reports them."""
+
+    def _migrar(self, destino):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        executor = MigrationExecutor(connection)
+        executor.loader.build_graph()
+        executor.migrate(destino)
+        return executor.loader.project_state(destino + executor.loader.graph.leaf_nodes('users')).apps
+
+    def tearDown(self):
+        from django.core.management import call_command
+        call_command('migrate', verbosity=0)
+
+    def test_repara_y_reporta(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+        apps = self._migrar([('backend', '0015_columnas_promovidas')])
+        User_ = apps.get_model('users', 'CustomUser')
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        concurso = Concurso_.objects.create(nombre='C', descripcion='d', tipo='ordinario')
+        hace = timezone.now() - timezone.timedelta(days=40)
+        casos = {}
+        for nombre, estado, extra in [
+            ('admisible_sin_nada', 'admisible', {'fecha_envio': hace}),
+            # fecha_envio clearly after the row's creation, so only the missing fecha_subsanacion is repaired
+            ('subsanacion_sin_fecha', 'requiere_subsanacion', {'fecha_envio': timezone.now() + timezone.timedelta(hours=1)}),
+            ('enviada_sin_fecha_envio', 'enviada', {}),
+        ]:
+            user = User_.objects.create(username=nombre, email=f'{nombre}@example.com')
+            casos[nombre] = Postulacion_.objects.create(usuario=user, concurso=concurso, estado=estado, **extra).pk
+
+        salida = StringIO()
+        with redirect_stdout(salida):
+            apps = self._migrar([('backend', '0017_integridad_anulacion_indices')])
+        texto = salida.getvalue()
+        for motivo in ('fecha de envío anterior a la creación: 1', 'dictamen sin evaluador (asignado a "Sistema"): 1',
+                       'subsanación sin fecha: 1', 'enviada sin fecha de envío: 1', 'enviada sin folio (folio asignado): 3'):
+            self.assertIn(motivo, texto)
+        Postulacion_ = apps.get_model('backend', 'Postulacion')
+        admisible = Postulacion_.objects.get(pk=casos['admisible_sin_nada'])
+        self.assertEqual(admisible.evaluado_por.email, 'sistema@sistema.invalid')
+        self.assertTrue(admisible.codigo_folio.startswith('PO'))
+        self.assertLessEqual(admisible.fecha_creacion, admisible.fecha_envio)
+        self.assertEqual(Postulacion_.objects.filter(codigo_folio__isnull=True).count(), 0)
+
+
+class ListadoDelPanelTestCase(TestCase):
+    def test_ordenado_por_envio_mas_reciente_y_sin_borradores(self):
+        from rest_framework.test import APIClient
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        inspector.is_inspector = True
+        inspector.save()
+        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+        ahora = timezone.now()
+        ids = []
+        for i, horas in enumerate([3, 1, 2]):
+            u = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password='x')
+            p, _, _ = crear_postulacion(u, concurso, estado=estados.ENVIADA,
+                                        fecha_envio=ahora + timezone.timedelta(hours=horas))
+            ids.append((horas, p.id))
+        borrador = User.objects.create_user(username='b', email='b@example.com', password='x')
+        crear_postulacion(borrador, concurso)
+        client = APIClient()
+        client.force_authenticate(inspector)
+        data = client.get('/api/postulaciones/').data
+        recibidos = [p['id'] for p in data.get('results', data)]
+        self.assertEqual(recibidos, [pid for _, pid in sorted(ids, reverse=True)])

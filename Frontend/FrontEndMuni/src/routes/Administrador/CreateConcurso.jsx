@@ -12,7 +12,7 @@ const CreateConcurso = () => {
         tipo: "ordinario",
         fecha_apertura: new Date().toISOString().split('T')[0],
         fecha_cierre: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-        estado: "activo"  
+        estado: "borrador"
     });
     
     const [loading, setLoading] = useState(false);
@@ -159,6 +159,27 @@ const CreateConcurso = () => {
                         </div>
 
 
+
+                        {/* Estado inicial */}
+                        <div>
+                            <label htmlFor="estado" className="block text-sm font-medium text-gray-700 mb-2">
+                                Estado *
+                            </label>
+                            <select
+                                id="estado"
+                                name="estado"
+                                value={formData.estado}
+                                onChange={handleInputChange}
+                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                disabled={loading}
+                            >
+                                <option value="borrador">Borrador (Invisible al público)</option>
+                                <option value="activo">Activo (Abierto a postulaciones)</option>
+                            </select>
+                            <p className="text-xs text-gray-500 mt-1">
+                                Un borrador se publica después, cambiándolo a "Activo" desde Editar.
+                            </p>
+                        </div>
 
                         {/* Fecha de Apertura */}
                         <div>

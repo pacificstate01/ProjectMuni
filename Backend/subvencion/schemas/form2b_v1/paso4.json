@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "organizacionSinSede": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "criteriosSeleccionados": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "originalidad",
+          "inclusion",
+          "genero",
+          "ambiental"
+        ]
+      }
+    },
+    "definicionDiagnostico": {
+      "type": "string",
+      "maxLength": 5000
+    },
+    "accionesInclusion": {
+      "type": "object",
+      "properties": {
+        "accion": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "accion1": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "accion2": {
+          "type": "string",
+          "maxLength": 3000
+        }
+      },
+      "additionalProperties": false
+    },
+    "accionGenero": {
+      "type": "string",
+      "maxLength": 3000
+    },
+    "accionesAmbiental": {
+      "type": "object",
+      "properties": {
+        "medida": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "accion": {
+          "type": "string",
+          "maxLength": 3000
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "criteriosSeleccionados"
+  ],
+  "title": "F-2.B Paso 4: Criterios de selección"
+}

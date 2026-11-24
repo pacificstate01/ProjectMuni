@@ -1,4 +1,5 @@
 import axios from "axios";
+import { ACCIONES, ESTADOS } from "../constants/estados";
 
 // Empty VITE_API_URL = same origin (production: nginx proxies /api). Unset = local dev backend.
 const API_BASE_URL = (import.meta.env.VITE_API_URL ?? "http://localhost:8000") + "/api";
@@ -135,7 +136,7 @@ export const adminAPI = {
   getConcursos: () => adminApi.get("/concursos/").then((res) => res.data),
   createConcurso: (concursoData) => adminApi.post("/concursos/", concursoData),
   updateConcurso: (id, concursoData) =>
-    adminApi.put(`/concursos/${id}/`, concursoData),
+    adminApi.patch(`/concursos/${id}/`, concursoData),
   deleteConcurso: (concursoId) => adminApi.delete(`/concursos/${concursoId}/`),
   getConcurso: (id) =>
     adminApi.get(`/concursos/${id}/`).then((res) => res.data),
@@ -146,10 +147,12 @@ export const adminAPI = {
     return adminApi.get(`/postulaciones/?${query}`).then((res) => res.data);
   },
   getPostulacion: (id) => adminApi.get(`/postulaciones/${id}/`),
+  getHistorial: (id) => adminApi.get(`/postulaciones/${id}/historial/`),
+  anularPostulacion: (id, motivo) => adminApi.post(`/postulaciones/${id}/anular/`, { motivo }),
   evaluatePostulacion: (id, data) => {
     // Route strictly by action: a rejection must never reach the correction
     // endpoint, even if it carries unlock flags.
-    if (data.accion === "subsanar") {
+    if (data.accion === ACCIONES.SOLICITAR_SUBSANACION) {
       return adminApi.post(`/postulaciones/${id}/solicitar-correccion/`, {
         unlock_form2a: data.unlock_form2a,
         unlock_form2b: data.unlock_form2b,
@@ -157,7 +160,7 @@ export const adminAPI = {
         comentarios: data.comentarios,
       });
     }
-    // Otherwise standard evaluate (Approve/Reject)
+    // Otherwise: start review / declare admisible / declare no admisible
     return adminApi.post(`/postulaciones/${id}/evaluate/`, data);
   },
   getStats: () => adminApi.get("/admin/stats/").then((res) => res.data),
@@ -200,7 +203,7 @@ export const formsAPI = {
         headers: { "Content-Type": "multipart/form-data" },
       });
     }
-    return api.post("/subvencion/form2a/", { ...data, estado: "enviada" });
+    return api.post("/subvencion/form2a/", { ...data, estado: ESTADOS.ENVIADA });
   },
 
   saveForm2ADraft: (data) => {
@@ -209,7 +212,7 @@ export const formsAPI = {
         headers: { "Content-Type": "multipart/form-data" },
       });
     }
-    return api.post("/subvencion/form2a/", { ...data, estado: "borrador" });
+    return api.post("/subvencion/form2a/", { ...data, estado: ESTADOS.BORRADOR });
   },
 
   getForm2ADrafts: (concursoId) =>
@@ -227,7 +230,7 @@ export const formsAPI = {
         headers: { "Content-Type": "multipart/form-data" },
       });
     }
-    return api.post("/subvencion/form2b/", { ...data, estado: "enviada" });
+    return api.post("/subvencion/form2b/", { ...data, estado: ESTADOS.ENVIADA });
   },
 
   saveForm2BDraft: (data) => {
@@ -236,7 +239,7 @@ export const formsAPI = {
         headers: { "Content-Type": "multipart/form-data" },
       });
     }
-    return api.post("/subvencion/form2b/", { ...data, estado: "borrador" });
+    return api.post("/subvencion/form2b/", { ...data, estado: ESTADOS.BORRADOR });
   },
 
   getForm2BDrafts: (concursoId) =>
@@ -246,7 +249,7 @@ export const formsAPI = {
   updateForm2BDraft: (id, formData) =>
     api.patch(`/subvencion/form2b/${id}/`, formData),
   submitForm2BFinal: (id) =>
-    api.patch(`/subvencion/form2b/${id}/`, { estado: "enviada" }),
+    api.patch(`/subvencion/form2b/${id}/`, { estado: ESTADOS.ENVIADA }),
 };
 // Add this at the bottom of api.js with your other exports
 export const postulacionAPI = {

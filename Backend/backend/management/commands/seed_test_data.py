@@ -9,7 +9,8 @@ from django.utils import timezone
 from django.contrib.auth import get_user_model
 from backend.models import Concurso, Postulacion
 from subvencion.models import Form2ASubmission, Form2BSubmission
-from django.db.models.signals import post_save
+from backend import estados
+from subvencion import columnas, datos_ejemplo
 
 User = get_user_model()
 
@@ -22,7 +23,6 @@ INSTITUCIONES = [
 ]
 
 BANCOS = ['BE', 'BC', 'SA', 'BCI']
-TIPOS_CUENTA = ['Cuenta Corriente', 'Cuenta Vista', 'Cuenta de Ahorro']
 
 FONDOS = [
     'Fondo de Desarrollo Deportivo',
@@ -49,9 +49,8 @@ class Command(BaseCommand):
             raise CommandError('seed_test_data solo se puede usar con DJANGO_DEBUG=True.')
         if options['clear']:
             self.stdout.write('Clearing existing data...')
-            Postulacion.objects.all().delete()
-            Form2ASubmission.objects.all().delete()
-            Form2BSubmission.objects.all().delete()
+            # Physical delete of demo data only (DEBUG): real postulaciones can't be deleted
+            Postulacion.objects.all().eliminar_datos_de_prueba()
             Concurso.objects.all().delete()
             User.objects.filter(email__endswith='@test.muniarica.cl').delete()
             self.stdout.write(self.style.SUCCESS('Cleared.'))
@@ -125,18 +124,13 @@ class Command(BaseCommand):
         self.stdout.write('Creating form submissions and postulaciones...')
         created_count = 0
 
-        # Disconnect signals to prevent auto-creation of Postulacion records
-        from subvencion.signals import handle_form2a_submission, handle_form2b_submission
-        post_save.disconnect(handle_form2a_submission, sender=Form2ASubmission)
-        post_save.disconnect(handle_form2b_submission, sender=Form2BSubmission)
-
         status_distribution = {
-            'enviada': 8,
-            'aprobada': 10,
-            'rechazada': 5,
-            'subsanacion': 4,
-            'borrador': 6,
-            'revisando': 3,
+            estados.ENVIADA: 8,
+            estados.ADMISIBLE: 10,
+            estados.NO_ADMISIBLE: 5,
+            estados.REQUIERE_SUBSANACION: 4,
+            estados.BORRADOR: 6,
+            estados.EN_REVISION: 3,
         }
 
         status_pool = []
@@ -163,77 +157,31 @@ class Command(BaseCommand):
                 idx += 1
 
                 inst = random.choice(INSTITUCIONES)
-                banco = random.choice(BANCOS)
-                tipo_cuenta = random.choice(TIPOS_CUENTA)
+                monto = random.choice([500000, 1000000, 1500000, 2000000, 3000000, 5000000])
+                # Same shape the real forms store (validated against the v1 JSON Schemas in tests)
+                datos_2a = datos_ejemplo.form2a(inst, monto, banco=random.choice(BANCOS))
+                datos_2b = datos_ejemplo.form2b(f'Proyecto {inst} - {concurso.fondo}', monto)
 
-                # Build realistic form data
-                paso1_data = {
-                    'institucion': inst,
-                    'rut_institucion': f'{random.randint(70000000, 79999999)}-{random.randint(0,9)}',
-                    'direccion': f'Calle {random.choice(["Bolognesi", "Colón", "21 de Mayo", "Baquedano"])} #{random.randint(100, 999)}',
-                    'comuna': 'Arica',
-                    'telefono': f'+569{random.randint(10000000, 99999999)}',
-                    'email': f'contacto@{inst.lower().replace(" ", "")[:15]}.cl',
-                    'banco': banco,
-                    'tipo_cuenta': tipo_cuenta,
-                    'numero_cuenta': str(random.randint(100000000, 999999999)),
-                }
-
-                paso5_data = {
-                    'nombre_proyecto': f'Proyecto {inst} - {concurso.fondo}',
-                    'objetivo_general': f'Fortalecer las capacidades de {inst} en el ámbito de {concurso.fondo.lower()}.',
-                    'monto_solicitado': str(random.choice([500000, 1000000, 1500000, 2000000, 3000000, 5000000])),
-                    'duracion_meses': str(random.randint(3, 12)),
-                }
-
-                form_estado = 'enviada' if target_status != 'borrador' else 'borrador'
                 days_ago = random.randint(5, 90)
                 envio_date = now - timedelta(days=days_ago)
+                enviados = target_status != estados.BORRADOR
+                # In a subsanación the reviewer unlocked the F-2.A, so it is no longer complete
+                form2a_completo = enviados and target_status != estados.REQUIERE_SUBSANACION
 
-                # Form 2A
-                Form2ASubmission.objects.create(
-                    user=user, concurso=concurso,
-                    paso1_data=paso1_data,
-                    paso2_data={'representante_nombre': f'{user.primer_nombre} {user.primer_apellido}', 'representante_rut': user.rut_completo or ''},
-                    paso3_data={'directorio': [{'cargo': 'Presidente', 'nombre': f'{user.primer_nombre} {user.primer_apellido}'}]},
-                    paso4_data={'numero_socios': str(random.randint(10, 200))},
-                    paso5_data=paso5_data,
-                    paso6_data={'declaracion_jurada': True},
-                    estado=form_estado,
-                    fecha_envio=envio_date if form_estado == 'enviada' else None,
+                postulacion = datos_ejemplo.postulacion(
+                    user, concurso, target_status, fecha_envio=envio_date if enviados else None,
+                    comentarios='Documentación incompleta, favor adjuntar certificados.' if target_status in (estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION) else '',
+                    form2a_completado=form2a_completo,
+                    form2b_completado=enviados,
+                    form2a_fecha_completado=envio_date if enviados else None,
+                    form2b_fecha_completado=envio_date if enviados else None,
                 )
 
-                # Form 2B
-                Form2BSubmission.objects.create(
-                    user=user, concurso=concurso,
-                    paso1_data={'tipo_proyecto': random.choice(['Deportivo', 'Cultural', 'Social', 'Educativo', 'Ambiental'])},
-                    paso2_data={'descripcion_proyecto': f'Descripción del proyecto de {inst}'},
-                    paso3_data={'actividades': [{'nombre': 'Actividad Principal', 'descripcion': 'Desc'}]},
-                    paso4_data={'cronograma': 'Enero a Junio 2026'},
-                    paso5_data={'presupuesto_total': paso5_data['monto_solicitado']},
-                    paso6_data={'indicadores': 'Participantes, eventos realizados'},
-                    paso7_data={'compromisos': True, 'declaracion': True},
-                    estado=form_estado,
-                    fecha_envio=envio_date if form_estado == 'enviada' else None,
-                )
-
-                # Postulacion
-                Postulacion.objects.create(
-                    usuario=user, concurso=concurso,
-                    estado=target_status,
-                    form2a_completado=form_estado == 'enviada',
-                    form2b_completado=form_estado == 'enviada',
-                    form2a_fecha_completado=envio_date if form_estado == 'enviada' else None,
-                    form2b_fecha_completado=envio_date if form_estado == 'enviada' else None,
-                    fecha_envio=envio_date if target_status != 'borrador' else None,
-                    comentarios_admin='Documentación incompleta, favor adjuntar certificados.' if target_status in ['rechazada', 'subsanacion'] else '',
-                    fecha_subsanacion=(now - timedelta(days=random.randint(1, 14))) if target_status == 'subsanacion' else None,
-                )
+                form2a = Form2ASubmission.objects.create(postulacion=postulacion, **datos_2a)
+                form2b = Form2BSubmission.objects.create(postulacion=postulacion, **datos_2b)
+                columnas.sincronizar(postulacion, 'form2a', form2a)
+                columnas.sincronizar(postulacion, 'form2b', form2b)
                 created_count += 1
-
-        # Reconnect signals
-        post_save.connect(handle_form2a_submission, sender=Form2ASubmission)
-        post_save.connect(handle_form2b_submission, sender=Form2BSubmission)
 
         self.stdout.write(self.style.SUCCESS(
             f'  {created_count} postulaciones created across {len(concursos)} concursos.'

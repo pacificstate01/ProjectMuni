@@ -3,8 +3,11 @@ import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
 import Swal from "sweetalert2";
 import { formsAPI } from "../../services/api";
+import { ESTADOS } from "../../constants/estados";
+import useAutoguardado from "../../hooks/useAutoguardado";
+
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
-import SubsanacionBanner from "../../components/forms/SubsanacionBanner";
+import SubsanacionBanner, { pasoCorregido } from "../../components/forms/SubsanacionBanner";
 import { validateForm2B } from "../../utils/formValidators";
 
 
@@ -24,6 +27,9 @@ const Form2BLayout = () => {
   // Fields flagged by the reviewer ({ paso2: { rut: { motivo } } }), null when not under field-level subsanación
   const [camposObservados, setCamposObservados] = useState(null);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [enSubsanacion, setEnSubsanacion] = useState(false);
+  const [hayBorrador, setHayBorrador] = useState(false); // the form already exists on the server
+  const [soloLectura, setSoloLectura] = useState(false); // already sent: nothing to save
 
   const stepValidationRef = useRef({});
 
@@ -50,9 +56,12 @@ const Form2BLayout = () => {
         const resData2B = response.data.results || response.data;
         let data2B = Array.isArray(resData2B) ? resData2B[0] : resData2B;
         setCamposObservados(data2B?.campos_observados || null);
+        setEnSubsanacion(data2B?.postulacion_estado === ESTADOS.REQUIERE_SUBSANACION);
+        setHayBorrador(Boolean(data2B));
+        setSoloLectura(Boolean(data2B) && !data2B.editable);
 
         if (data2B) {
-          if (data2B.estado === "borrador" || data2B.estado === "subsanacion") {
+          if (data2B.editable) {
             [
               "paso1",
               "paso2",
@@ -141,7 +150,7 @@ const Form2BLayout = () => {
 
       if (stepValidationRef.current[currentStep]) {
         if (nextStep <= 7) {
-          navigate(`/form2b/${concursoId}/paso${nextStep}`);
+          irA(nextStep, true);
         }
       } else {
         window.scrollTo(0, 0);
@@ -149,14 +158,21 @@ const Form2BLayout = () => {
     }, 50);
   };
 
+  // "Siguiente" creates the draft. The other ways of moving only update one that
+  // already exists, so just looking around the form never starts a postulación.
+  const irA = async (stepNum, crear = false) => {
+    if (guardando) return;
+    if (!soloLectura && (crear || hayBorrador)) await autoguardar();
+    navigate(`/form2b/${concursoId}/paso${stepNum}`);
+  };
+
   const handleAtras = () => {
     const currentStepNumber = parseInt(currentStep.replace("paso", ""));
     const prevStep = currentStepNumber - 1;
-    if (prevStep >= 1) navigate(`/form2b/${concursoId}/paso${prevStep}`);
+    if (prevStep >= 1) irA(prevStep);
   };
 
-  const navigateToStep = (stepNum) =>
-    navigate(`/form2b/${concursoId}/paso${stepNum}`);
+  const navigateToStep = (stepNum) => irA(stepNum);
 
   const showSuccessAlert = () =>
     Swal.fire({
@@ -206,11 +222,24 @@ const Form2BLayout = () => {
 
     return formData;
   };
+
+  const { autoguardar, guardando, aviso } = useAutoguardado(async () => {
+    // Paso 7 (the last one, the only one with files) is left out: its data lists the
+    // chosen files by name, so it is only saved together with them by the save/send buttons.
+    const payload = prepareSubmissionPayload(ESTADOS.BORRADOR);
+    [...payload.keys()].forEach((key) => {
+      if (!/^(concurso|estado|paso[1-6]_data)$/.test(key)) payload.delete(key);
+    });
+    const { data } = await formsAPI.saveForm2BDraft(payload);
+    setHayBorrador(true);
+    setCamposObservados(data.campos_observados || null);
+  });
+
   const handleFinalSubmissionForm2B = async () => {
     if (isSubmitting) return;
     setIsSubmitting(true);
     try {
-      const submissionData = prepareSubmissionPayload("enviada");
+      const submissionData = prepareSubmissionPayload(ESTADOS.ENVIADA);
 
       const response = await formsAPI.submitForm2B(submissionData);
       if (response.status === 201 || response.status === 200) {
@@ -241,16 +270,17 @@ const Form2BLayout = () => {
     if (!result.isConfirmed) return;
 
     try {
-      const draftData = prepareSubmissionPayload("borrador");
+      const draftData = prepareSubmissionPayload(ESTADOS.BORRADOR);
 
       const response = await formsAPI.saveForm2BDraft(draftData);
       if (response.status === 201 || response.status === 200) {
         await Swal.fire({
-          title: "¡Borrador guardado!",
+          title: enSubsanacion ? "Cambios guardados" : "¡Borrador guardado!",
+          text: enSubsanacion ? "Todavía falta enviarlos con el botón \"Enviar correcciones\"." : undefined,
           icon: "success",
           confirmButtonColor: "#3085d6",
         });
-        navigate("/postulaciones");
+        navigate(enSubsanacion ? `/postulacionmenu/${concursoId}` : "/postulaciones");
       }
     } catch {
       await Swal.fire({
@@ -271,7 +301,7 @@ const Form2BLayout = () => {
 
       if (validation.isValid) {
         const result = await Swal.fire({
-          title: "¿Está seguro de enviar el formulario?",
+          title: enSubsanacion ? "¿Enviar las correcciones de este formulario?" : "¿Está seguro de enviar el formulario?",
           text: "Una vez enviado, no podrá realizar modificaciones.",
           icon: "question",
           showCancelButton: true,
@@ -342,8 +372,9 @@ const Form2BLayout = () => {
                   key={num}
                   type="button"
                   onClick={() => navigateToStep(num)}
+                  disabled={guardando}
                   title={camposObservados?.[`paso${num}`] ? "Este paso tiene campos a corregir" : undefined}
-                  className={`relative w-8 h-8 rounded-full focus:outline-none ${camposObservados?.[`paso${num}`] ? "ring-2 ring-red-500" : ""} ${currentStep === `paso${num}`
+                  className={`relative w-8 h-8 rounded-full focus:outline-none ${camposObservados?.[`paso${num}`] ? (pasoCorregido(camposObservados[`paso${num}`]) ? "ring-2 ring-green-500" : "ring-2 ring-red-500") : ""} ${currentStep === `paso${num}`
                     ? "bg-blue-600 text-white"
                     : "bg-gray-200"
                     } flex items-center justify-center text-sm font-medium transition-colors duration-200 hover:bg-blue-400 hover:text-white`}
@@ -360,21 +391,28 @@ const Form2BLayout = () => {
 
               <button
                 onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
+                disabled={guardando}
                 className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
               >
                 Volver
               </button>
               <button
                 onClick={handleGuardarBorrador}
+                disabled={guardando}
                 className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
               >
-                Guardar Borrador
+                {enSubsanacion ? "Guardar sin enviar" : "Guardar Borrador"}
               </button>
             </div>
           </div>
           <p className="mt-2 text-blue-800 text-lg font-bold">
             FORMULARIO DE POSTULACIÓN F-2.B
           </p>
+          {aviso && (
+            <p role="status" className={`text-sm mt-1 ${aviso.error ? "text-red-700" : "text-green-700"}`}>
+              {aviso.texto}
+            </p>
+          )}
           <div className="mt-2 text-blue-800 text-lg font-bold">
             <span>
               SUBVENCIONES MUNICIPALES AÑO 20
@@ -411,6 +449,7 @@ const Form2BLayout = () => {
               {currentStep !== "paso1" && (
                 <button
                   onClick={handleAtras}
+                  disabled={guardando}
                   type="button"
                   className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 flex items-center shadow-sm"
                 >
@@ -424,18 +463,20 @@ const Form2BLayout = () => {
               {!isLastStep && (
                 <button
                   onClick={handleSiguiente}
+                  disabled={guardando}
                   type="button"
                   className="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm flex items-center"
                 >
-                  Siguiente
+                  {guardando ? "Guardando..." : "Siguiente"}
                   <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                 </button>
               )}
 
-              {currentStep === "paso7" && (
+              {/* Under subsanación the corrections can be sent from any step */}
+              {(isLastStep || enSubsanacion) && (
                 <button
                   onClick={handleSubmitForm}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || guardando}
                   type="button"
                   className="text-white bg-green-600 hover:bg-green-700 focus:ring-4 focus:outline-none focus:ring-green-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center"
                 >
@@ -444,7 +485,7 @@ const Form2BLayout = () => {
                   ) : (
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                   )}
-                  {isSubmitting ? "Enviando..." : "Enviar Formulario"}
+                  {isSubmitting ? "Enviando..." : enSubsanacion ? "Enviar correcciones" : "Enviar Formulario"}
                 </button>
               )}
             </div>

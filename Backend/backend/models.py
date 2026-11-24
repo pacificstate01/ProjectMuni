@@ -2,6 +2,8 @@ from django.db import models
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 
+from . import estados
+
 User = get_user_model()
 
 class Concurso(models.Model):
@@ -12,6 +14,9 @@ class Concurso(models.Model):
         ('cancelado', 'Cancelado'),
     ]
     
+    # A closed concurso can't be edited any more (see ConcursoViewSet.update)
+    ESTADOS_CERRADOS = ('finalizado', 'cancelado')
+
     TIPOS_CONCURSO = [
         ('ordinario', 'Ordinario'),
         ('extraordinario', 'Extraordinario'),
@@ -30,7 +35,13 @@ class Concurso(models.Model):
     
     class Meta:
         ordering = ['-fecha_creacion']
-    
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fecha_cierre__gte=models.F('fecha_apertura')),
+                name='concurso_cierre_despues_de_apertura',
+            ),
+        ]
+
     def clean(self):
         from django.core.exceptions import ValidationError
         if self.fecha_cierre and self.fecha_apertura and self.fecha_cierre <= self.fecha_apertura:
@@ -54,34 +65,51 @@ class Concurso(models.Model):
         return self.postulaciones.count()
 
 
+class BorradoNoPermitido(Exception):
+    """Only empty drafts can be physically deleted; anything else is annulled instead."""
+
+
+class PostulacionQuerySet(models.QuerySet):
+    def delete(self):
+        """Bulk delete goes through the same rule as a single delete (e.g. admin actions)."""
+        total = 0
+        for postulacion in self:
+            total += postulacion.delete()[0]
+        return total, {self.model._meta.label: total}
+
+    def eliminar_datos_de_prueba(self):
+        """
+        Physical delete WITHOUT the rules, for the DEBUG-only seed command. Never
+        call it from application code.
+        """
+        from subvencion.models import Form2ASubmission, Form2BSubmission
+        Form2ASubmission.objects.filter(postulacion__in=self).delete()
+        Form2BSubmission.objects.filter(postulacion__in=self).delete()
+        HistorialEstado.objects.filter(postulacion__in=self).delete()
+        return super().delete()
+
+
 class Postulacion(models.Model):
-    ESTADOS_POSTULACION = [
-        ('borrador', 'Borrador'),
-        ('enviada', 'Enviada'),
-        ('revisando', 'Revisando'),
-        ('aprobada', 'Aprobada'),
-        ('rechazada', 'Rechazada'),
-        ('subsanacion', 'Subsanación'),
-    ]
-    
-    DIAS_LIMITE_SUBSANACION = 15  # Auto-reject after 15 days
+    ESTADOS_POSTULACION = estados.ESTADOS_POSTULACION
+
+    DIAS_LIMITE_SUBSANACION = 15  # Declared no admisible after 15 days without corrections
     
     concurso = models.ForeignKey(
         Concurso, 
-        on_delete=models.CASCADE, 
-        related_name='postulaciones'  
+        on_delete=models.PROTECT,  # can't be deleted while it has postulaciones
+        related_name='postulaciones'
     )
     usuario = models.ForeignKey(
         User, 
-        on_delete=models.CASCADE, 
+        on_delete=models.PROTECT,  # can't be deleted while it has postulaciones
         related_name='postulaciones'
     )
     
     # STATUS
     estado = models.CharField(
         max_length=20, 
-        choices=ESTADOS_POSTULACION, 
-        default='borrador'
+        choices=estados.ESTADOS_POSTULACION,
+        default=estados.BORRADOR
     )
     
     # FOLIO CODE — auto-generated on submission
@@ -99,9 +127,20 @@ class Postulacion(models.Model):
     # ADMIN COMMENTS (for rejection / correction requests)
     comentarios_admin = models.TextField(blank=True, default='')
 
+    # PROMOTED FROM THE FORMS' JSON (kept in sync by subvencion.columnas on every save):
+    # searches, filters and reports use these columns, never the JSON.
+    rut_institucion = models.CharField(max_length=12, blank=True, default='', db_index=True,
+                                       help_text='F-2.A paso 1 "rut", normalizado: 76354771-K')
+    nombre_institucion = models.CharField(max_length=255, blank=True, default='',
+                                          help_text='F-2.A paso 1 "institucion"')
+    titulo_proyecto = models.CharField(max_length=300, blank=True, default='',
+                                       help_text='F-2.B paso 1 "titulo"')
+    monto_solicitado = models.PositiveBigIntegerField(null=True, blank=True,
+                                                      help_text='F-2.A paso 4 "monto_total", en pesos')
+
     # FIELD-LEVEL OBSERVATIONS (subsanación)
     # { "form2a": { "paso2": { "rut": { "motivo": "...", "valor_anterior": {...} } } }, "form2b": {...} }
-    # While estado == 'subsanacion', the applicant can only edit these fields.
+    # While estado == requiere_subsanacion, the applicant can only edit these fields.
     observaciones_campos = models.JSONField(default=dict, blank=True)
 
     # TIMESTAMPS
@@ -110,16 +149,55 @@ class Postulacion(models.Model):
     fecha_envio = models.DateTimeField(null=True, blank=True)  # When user submits
     fecha_subsanacion = models.DateTimeField(null=True, blank=True)  # When admin requests corrections
 
-    # AUDIT: last reviewer decision (aprobar / rechazar / subsanar)
+    # AUDIT: last reviewer decision (admisible / no admisible / subsanación)
     evaluado_por = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name='postulaciones_evaluadas'
     )
     fecha_evaluacion = models.DateTimeField(null=True, blank=True)
     
     
+    objects = PostulacionQuerySet.as_manager()
+
     class Meta:
         ordering = ['-fecha_creacion']
         unique_together = ['concurso', 'usuario']  # One user can only apply once per concurso
+        # usuario and evaluado_por already have their foreign-key index
+        indexes = [
+            models.Index(fields=['concurso', 'estado'], name='postulacion_concurso_estado'),
+            models.Index(fields=['fecha_envio'], name='postulacion_fecha_envio'),
+            models.Index(fields=['estado', 'fecha_envio'], name='postulacion_estado_envio'),
+        ]
+        constraints = [
+            # Sent at least once <=> has a submission date (a draft never has one;
+            # an anulada may or may not, depending on when it was annulled)
+            models.CheckConstraint(
+                condition=(
+                    models.Q(estado=estados.BORRADOR, fecha_envio__isnull=True)
+                    | models.Q(estado__in=sorted(estados.ENVIADOS), fecha_envio__isnull=False)
+                    | models.Q(estado=estados.ANULADA)
+                ),
+                name='postulacion_fecha_envio_segun_estado',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(estado=estados.REQUIERE_SUBSANACION) | models.Q(fecha_subsanacion__isnull=False),
+                name='postulacion_subsanacion_con_fecha',
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(estado__in=sorted(estados.RESUELTOS))
+                    | models.Q(evaluado_por__isnull=False, fecha_evaluacion__isnull=False)
+                ),
+                name='postulacion_dictamen_con_evaluador',
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(estado__in=sorted(estados.ENVIADOS)) | models.Q(codigo_folio__isnull=False),
+                name='postulacion_enviada_con_folio',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(fecha_envio__isnull=True) | models.Q(fecha_envio__gte=models.F('fecha_creacion')),
+                name='postulacion_envio_despues_de_creacion',
+            ),
+        ]
     
     def __str__(self):
         folio = f" [{self.codigo_folio}]" if self.codigo_folio else ""
@@ -177,20 +255,80 @@ class Postulacion(models.Model):
     
     @property
     def puede_enviar(self):
-        return self.completa and self.estado == 'borrador'
-    
-    def enviar(self):
-        if self.puede_enviar:
-            self.estado = 'enviada'
-            self.fecha_envio = timezone.now()
-            self.save()
-            return True
-        return False
-    
+        return self.completa and estados.puede_pasar(self.estado, estados.ENVIADA, estados.ORIGEN_ENVIO)
+
+    FORM_KEYS = ('form2a', 'form2b')
+
+    @property
+    def es_borrador_vacio(self):
+        """A draft whose forms weren't started or have no data in any step."""
+        if self.estado != estados.BORRADOR:
+            return False
+        for form_key in self.FORM_KEYS:
+            form = self.formulario(form_key)
+            if form is not None and any(getattr(form, f'paso{n}_data', None) for n in range(1, 8)):
+                return False
+        return True
+
+    def delete(self, *args, **kwargs):
+        """
+        Only empty drafts can be deleted (with their empty forms and history);
+        any other postulación is kept for the record and must be annulled.
+        """
+        from django.db import transaction
+        if not self.es_borrador_vacio:
+            raise BorradoNoPermitido(
+                'Solo se pueden eliminar borradores sin datos. Una postulación con datos o ya enviada se anula.')
+        with transaction.atomic():
+            for form_key in self.FORM_KEYS:
+                form = self.formulario(form_key)
+                if form is not None:
+                    form.delete()
+            self.historial.all().delete()
+            return super().delete(*args, **kwargs)
+
+    @classmethod
+    def iniciar(cls, usuario, concurso):
+        """
+        Returns the applicant's postulación for the concurso, creating it in
+        borrador the first time. Returns (postulacion, created).
+        """
+        from django.db import transaction
+        from .maquina_estados import registrar_creacion
+
+        with transaction.atomic():
+            postulacion, creada = cls.objects.get_or_create(
+                usuario=usuario, concurso=concurso, defaults={'estado': estados.BORRADOR},
+            )
+            if creada:
+                registrar_creacion(postulacion, usuario)
+        return postulacion, creada
+
+    def formulario(self, form_key):
+        """The Form 2A / 2B of this postulación, or None if it wasn't started."""
+        return getattr(self, form_key, None)
+
+    def formulario_completado(self, form_key):
+        return bool(getattr(self, f'{form_key}_completado'))
+
+    def formulario_editable(self, form_key):
+        """
+        A form is editable while the postulación is editable (borrador or
+        requiere_subsanación) and the form was not marked complete. Requesting a
+        subsanación clears the completion flag of every form it unlocks.
+        """
+        return self.estado in estados.EDITABLES and not self.formulario_completado(form_key)
+
+    def marcar_formulario(self, form_key, completado, cuando=None):
+        """Sets the completion flag (and first completion date) of a form. Doesn't save."""
+        setattr(self, f'{form_key}_completado', completado)
+        if completado and not getattr(self, f'{form_key}_fecha_completado'):
+            setattr(self, f'{form_key}_fecha_completado', cuando or timezone.now())
+
     @property
     def fecha_limite_subsanacion(self):
         """Returns the deadline date for corrections, or None."""
-        if self.estado == 'subsanacion' and self.fecha_subsanacion:
+        if self.estado == estados.REQUIERE_SUBSANACION and self.fecha_subsanacion:
             return self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
         return None
     
@@ -206,6 +344,31 @@ class Postulacion(models.Model):
     @property
     def subsanacion_expirada(self):
         """Returns True if the 15-day correction window has expired."""
-        if self.estado == 'subsanacion' and self.fecha_subsanacion:
+        if self.estado == estados.REQUIERE_SUBSANACION and self.fecha_subsanacion:
             return timezone.now() > self.fecha_subsanacion + timezone.timedelta(days=self.DIAS_LIMITE_SUBSANACION)
         return False
+
+class HistorialEstado(models.Model):
+    """
+    One row per state change of a postulación. Written only by
+    backend.maquina_estados.cambiar_estado (and by the initial data migration).
+    """
+    postulacion = models.ForeignKey(Postulacion, on_delete=models.PROTECT, related_name='historial')
+    estado_anterior = models.CharField(max_length=20, choices=estados.ESTADOS_POSTULACION, blank=True, default='')
+    estado_nuevo = models.CharField(max_length=20, choices=estados.ESTADOS_POSTULACION)
+    # None when the change was made by the system (scheduled command, migration)
+    usuario = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name='cambios_de_estado',
+    )
+    fecha = models.DateTimeField(default=timezone.now)
+    motivo = models.TextField(blank=True, default='')
+    origen = models.CharField(max_length=20, choices=estados.ORIGENES, default=estados.ORIGEN_MANUAL)
+
+    class Meta:
+        ordering = ['fecha', 'id']
+        indexes = [models.Index(fields=['postulacion', 'fecha'], name='historial_postulacion_fecha')]
+        verbose_name = 'historial de estado'
+        verbose_name_plural = 'historial de estados'
+
+    def __str__(self):
+        return f"Postulación {self.postulacion_id}: {self.estado_anterior or '—'} -> {self.estado_nuevo}"

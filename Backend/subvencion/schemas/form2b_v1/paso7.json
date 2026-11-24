@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "presupuesto": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "categoria": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "detalle": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "cantidad": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "pattern": "^\\d{0,9}$",
+                  "minimum": 0
+                },
+                "precioUnitario": {
+                  "type": [
+                    "string",
+                    "integer"
+                  ],
+                  "pattern": "^[0-9.]*$",
+                  "maxLength": 20,
+                  "minimum": 0,
+                  "description": "Pesos chilenos; \".\" es separador de miles"
+                },
+                "valorTotal": {
+                  "type": [
+                    "string",
+                    "integer",
+                    "number"
+                  ],
+                  "maxLength": 20
+                },
+                "isAdded": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "cotizaciones": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "maxItems": 5,
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 400
+        }
+      }
+    },
+    "incluyeServiciosHonorarios": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "justificacion": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "justificacionServicios": {
+      "type": "object",
+      "properties": {
+        "descripcion": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "archivos": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 400
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "justificacionRemuneraciones": {
+      "type": "object",
+      "properties": {
+        "descripcion": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "archivos": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 400
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "presupuesto"
+  ],
+  "patternProperties": {
+    "^(servicios|remuneraciones)_file_\\d{1,2}$": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 400,
+      "description": "Ruta privada del archivo subido"
+    },
+    "^cotizacion_cat\\d{1,2}_file\\d{1,2}$": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 400,
+      "description": "Ruta privada del archivo subido"
+    }
+  },
+  "title": "F-2.B Paso 7: Presupuesto"
+}

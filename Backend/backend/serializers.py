@@ -1,5 +1,6 @@
 from rest_framework import serializers
-from .models import Concurso, Postulacion
+from .models import Concurso, Postulacion, HistorialEstado
+from . import estados
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -59,6 +60,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
     usuario_email = serializers.EmailField(source='usuario.email', read_only=True)
     usuario_nombre = serializers.SerializerMethodField()
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
+    concurso_estado = serializers.CharField(source='concurso.estado', read_only=True)
 
     completa = serializers.BooleanField(read_only=True)
     puede_enviar = serializers.BooleanField(read_only=True)
@@ -82,6 +84,10 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'usuario',
             'estado',
             'codigo_folio',
+            'rut_institucion',
+            'nombre_institucion',
+            'titulo_proyecto',
+            'monto_solicitado',
             'form2a_completado',
             'form2b_completado',
             'form2a_fecha_completado',
@@ -92,6 +98,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'usuario_email',
             'usuario_nombre',
             'concurso_nombre',
+            'concurso_estado',
 
             'completa',
             'puede_enviar',
@@ -107,32 +114,17 @@ class PostulacionSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
-            'estado', 'codigo_folio', 'comentarios_admin', 'observaciones_campos', 'evaluado_por', 'fecha_evaluacion',
+            'estado', 'codigo_folio', 'rut_institucion', 'nombre_institucion', 'titulo_proyecto', 'monto_solicitado',
+            'comentarios_admin', 'observaciones_campos', 'evaluado_por', 'fecha_evaluacion',
             'fecha_subsanacion', 'dias_restantes_subsanacion', 'fecha_limite_subsanacion'
         ]
 
     def get_form2a_id(self, obj):
-        # Use annotated value from queryset (avoids N+1 queries)
-        if hasattr(obj, '_form2a_id'):
-            return obj._form2a_id
-        # Fallback for non-annotated querysets
-        from subvencion.models import Form2ASubmission
-        form = Form2ASubmission.objects.filter(
-            user=obj.usuario, 
-            concurso=obj.concurso
-        ).order_by('-id').first()
+        form = obj.formulario('form2a')
         return form.id if form else None
 
     def get_form2b_id(self, obj):
-        # Use annotated value from queryset (avoids N+1 queries)
-        if hasattr(obj, '_form2b_id'):
-            return obj._form2b_id
-        # Fallback for non-annotated querysets
-        from subvencion.models import Form2BSubmission
-        form = Form2BSubmission.objects.filter(
-            user=obj.usuario, 
-            concurso=obj.concurso
-        ).order_by('-id').first()
+        form = obj.formulario('form2b')
         return form.id if form else None
     
     def get_usuario_nombre(self, obj):
@@ -163,3 +155,35 @@ class PostulacionSerializer(serializers.ModelSerializer):
                 )
         
         return super().create(validated_data)
+
+class HistorialEstadoSerializer(serializers.ModelSerializer):
+    estado_anterior_label = serializers.SerializerMethodField()
+    estado_nuevo_label = serializers.SerializerMethodField()
+    origen_label = serializers.CharField(source='get_origen_display', read_only=True)
+    usuario_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = HistorialEstado
+        fields = ['id', 'estado_anterior', 'estado_anterior_label', 'estado_nuevo', 'estado_nuevo_label',
+                  'origen', 'origen_label', 'usuario_nombre', 'motivo', 'fecha']
+        read_only_fields = fields
+
+    def get_estado_anterior_label(self, obj):
+        return estados.ETIQUETAS.get(obj.estado_anterior, '') if obj.estado_anterior else ''
+
+    def get_estado_nuevo_label(self, obj):
+        return estados.ETIQUETAS.get(obj.estado_nuevo, obj.estado_nuevo)
+
+    def get_usuario_nombre(self, obj):
+        """Reviewers see who made each change; the applicant doesn't see reviewer names."""
+        if obj.usuario is None:
+            return 'Sistema'
+        request = self.context.get('request')
+        viewer = getattr(request, 'user', None)
+        es_revisor = viewer is not None and (
+            viewer.is_superuser or getattr(viewer, 'is_inspector', False) or getattr(viewer, 'can_create_admins', False)
+        )
+        if es_revisor:
+            nombre = f"{obj.usuario.primer_nombre or ''} {obj.usuario.primer_apellido or ''}".strip()
+            return nombre or obj.usuario.email
+        return 'Usted' if obj.usuario_id == getattr(viewer, 'id', None) else 'Municipalidad'

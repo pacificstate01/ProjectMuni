@@ -5,19 +5,19 @@ from rest_framework.permissions import IsAuthenticated
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
-from django.db import transaction, IntegrityError
-from django.db.models import Count, Subquery, OuterRef
+from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 
 # Models & Serializers
-from .serializers import ConcursoSerializer, PostulacionSerializer
+from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
 from .models import Concurso, Postulacion
-from subvencion.models import Form2ASubmission, Form2BSubmission
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
-from . import notificaciones
+from . import estados
+from .maquina_estados import cambiar_estado, ErrorDeDominio
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
@@ -49,6 +49,20 @@ class ConcursoViewSet(viewsets.ModelViewSet):
             if not (user.is_superuser or user.is_inspector or user.can_create_admins):
                 raise permissions.PermissionDenied('No tiene permisos para modificar concursos.')
 
+    def update(self, request, *args, **kwargs):
+        # Also covers partial_update. Judged by the stored state, so a request
+        # can't reopen a closed concurso and edit it at the same time.
+        concurso = self.get_object()
+        if concurso.estado in Concurso.ESTADOS_CERRADOS:
+            mensaje = f'El concurso está {concurso.get_estado_display().lower()} y ya no se puede editar.'
+            return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
+        # Going back to borrador would hide the concurso from those who already applied
+        if (concurso.estado != 'borrador' and request.data.get('estado') == 'borrador'
+                and concurso.postulaciones.exists()):
+            mensaje = 'El concurso ya tiene postulaciones y no puede volver a borrador.'
+            return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
+        return super().update(request, *args, **kwargs)
+
     def destroy(self, request, *args, **kwargs):
         # Only the Inspector-Jefe can delete, and never a concurso with postulaciones
         # (deleting it would cascade to every postulación and form).
@@ -69,7 +83,12 @@ class ConcursoViewSet(viewsets.ModelViewSet):
         ).order_by('-fecha_creacion')
         if user.is_superuser or user.can_create_admins or getattr(user, 'is_inspector', False):
             return base.all()
-        return base.filter(estado='activo')
+        if self.action == 'list':
+            # Applicants browse only the concursos open to new postulaciones
+            return base.filter(estado='activo')
+        # Detail: also the concursos the applicant already applied to, whatever their
+        # state now (finalizado, cancelado...), so they can still read what they submitted
+        return base.filter(Q(estado='activo') | Q(id__in=Postulacion.objects.filter(usuario=user).values('concurso_id')))
 
 class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     # Read-only: postulaciones are created and changed only through the actions
@@ -78,32 +97,39 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
     filterset_fields = ['estado', 'concurso', 'form2a_completado', 'form2b_completado']
+    # ?search= uses the columns promoted from the forms' JSON, never the JSON itself
+    search_fields = ['codigo_folio', 'nombre_institucion', 'rut_institucion', 'titulo_proyecto', 'usuario__email']
     
     def get_queryset(self):
         user = self.request.user
-        
-        # Base queryset with Subquery annotations to avoid N+1 in serializer
-        qs = Postulacion.objects.select_related('usuario', 'concurso').annotate(
-            _form2a_id=Subquery(
-                Form2ASubmission.objects.filter(
-                    user=OuterRef('usuario'),
-                    concurso=OuterRef('concurso')
-                ).order_by('-id').values('id')[:1]
-            ),
-            _form2b_id=Subquery(
-                Form2BSubmission.objects.filter(
-                    user=OuterRef('usuario'),
-                    concurso=OuterRef('concurso')
-                ).order_by('-id').values('id')[:1]
-            ),
-        )
+        qs = Postulacion.objects.select_related('usuario', 'concurso', 'form2a', 'form2b')
 
-        # Allow Superusers, Jefes, and Inspectors to see ALL postulaciones including drafts
         if user.is_superuser or user.can_create_admins or user.is_inspector:
-            return qs  # Show everything, including borradores
-            
+            # The reviewer's list shows submitted postulaciones, most recently submitted
+            # first. A DB constraint guarantees only those have fecha_envio (never a
+            # draft), so this filter and order use the postulacion_fecha_envio index.
+            # Detail actions still see drafts, so evaluating one reports a clear error.
+            if self.action == 'list':
+                return qs.filter(fecha_envio__isnull=False).order_by('-fecha_envio', '-id')
+            return qs
+
         # Regular users only see their own
         return qs.filter(usuario=user)
+
+    # --- ACTION: START (the applicant picks a concurso) ---
+    @action(detail=False, methods=['post'])
+    def iniciar(self, request):
+        """Returns the applicant's postulación for the concurso, creating it in borrador."""
+        concurso = get_object_or_404(Concurso, id=request.data.get('concurso_id'))
+        existente = Postulacion.objects.filter(usuario=request.user, concurso=concurso).first()
+        if existente is None and not concurso.recibe_postulaciones:
+            return Response({'error': 'El concurso no está recibiendo postulaciones (está cerrado o fuera de plazo).'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        postulacion, creada = existente, False
+        if postulacion is None:
+            postulacion, creada = Postulacion.iniciar(request.user, concurso)
+        data = self.get_serializer(postulacion).data
+        return Response(data, status=status.HTTP_201_CREATED if creada else status.HTTP_200_OK)
 
     # --- ACTION: CHECK READINESS ---
     @action(detail=False, methods=['get'])
@@ -111,68 +137,37 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         concurso_id = request.query_params.get('concurso')
         if not concurso_id:
             return Response({'error': 'Concurso ID required'}, status=400)
-
-        user = request.user
         concurso = get_object_or_404(Concurso, id=concurso_id)
-        form2a = Form2ASubmission.objects.filter(user=user, concurso_id=concurso_id).first()
-        form2b = Form2BSubmission.objects.filter(user=user, concurso_id=concurso_id).first()
-        existing_postulacion = Postulacion.objects.filter(usuario=user, concurso_id=concurso_id).first()
+        postulacion = Postulacion.objects.filter(usuario=request.user, concurso=concurso).first()
+        return Response(_readiness(postulacion, concurso))
 
-        already_postulated = bool(existing_postulacion) and existing_postulacion.estado not in ('borrador', 'subsanacion')
-        can_postulate = _error_envio(existing_postulacion, concurso, form2a, form2b) is None
-
-        return Response({
-            'form2a_ready': form2a is not None,
-            'form2b_ready': form2b is not None,
-            'already_postulated': already_postulated,
-            'can_postulate': can_postulate,
-            'concurso_abierto': concurso.recibe_postulaciones,
-        })
-
-    # --- ACTION: SUBMIT (CREATE OR UPDATE) ---
+    # --- ACTION: SUBMIT (borrador / requiere_subsanación -> enviada) ---
     @action(detail=False, methods=['post'])
     def submit_postulacion(self, request):
         """
-        Handles both NEW submissions and CORRECTION (Subsanacion) re-submissions.
+        Submits the applicant's postulación (it was created in borrador when the
+        concurso was picked), or re-submits it after a subsanación.
         """
         concurso_id = request.data.get('concurso_id')
-        user = request.user
-
         if not concurso_id:
             return Response({'error': 'Concurso ID is required'}, status=400)
-
         concurso = get_object_or_404(Concurso, id=concurso_id)
 
         with transaction.atomic():
-            form2a = Form2ASubmission.objects.select_for_update().filter(user=user, concurso=concurso).first()
-            form2b = Form2BSubmission.objects.select_for_update().filter(user=user, concurso=concurso).first()
-            postulacion = Postulacion.objects.select_for_update().filter(usuario=user, concurso=concurso).first()
+            postulacion = (
+                Postulacion.objects.select_for_update()
+                .filter(usuario=request.user, concurso=concurso).first()
+            )
+            readiness = _readiness(postulacion, concurso)
+            if not readiness['can_postulate']:
+                return Response({'error': readiness['error']}, status=status.HTTP_400_BAD_REQUEST)
 
-            error = _error_envio(postulacion, concurso, form2a, form2b)
-            if error:
-                return Response({'error': error}, status=status.HTTP_400_BAD_REQUEST)
-
-            now = timezone.now()
-            es_reenvio = postulacion is not None and postulacion.estado == 'subsanacion'
-
-            if postulacion is None:
-                postulacion = Postulacion(usuario=user, concurso=concurso)
-
-            postulacion.estado = 'enviada'
-            postulacion.fecha_envio = now
-            postulacion.form2a_completado = True
-            postulacion.form2b_completado = True
-            postulacion.form2a_fecha_completado = postulacion.form2a_fecha_completado or form2a.fecha_envio or now
-            postulacion.form2b_fecha_completado = postulacion.form2b_fecha_completado or form2b.fecha_envio or now
-            _guardar_con_folio(postulacion)
-
-            # LOCK THE FORMS
-            for form in (form2a, form2b):
-                form.estado = 'enviada'
-                form.fecha_envio = form.fecha_envio or now
-                form.save(update_fields=['estado', 'fecha_envio', 'fecha_actualizacion'])
-
-            notificaciones.comprobante_envio(postulacion, es_reenvio)
+            es_reenvio = postulacion.estado == estados.REQUIERE_SUBSANACION
+            try:
+                postulacion = cambiar_estado(postulacion, estados.ENVIADA, request.user, origen=estados.ORIGEN_ENVIO)
+            except ErrorDeDominio as e:
+                return Response({'error': str(e)}, status=e.http_status)
+            # The forms lock themselves: they are only editable while the postulación is.
 
             message = (
                 'Correcciones enviadas exitosamente. Su postulación está nuevamente en revisión.'
@@ -184,7 +179,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
                 'codigo_folio': postulacion.codigo_folio
             }, status=status.HTTP_200_OK)
 
-    # --- ACTION: ADMIN EVALUATE (Approve / Reject / Start review) ---
+    # --- ACTION: ADMIN EVALUATE (start review / declare admisible / declare no admisible) ---
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated], url_path='evaluate')
     def evaluar_postulacion(self, request, pk=None):
         # Permission check: only inspectors can evaluate
@@ -194,45 +189,19 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         accion = request.data.get('accion')
         comentarios = (request.data.get('comentarios') or '').strip()
 
-        # Allowed source states for each action
-        TRANSICIONES = {
-            'iniciar_revision': ({'enviada'}, 'revisando'),
-            'aprobar': ({'enviada', 'revisando'}, 'aprobada'),
-            'rechazar': ({'enviada', 'revisando'}, 'rechazada'),
-        }
-        if accion not in TRANSICIONES:
+        # Correction requests have their own endpoint (solicitar-correccion)
+        acciones_validas = (estados.INICIAR_REVISION, estados.DECLARAR_ADMISIBLE, estados.DECLARAR_NO_ADMISIBLE)
+        if accion not in acciones_validas:
             return Response({'error': 'Acción no válida'}, status=400)
 
-        estados_origen, estado_destino = TRANSICIONES[accion]
-        if postulacion.estado not in estados_origen:
-            return Response(
-                {'error': f'No se puede {accion.replace("_", " ")} una postulación en estado "{postulacion.estado}".'},
-                status=400,
-            )
-        if accion == 'rechazar' and not comentarios:
-            return Response({'error': 'Debe indicar el motivo del rechazo.'}, status=400)
+        if accion == estados.DECLARAR_NO_ADMISIBLE and not comentarios:
+            return Response({'error': 'Debe indicar el motivo de la no admisibilidad.'}, status=400)
 
-        with transaction.atomic():
-            form2a = Form2ASubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first()
-            form2b = Form2BSubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first()
-
-            postulacion.estado = estado_destino
-            if accion == 'rechazar':
-                postulacion.comentarios_admin = comentarios
-            if accion in ('aprobar', 'rechazar'):
-                postulacion.evaluado_por = request.user
-                postulacion.fecha_evaluacion = timezone.now()
-            postulacion.save()
-
-            for form in (form2a, form2b):
-                if form:
-                    form.estado = estado_destino
-                    form.save(update_fields=['estado', 'fecha_actualizacion'])
-
-            if accion in ('aprobar', 'rechazar'):
-                notificaciones.resultado(postulacion)
-            logger.info(f"Postulacion {postulacion.id}: {accion} por {request.user.email}")
-            return Response({'message': f'Postulación actualizada a: {postulacion.estado}'})
+        try:
+            postulacion = cambiar_estado(postulacion, estados.destino(accion), request.user, motivo=comentarios)
+        except ErrorDeDominio as e:
+            return Response({'error': str(e)}, status=e.http_status)
+        return Response({'message': f'Postulación actualizada a: {postulacion.estado}'})
 
     # --- ACTION: ADMIN REQUEST CORRECTION (Granular) ---
     @action(detail=True, methods=['post'], url_path='solicitar-correccion')
@@ -242,14 +211,8 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({'error': 'No tiene permisos para evaluar postulaciones'}, status=403)
         postulacion = self.get_object()
 
-        if postulacion.estado not in ('enviada', 'revisando'):
-            return Response({'error': f'No se puede solicitar corrección a una postulación en estado "{postulacion.estado}".'}, status=400)
-
         comentarios = request.data.get('comentarios', '')
-        forms = {
-            'form2a': Form2ASubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first(),
-            'form2b': Form2BSubmission.objects.filter(user=postulacion.usuario, concurso=postulacion.concurso).first(),
-        }
+        forms = {key: postulacion.formulario(key) for key in Postulacion.FORM_KEYS}
 
         try:
             observaciones = _parse_observaciones_campos(request.data.get('observaciones'), forms)
@@ -262,77 +225,82 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             'form2a': bool(request.data.get('unlock_form2a', False)) or 'form2a' in observaciones,
             'form2b': bool(request.data.get('unlock_form2b', False)) or 'form2b' in observaciones,
         }
+        desbloquear = [key for key, form in forms.items() if unlock[key] and form is not None]
 
         try:
-            with transaction.atomic():
-                postulacion.estado = 'subsanacion'
-                postulacion.comentarios_admin = comentarios
-                postulacion.observaciones_campos = observaciones
-                postulacion.fecha_subsanacion = timezone.now()
-                postulacion.evaluado_por = request.user
-                postulacion.fecha_evaluacion = postulacion.fecha_subsanacion
-                postulacion.save()
+            cambiar_estado(
+                postulacion, estados.REQUIERE_SUBSANACION, request.user, motivo=comentarios,
+                observaciones=observaciones, desbloquear=desbloquear,
+            )
+        except ErrorDeDominio as e:
+            return Response({'error': str(e)}, status=e.http_status)
+        return Response({'status': 'ok'})
 
-                for form_key, form in forms.items():
-                    if not unlock[form_key]:
-                        continue
-                    if form is None:
-                        logger.warning(f"{form_key} not found in database for Postulacion {pk}")
-                        continue
-                    form.estado = 'subsanacion'  # UNLOCK
-                    form.save()
-                    logger.info(f"{form_key} unlocked for Postulacion {pk}")
-
-                notificaciones.subsanacion_solicitada(postulacion)
-
-            return Response({'status': 'ok'})
-
-        except Exception as e:
-            logger.error(f"Error in solicitar_correccion: {e}", exc_info=True)
-            return Response({'error': 'Error interno al procesar la solicitud de corrección.'}, status=500)
-
-
-def _guardar_con_folio(postulacion, intentos=3):
-    """
-    Saves the postulación, assigning its folio the first time it's submitted.
-    Two simultaneous submissions can compute the same folio; the unique
-    constraint rejects one of them and it retries with the next number.
-    """
-    if postulacion.codigo_folio:
-        postulacion.save()
-        return
-    for intento in range(intentos):
-        postulacion.codigo_folio = Postulacion.generate_folio(postulacion.concurso)
+    # --- ACTION: ANNUL (Inspector-Jefe only, reason required) ---
+    @action(detail=True, methods=['post'])
+    def anular(self, request, pk=None):
+        """
+        Final state for a postulación that must not continue (borrador, enviada or
+        requiere_subsanación). The state machine checks the role and the reason.
+        """
+        postulacion = self.get_object()
         try:
-            with transaction.atomic():
-                postulacion.save()
-            return
-        except IntegrityError:
-            postulacion.codigo_folio = None
-            if intento == intentos - 1:
-                raise
+            postulacion = cambiar_estado(postulacion, estados.ANULADA, request.user,
+                                         motivo=request.data.get('motivo'))
+        except ErrorDeDominio as e:
+            return Response({'error': str(e)}, status=e.http_status)
+        return Response({'message': 'Postulación anulada.', 'estado': postulacion.estado})
+
+    # --- ACTION: STATE HISTORY (read-only) ---
+    @action(detail=True, methods=['get'])
+    def historial(self, request, pk=None):
+        """Reviewers see any postulación's history; applicants only their own (get_object filters)."""
+        postulacion = self.get_object()
+        filas = postulacion.historial.select_related('usuario')
+        serializer = HistorialEstadoSerializer(filas, many=True, context={'request': request})
+        return Response(serializer.data)
 
 
-def _error_envio(postulacion, concurso, form2a, form2b):
+def _error_envio(postulacion, concurso):
     """Business rules for submitting (or re-submitting) a postulación. Returns an error message or None."""
-    if postulacion and postulacion.estado not in ('borrador', 'subsanacion'):
-        return f'Ya existe una postulación con estado: {postulacion.estado}. No se puede reenviar.'
+    if postulacion is None:
+        return 'Error: Debe completar ambos formularios antes de postular.'
+    if not estados.puede_pasar(postulacion.estado, estados.ENVIADA, estados.ORIGEN_ENVIO):
+        etiqueta = estados.ETIQUETAS.get(postulacion.estado, postulacion.estado)
+        return f'Ya existe una postulación con estado: {etiqueta}. No se puede reenviar.'
 
-    if postulacion and postulacion.estado == 'subsanacion':
+    if postulacion.estado == estados.REQUIERE_SUBSANACION:
         if postulacion.subsanacion_expirada:
             return f'El plazo de {Postulacion.DIAS_LIMITE_SUBSANACION} días para subsanar la postulación ya venció.'
     elif not concurso.recibe_postulaciones:
         return 'El concurso no está recibiendo postulaciones (está cerrado o fuera de plazo).'
 
+    form2a, form2b = postulacion.formulario('form2a'), postulacion.formulario('form2b')
     if form2a is None or form2b is None:
         return 'Error: Debe completar ambos formularios antes de postular.'
-    for nombre, form in (('F-2.A', form2a), ('F-2.B', form2b)):
-        if form.estado in ('borrador', 'subsanacion'):
+    for nombre, form_key in (('F-2.A', 'form2a'), ('F-2.B', 'form2b')):
+        if not postulacion.formulario_completado(form_key):
             return f'Debe enviar el formulario {nombre} antes de enviar la postulación.'
     error_montos = reglas.error_coincidencia_montos(form2a.paso4_data, form2b.paso7_data)
     if error_montos:
         return error_montos
     return None
+
+
+def _readiness(postulacion, concurso):
+    """What the applicant still needs before submitting; shared by check_readiness and submit."""
+    error = _error_envio(postulacion, concurso)
+    return {
+        'postulacion_id': postulacion.id if postulacion else None,
+        'form2a_ready': bool(postulacion and postulacion.formulario('form2a')),
+        'form2b_ready': bool(postulacion and postulacion.formulario('form2b')),
+        'form2a_completado': bool(postulacion and postulacion.form2a_completado),
+        'form2b_completado': bool(postulacion and postulacion.form2b_completado),
+        'already_postulated': bool(postulacion) and postulacion.estado not in estados.EDITABLES,
+        'can_postulate': error is None,
+        'error': error,
+        'concurso_abierto': concurso.recibe_postulaciones,
+    }
 
 
 def _parse_observaciones_campos(raw, forms):
@@ -380,9 +348,10 @@ def concursos_disponibles(request):
     user = request.user
     now = timezone.now()
     concursos_activos = Concurso.objects.filter(estado='activo', fecha_apertura__lte=now, fecha_cierre__gte=now)
+    # A postulación still being edited (borrador / requiere_subsanación) keeps its concurso available
     concursos_aplicados = Postulacion.objects.filter(
         usuario=user
-    ).exclude(estado='subsanacion').values_list('concurso_id', flat=True)
+    ).exclude(estado__in=estados.EDITABLES).values_list('concurso_id', flat=True)
     concursos_disponibles = concursos_activos.exclude(
         id__in=concursos_aplicados
     )
@@ -398,9 +367,10 @@ def admin_stats(request):
         return Response({'error': 'No autorizado'}, status=403)
     
     from django.db.models import Q
-    postulacion_stats = Postulacion.objects.aggregate(
+    # Drafts aren't submitted yet, so the reviewer's panel doesn't count them
+    postulacion_stats = Postulacion.objects.exclude(estado=estados.BORRADOR).aggregate(
         total=Count('id'),
-        pendientes=Count('id', filter=Q(estado='enviada')),
+        pendientes=Count('id', filter=Q(estado=estados.ENVIADA)),
     )
     stats = {
         'totalConcursos': Concurso.objects.count(),

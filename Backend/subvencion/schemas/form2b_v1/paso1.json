@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "titulo": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "pregunta1": {
+      "type": "string",
+      "maxLength": 10000
+    },
+    "pregunta2": {
+      "type": "string",
+      "maxLength": 10000
+    },
+    "pregunta3": {
+      "type": "string",
+      "maxLength": 10000
+    },
+    "pregunta4": {
+      "type": "string",
+      "maxLength": 10000
+    },
+    "informacionRelevante": {
+      "type": "string",
+      "maxLength": 10000
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "titulo",
+    "pregunta1",
+    "pregunta2",
+    "pregunta3",
+    "pregunta4"
+  ],
+  "title": "F-2.B Paso 1: Título y diagnóstico"
+}

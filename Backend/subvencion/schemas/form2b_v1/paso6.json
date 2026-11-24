@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "concurso_id": {
+      "type": [
+        "string",
+        "integer",
+        "null"
+      ],
+      "description": "Copia del concurso que guarda el frontend"
+    },
+    "resultados": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "properties": {
+          "resultado": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "nivelExito": {
+            "type": [
+              "string",
+              "integer",
+              "number"
+            ],
+            "maxLength": 10
+          },
+          "mediosVerificacion": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "resultados"
+  ],
+  "title": "F-2.B Paso 6: Resultados esperados"
+}

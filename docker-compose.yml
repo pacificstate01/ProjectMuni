@@ -97,27 +97,28 @@ services:
       - interna
     logging: *default-logging
 
-  # Copies the MinIO bucket to ./backups/minio. Only runs on demand:
-  #   docker compose --profile backup run --rm backup   (see scripts/backup.sh)
+  # Copies the MinIO bucket into a backup point (backups/puntos/<DESTINO>/minio).
+  # Only runs on demand, from scripts/backup.sh (which sets DESTINO and the user).
   backup:
     image: cgr.dev/chainguard/minio-client:latest-dev
     profiles: [ "backup" ]
     volumes:
       - ./backups:/backups
     entrypoint: >
-      /bin/sh -c " /usr/bin/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} && /usr/bin/mc mirror --overwrite myminio/${MINIO_BUCKET_NAME:-muni-storage} /backups/minio "
+      /bin/sh -c " test -n \"$$DESTINO\" && /usr/bin/mc -C /tmp/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} && /usr/bin/mc -C /tmp/mc mirror --overwrite --remove myminio/${MINIO_BUCKET_NAME:-muni-storage} /backups/puntos/$$DESTINO/minio "
     networks:
       - interna
     logging: *default-logging
 
-  # Puts ./backups/minio back into the bucket. Only runs on demand (see scripts/restaurar.sh)
+  # Leaves the bucket identical to a backup point (backups/puntos/<ORIGEN>/minio):
+  # restores missing/changed files and deletes later ones. Only runs on demand (scripts/restore.sh)
   restore-files:
     image: cgr.dev/chainguard/minio-client:latest-dev
     profiles: [ "restore" ]
     volumes:
-      - ./backups/minio:/backups/minio:ro
+      - ./backups/puntos:/backups/puntos:ro
     entrypoint: >
-      /bin/sh -c " /usr/bin/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} && /usr/bin/mc mb myminio/${MINIO_BUCKET_NAME:-muni-storage} --ignore-existing && /usr/bin/mc mirror --overwrite /backups/minio myminio/${MINIO_BUCKET_NAME:-muni-storage} "
+      /bin/sh -c " test -n \"$$ORIGEN\" && /usr/bin/mc -C /tmp/mc alias set myminio http://minio:9000 ${MINIO_ACCESS_KEY} ${MINIO_SECRET_KEY} && /usr/bin/mc -C /tmp/mc mb myminio/${MINIO_BUCKET_NAME:-muni-storage} --ignore-existing && /usr/bin/mc -C /tmp/mc mirror --overwrite --remove /backups/puntos/$$ORIGEN/minio myminio/${MINIO_BUCKET_NAME:-muni-storage} "
     networks:
       - interna
     logging: *default-logging

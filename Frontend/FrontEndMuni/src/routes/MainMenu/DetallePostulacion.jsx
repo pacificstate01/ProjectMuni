@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
+import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import api, { formsAPI } from "../../services/api";
+import { etiquetaEstado } from "../../constants/estados";
 
 const DetallePostulacion = () => {
   const { concursoId } = useParams();
@@ -206,7 +208,7 @@ const DetallePostulacion = () => {
         <div className="bg-blue-50 border border-blue-100 p-4 rounded-lg flex justify-between items-center">
             <div>
                 <p className="text-xs text-blue-600 font-bold uppercase">Estado</p>
-                <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-800 uppercase">{formData.estado}</span>
+                <span className="px-2 py-0.5 rounded text-xs font-medium bg-gray-200 text-gray-800 uppercase">{etiquetaEstado(formData.postulacion_estado)}</span>
             </div>
             <div className="text-right">
                 <p className="text-xs text-blue-600 font-bold uppercase">Actualizado</p>
@@ -277,6 +279,7 @@ const DetallePostulacion = () => {
                     <div>
                         <h1 className="text-xl sm:text-2xl font-bold leading-tight">{concurso?.nombre || "Cargando Concurso..."}</h1>
                         <p className="text-blue-200 text-sm mt-1 font-medium">ID Concurso: {concursoId}</p>
+                        {concurso?.estado && <div className="mt-2"><EstadoConcursoBadge estado={concurso.estado} prefijo="Concurso: " /></div>}
                     </div>
                 </div>
                 
@@ -286,6 +289,8 @@ const DetallePostulacion = () => {
                 </button>
             </div>
         </div>
+
+        <AvisoConcursoCerrado estado={concurso?.estado} />
 
         {errorMsg && (
           <div className="bg-red-50 text-red-600 p-4 mb-6 rounded-xl border border-red-200 flex items-center shadow-sm">
