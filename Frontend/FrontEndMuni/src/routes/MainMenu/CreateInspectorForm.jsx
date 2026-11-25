@@ -452,8 +452,8 @@ const CreateInspectorForm = () => {
               </ul>
             </div>
 
-            {/* Only show "Puede crear más inspectores" for Super Admin */}
-            {isSuperAdmin && (
+            {/* The Inspector-Jefe can create other Inspectores-Jefe, like the Super Admin */}
+            {(isSuperAdmin || adminUser?.can_create_admins) && (
               <div className="flex items-start space-x-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
                 <input
                   type="checkbox"
@@ -465,10 +465,10 @@ const CreateInspectorForm = () => {
                 />
                 <div>
                   <label className="block text-sm font-medium text-gray-700">
-                    Puede crear más inspectores
+                    Es Inspector-Jefe (administrador)
                   </label>
                   <p className="text-sm text-gray-500 mt-1">
-                    Este inspector tendrá permisos para crear otros inspectores en el sistema (solo Super Admin puede otorgar este permiso)
+                    Podrá crear y gestionar cuentas de Inspectores y de otros Inspectores-Jefe, anular postulaciones y eliminar concursos sin postulaciones.
                   </p>
                 </div>
               </div>

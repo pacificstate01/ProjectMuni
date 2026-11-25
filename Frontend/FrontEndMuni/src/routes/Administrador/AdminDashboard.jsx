@@ -662,7 +662,9 @@ const AdminDashboard = () => {
 
                           // Check if the current user has permission to modify this inspector
                           const canModify =
-                            adminUser?.is_superuser && !isCurrentUser;
+                            !isCurrentUser &&
+                            (adminUser?.is_superuser ||
+                              (adminUser?.can_create_admins && !inspector.is_superuser));
 
                           return (
                             <div
@@ -713,7 +715,7 @@ const AdminDashboard = () => {
 
                                 {/* Action Buttons */}
                                 <div className="flex items-center">
-                                  {/* BUTTON ONLY RENDERS IF SUPER ADMIN */}
+                                  {/* Super Admin: everyone. Inspector-Jefe: everyone but the Super Admin */}
                                   {canModify ? (
                                     <button
                                       onClick={() =>

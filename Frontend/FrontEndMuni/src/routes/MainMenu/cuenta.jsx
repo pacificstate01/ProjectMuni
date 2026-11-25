@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../../context/authContext';
 import { authAPI } from '../../services/api';
+import { REQUISITOS_PASSWORD } from '../../utils/formHelpers';
 
 const Cuenta = () => {
   const navigate = useNavigate();
@@ -26,13 +27,7 @@ const Cuenta = () => {
   const [errorMessage, setErrorMessage] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const passwordRequirements = [
-    "Mínimo 8 caracteres",
-    "Al menos una letra mayúscula",
-    "Al menos una letra minúscula",
-    "Al menos un número",
-    "Al menos un carácter especial (!@#$%^&*)"
-  ];
+  const passwordRequirements = REQUISITOS_PASSWORD.map((req) => req.texto);
 
   useEffect(() => {
     if (user) {
@@ -123,8 +118,9 @@ const Cuenta = () => {
           return;
         }
 
-        if (formData.nuevaClave.length < 6) {
-          setErrorMessage("La nueva contraseña debe tener al menos 6 caracteres");
+        const faltantes = REQUISITOS_PASSWORD.filter((req) => !req.cumple(formData.nuevaClave));
+        if (faltantes.length > 0) {
+          setErrorMessage(`La nueva contraseña debe tener: ${faltantes.map((req) => req.texto.toLowerCase()).join(", ")}.`);
           setLoading(false);
           return;
         }

@@ -1,6 +1,39 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
 import { authAPI } from "../services/api";
+import { REQUISITOS_PASSWORD } from "../utils/formHelpers";
+
+const PasswordInput = ({ id, label, value, onChange, disabled }) => {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="mb-4">
+      <label htmlFor={id} className="block text-gray-700 text-sm font-bold mb-2">
+        {label}
+      </label>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? "text" : "password"}
+          autoComplete="new-password"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          disabled={disabled}
+          className="border border-gray-300 rounded w-full py-3 pl-4 pr-12 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500"
+        />
+        <button
+          type="button"
+          onClick={() => setVisible(!visible)}
+          disabled={disabled}
+          aria-label={visible ? "Ocultar contraseña" : "Mostrar contraseña"}
+          className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
+        >
+          {visible ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
+        </button>
+      </div>
+    </div>
+  );
+};
 
 // Step 2 of password recovery: the link from the email lands here
 const RestablecerPassword = () => {
@@ -13,8 +46,9 @@ const RestablecerPassword = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (password.length < 8) {
-      setError("La contraseña debe tener al menos 8 caracteres.");
+    const faltantes = REQUISITOS_PASSWORD.filter((req) => !req.cumple(password)).map((req) => req.texto.toLowerCase());
+    if (faltantes.length > 0) {
+      setError(`La contraseña debe tener: ${faltantes.join(", ")}.`);
       return;
     }
     if (password !== confirm) {
@@ -33,9 +67,6 @@ const RestablecerPassword = () => {
     }
   };
 
-  const inputClass =
-    "border border-gray-300 rounded w-full py-3 px-4 text-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-500";
-
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
       <div className="w-full max-w-md bg-white rounded-xl shadow-lg p-8">
@@ -51,33 +82,16 @@ const RestablecerPassword = () => {
           </>
         ) : (
           <form onSubmit={handleSubmit}>
-            <p className="text-gray-600 mb-6">
-              Use al menos 8 caracteres, sin que sea solo números ni una contraseña común.
-            </p>
-            <label htmlFor="password" className="block text-gray-700 text-sm font-bold mb-2">
-              Nueva contraseña
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={loading}
-              className={inputClass}
-            />
-            <label htmlFor="confirm" className="block text-gray-700 text-sm font-bold mb-2 mt-4">
-              Repetir contraseña
-            </label>
-            <input
-              id="confirm"
-              type="password"
-              autoComplete="new-password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              disabled={loading}
-              className={inputClass}
-            />
+            <PasswordInput id="password" label="Nueva contraseña" value={password} onChange={setPassword} disabled={loading} />
+            <PasswordInput id="confirm" label="Repetir contraseña" value={confirm} onChange={setConfirm} disabled={loading} />
+            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+              <h2 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h2>
+              <ul className="text-xs text-blue-700 space-y-1">
+                {REQUISITOS_PASSWORD.map((req) => (
+                  <li key={req.texto} className={req.cumple(password) ? "text-green-600" : ""}>✓ {req.texto}</li>
+                ))}
+              </ul>
+            </div>
             {error && (
               <p className="text-red-500 text-sm mt-3">
                 {error}{" "}

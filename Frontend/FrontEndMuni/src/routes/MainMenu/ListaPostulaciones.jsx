@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { EstadoConcursoBadge } from "../../components/EstadoConcurso";
 import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
+import PlazoSubsanacion from "../../components/PlazoSubsanacion";
 import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado, estadoFormulario, esBorradorSinGuardar } from "../../constants/estados";
 
 // UI-only states for concursos without a postulación yet (not postulación states)
@@ -161,7 +162,9 @@ const ListaPostulaciones = () => {
             }
             postulacionesMap[String(p.concurso)] = {
               codigo_folio: p.codigo_folio || null,
-              estado_real: p.estado || ESTADOS.BORRADOR
+              estado_real: p.estado || ESTADOS.BORRADOR,
+              fecha_limite: p.fecha_limite_subsanacion,
+              dias_restantes: p.dias_restantes_subsanacion,
             };
           });
         }
@@ -270,6 +273,8 @@ const ListaPostulaciones = () => {
           total_forms:
             formsForConcurso.form2a.length + formsForConcurso.form2b.length,
           codigo_folio: postMeta?.codigo_folio || null,
+          fecha_limite: postMeta?.fecha_limite || null,
+          dias_restantes: postMeta?.dias_restantes,
         };
       });
 
@@ -767,6 +772,11 @@ const ListaPostulaciones = () => {
                             <div className="mb-4">
                               <EstadoConcursoBadge estado={item.concurso_info?.estado} prefijo="Concurso: " />
                             </div>
+                            <PlazoSubsanacion
+                              fechaLimite={item.fecha_limite}
+                              diasRestantes={item.dias_restantes}
+                              className="mb-4"
+                            />
 
                             <div className="flex space-x-3 bg-gray-50 rounded-lg p-3 border border-gray-100">
                               <div className="flex items-center gap-1.5 flex-1">
