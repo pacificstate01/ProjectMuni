@@ -1387,6 +1387,37 @@ class ColumnasPromovidasTestCase(TestCase):
         p.refresh_from_db()
         self.assertEqual((p.nombre_institucion, p.rut_institucion, p.monto_solicitado), ('Otro nombre', '', None))
 
+    def test_exportaciones_respetan_los_mismos_filtros_que_el_tablero(self):
+        import csv
+        import io
+        from datetime import datetime
+        from openpyxl import load_workbook
+        concurso = Concurso.objects.create(
+            nombre='Filtros', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10))
+        # Local time: the last moment of one day and the first of the next one
+        tz = timezone.get_current_timezone()
+        fechas = [datetime(2025, 3, 10, 23, 59, 59, 500000, tzinfo=tz),
+                  datetime(2025, 3, 11, 0, 0, tzinfo=tz), datetime(2026, 1, 5, 12, 0, tzinfo=tz)]
+        for n, fecha in enumerate(fechas):
+            vecino = User.objects.create_user(username=f'vx{n}', email=f'vx{n}@example.com', password='x', rut=f'77{n}')
+            postulacion, _ = Postulacion.iniciar(vecino, concurso)
+            Postulacion.objects.filter(pk=postulacion.pk).update(fecha_creacion=fecha)
+        self.client.force_authenticate(self.inspector)
+        for filtros, esperado in (
+            ({}, 3), ({'fecha_desde': '2099-01-01'}, 0), ({'fecha_hasta': '2025-03-10'}, 1),
+            ({'fecha_desde': '2025-03-11'}, 2), ({'fecha_desde': '2025-03-10', 'fecha_hasta': '2025-03-11'}, 2),
+            ({'years': '2025'}, 2), ({'years': '2025', 'fecha_desde': '2025-03-11'}, 1), ({'estados': 'admisible'}, 0),
+        ):
+            with self.subTest(filtros=filtros):
+                params = {'concurso': concurso.id, **filtros}
+                tablero = self.client.get('/api/analytics/dashboard/', params).data['total_postulaciones']
+                texto = self.client.get('/api/analytics/export/csv/', params).content.decode('utf-8')
+                filas_csv = len(list(csv.reader(io.StringIO(texto)))) - 1
+                excel = self.client.get('/api/analytics/export/excel/', params).content
+                filas_excel = load_workbook(io.BytesIO(excel)).active.max_row - 1
+                self.assertEqual((tablero, filas_csv, filas_excel), (esperado,) * 3)
+
     def test_busqueda_y_exportacion_usan_las_columnas(self):
         import csv, io
         p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA,

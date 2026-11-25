@@ -60,7 +60,7 @@ def create_admin():
     password = os.getenv('ADMIN_PASSWORD')
     generated = not password
     if generated:
-        password = secrets.token_urlsafe(16)
+        password = secrets.token_urlsafe(16) + 'aA1@'  # always meets the password policy
     validate_password(password)
 
     admin = CustomUser.objects.create_superuser(username=email, email=email, password=password)

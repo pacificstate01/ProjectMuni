@@ -36,7 +36,8 @@ Sistema web de postulación a subvenciones municipales. Las organizaciones postu
 |---|---|
 | Postulante | Crear, editar y enviar sus postulaciones, y corregirlas si se le pide |
 | Revisor (inspector) | Crear y editar concursos, revisar postulaciones, pedir correcciones y dictaminar |
-| Inspector-Jefe | Lo anterior, más crear inspectores, anular postulaciones y borrar concursos sin postulaciones |
+| Inspector-Jefe (administrador) | Lo anterior, más crear inspectores y otros Inspectores-Jefe, activar o deshabilitar sus cuentas, anular postulaciones y borrar concursos sin postulaciones |
+| Superadmin | Lo mismo que el Inspector-Jefe, que no puede deshabilitarlo. Es la cuenta de respaldo técnico |
 
 Los postulantes entran por `/` y el personal municipal por `/admin`, con su correo.
 

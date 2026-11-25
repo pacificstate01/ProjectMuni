@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../../services/api";
+import PlazoSubsanacion from '../../components/PlazoSubsanacion';
 import { ESTADOS, EDITABLES, esBorradorSinGuardar, etiquetaEstado, estadoFormulario } from '../../constants/estados';
 
 import { formsAPI, postulacionAPI } from "../../services/api"; 
@@ -240,6 +241,11 @@ const PostularMainPage = () => {
                     }
                 </p>
                 
+                <PlazoSubsanacion
+                    fechaLimite={existingPostulacion.fecha_limite_subsanacion}
+                    diasRestantes={existingPostulacion.dias_restantes_subsanacion}
+                    className="mt-2"
+                />
                 {[ESTADOS.REQUIERE_SUBSANACION, ESTADOS.NO_ADMISIBLE, ESTADOS.ANULADA].includes(existingPostulacion.estado) && existingPostulacion.comentarios_admin && (
                     <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
                         <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del Inspector:</p>

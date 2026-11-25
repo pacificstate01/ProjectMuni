@@ -52,9 +52,9 @@ def _get_date_filters(request, prefix=''):
     years_param = request.query_params.get('years')
     
     if fecha_desde:
-        filters[f'{prefix}fecha_creacion__gte'] = fecha_desde + ' 00:00:00'
+        filters[f'{prefix}fecha_creacion__date__gte'] = fecha_desde
     if fecha_hasta:
-        filters[f'{prefix}fecha_creacion__lte'] = fecha_hasta + ' 23:59:59'
+        filters[f'{prefix}fecha_creacion__date__lte'] = fecha_hasta
     if years_param:
         years_list = [y.strip() for y in years_param.split(',') if y.strip()]
         if years_list:
@@ -357,29 +357,13 @@ def form_insights(request):
 def export_csv(request):
     """
     Export postulaciones as a CSV file.
-    Optional query params: ?concurso=ID&estado=STATUS
+    Optional query params: ?concurso=ID&estados=A,B&years=2026&fecha_desde=YYYY-MM-DD&fecha_hasta=YYYY-MM-DD
     """
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
 
-    queryset = Postulacion.objects.select_related('usuario', 'concurso').all()
-
-    # Optional filters
-    concurso_id = request.query_params.get('concurso')
-    estados_param = request.query_params.get('estados')
-    years_param = request.query_params.get('years')
-
-    if concurso_id:
-        queryset = queryset.filter(concurso_id=concurso_id)
-    if estados_param:
-        estados_list = [e.strip() for e in estados_param.split(',') if e.strip()]
-        if estados_list:
-            queryset = queryset.filter(estado__in=estados_list)
-    if years_param:
-        years_list = [y.strip() for y in years_param.split(',') if y.strip()]
-        if years_list:
-            queryset = queryset.filter(fecha_creacion__year__in=years_list)
-
+    # Same filters as the dashboard, so the file matches what is on screen
+    queryset = _filter_postulaciones(Postulacion.objects.select_related('usuario', 'concurso'), request)
     queryset = queryset.order_by('-fecha_creacion')
 
     # Build CSV response
@@ -428,7 +412,7 @@ def export_csv(request):
 def export_excel(request):
     """
     Export postulaciones as an Excel (XLSX) file with styled headers.
-    Optional query params: ?concurso=ID&estado=STATUS&fecha_desde=YYYY-MM-DD&fecha_hasta=YYYY-MM-DD
+    Optional query params: ?concurso=ID&estados=A,B&years=2026&fecha_desde=YYYY-MM-DD&fecha_hasta=YYYY-MM-DD
     """
     if not _is_admin(request.user):
         return Response({'error': 'No autorizado'}, status=403)
@@ -439,30 +423,8 @@ def export_excel(request):
     except ImportError:
         return Response({'error': 'openpyxl no instalado'}, status=500)
 
-    queryset = Postulacion.objects.select_related('usuario', 'concurso').all()
-
-    # Multi-filter support
-    concurso_id = request.query_params.get('concurso')
-    estados_param = request.query_params.get('estados')
-    years_param = request.query_params.get('years')
-    fecha_desde = request.query_params.get('fecha_desde')
-    fecha_hasta = request.query_params.get('fecha_hasta')
-
-    if concurso_id:
-        queryset = queryset.filter(concurso_id=concurso_id)
-    if estados_param:
-        estados_list = [e.strip() for e in estados_param.split(',') if e.strip()]
-        if estados_list:
-            queryset = queryset.filter(estado__in=estados_list)
-    if years_param:
-        years_list = [y.strip() for y in years_param.split(',') if y.strip()]
-        if years_list:
-            queryset = queryset.filter(fecha_creacion__year__in=years_list)
-    if fecha_desde:
-        queryset = queryset.filter(fecha_creacion__date__gte=fecha_desde)
-    if fecha_hasta:
-        queryset = queryset.filter(fecha_creacion__date__lte=fecha_hasta)
-
+    # Same filters as the dashboard, so the file matches what is on screen
+    queryset = _filter_postulaciones(Postulacion.objects.select_related('usuario', 'concurso'), request)
     queryset = queryset.order_by('-fecha_creacion')
 
     # Create workbook

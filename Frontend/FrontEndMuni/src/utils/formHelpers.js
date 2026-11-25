@@ -128,3 +128,12 @@ export const errorFormatoArchivo = (file) =>
   /\.(pdf|jpe?g|png)$/i.test(file.name)
     ? null
     : `El archivo "${file.name}" no está permitido. Solo se aceptan PDF, JPG o PNG.`;
+
+// Same password requirements shown when creating an account (routes/register.jsx)
+export const REQUISITOS_PASSWORD = [
+  { texto: "Al menos 8 caracteres", cumple: (p) => p.length >= 8 },
+  { texto: "Al menos una letra minúscula", cumple: (p) => /[a-z]/.test(p) },
+  { texto: "Al menos una letra mayúscula", cumple: (p) => /[A-Z]/.test(p) },
+  { texto: "Al menos un número", cumple: (p) => /\d/.test(p) },
+  { texto: "Al menos un carácter especial (@$!%*?&)", cumple: (p) => /[@$!%*?&]/.test(p) },
+];
