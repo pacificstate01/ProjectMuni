@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 # Models & Serializers
 from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
 from .models import Concurso, Postulacion
+from .filtros import PostulacionFilter
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
 from . import estados
@@ -132,7 +133,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = PostulacionSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
-    filterset_fields = ['estado', 'concurso', 'form2a_completado', 'form2b_completado']
+    filterset_class = PostulacionFilter  # estado, concurso, fecha_desde / fecha_hasta...
     # ?search= uses the columns promoted from the forms' JSON, never the JSON itself
     search_fields = ['codigo_folio', 'nombre_institucion', 'rut_institucion', 'titulo_proyecto', 'usuario__email']
     
@@ -151,6 +152,19 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
 
         # Regular users only see their own
         return qs.filter(usuario=user)
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        user = request.user
+        if (user.is_superuser or user.can_create_admins or user.is_inspector) and isinstance(response.data, dict):
+            # Per-estado totals with the same filters (concurso, dates, search) except
+            # the estado itself, for the panel's cards: they count every page.
+            params = request.query_params.copy()
+            params.pop('estado', None)
+            base = PostulacionFilter(params, queryset=self.get_queryset(), request=request).qs
+            base = filters.SearchFilter().filter_queryset(request, base, self)
+            response.data['conteo_estados'] = dict(base.order_by().values_list('estado').annotate(total=Count('id')))
+        return response
 
     # --- ACTION: START (the applicant picks a concurso) ---
     @action(detail=False, methods=['post'])

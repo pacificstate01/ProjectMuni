@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import { ESTADOS, ANULABLES, etiquetaEstado, anularConMotivo } from "../../constants/estados";
 import Swal from '../../utils/swal';
+import CampoFecha from "../../components/forms/CampoFecha";
 import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 const AdminDashboard = () => {
@@ -15,12 +16,93 @@ const AdminDashboard = () => {
   const [statusFilter, setStatusFilter] = useState('all');
   const [concursoStatusFilter, setConcursoStatusFilter] = useState('all');
   const [folioFilter, setFolioFilter] = useState("");
+  // Postulaciones tab: filters, totals and pagination come from the server
+  const [busqueda, setBusqueda] = useState("");
+  const [filtroConcurso, setFiltroConcurso] = useState("");
+  const [fechaDesde, setFechaDesde] = useState("");
+  const [fechaHasta, setFechaHasta] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const [totalPostulaciones, setTotalPostulaciones] = useState(0);
+  const [conteoEstados, setConteoEstados] = useState({});
+  const [opcionesConcursos, setOpcionesConcursos] = useState([]);
+  const [cargandoPostulaciones, setCargandoPostulaciones] = useState(false);
+  const ultimaConsulta = useRef(0);
+  const POR_PAGINA = 50;
+  const totalPaginas = Math.max(1, Math.ceil(totalPostulaciones / POR_PAGINA));
+  const hayFiltros = statusFilter !== 'all' || Boolean(filtroConcurso || fechaDesde || fechaHasta || busqueda);
 
   const adminUser = JSON.parse(localStorage.getItem("admin_user"));
 
   useEffect(() => {
-    loadDashboardData();
+    if (activeTab !== "postulaciones") loadDashboardData();
   }, [activeTab]);
+
+  // The folio search waits for the user to stop typing
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setBusqueda(folioFilter.trim());
+      setPagina(1);
+    }, 400);
+    return () => clearTimeout(t);
+  }, [folioFilter]);
+
+  useEffect(() => {
+    if (activeTab === "postulaciones") cargarPostulaciones();
+  }, [activeTab, statusFilter, filtroConcurso, fechaDesde, fechaHasta, busqueda, pagina]);
+
+  useEffect(() => {
+    if (activeTab !== "postulaciones" || opcionesConcursos.length > 0) return;
+    adminAPI.getConcursos()
+      .then((data) => setOpcionesConcursos(Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []))
+      .catch(() => setOpcionesConcursos([]));
+  }, [activeTab]);
+
+  const cargarPostulaciones = async () => {
+    const consulta = ++ultimaConsulta.current;
+    const params = { page: pagina };
+    if (statusFilter !== 'all') params.estado = statusFilter;
+    if (filtroConcurso) params.concurso = filtroConcurso;
+    if (fechaDesde) params.fecha_desde = fechaDesde;
+    if (fechaHasta) params.fecha_hasta = fechaHasta;
+    if (busqueda) params.search = busqueda;
+    setCargandoPostulaciones(true);
+    try {
+      const data = await adminAPI.getPostulaciones(params);
+      if (consulta !== ultimaConsulta.current) return; // a newer search already answered
+      setPostulaciones(Array.isArray(data?.results) ? data.results : []);
+      setTotalPostulaciones(data?.count || 0);
+      setConteoEstados(data?.conteo_estados || {});
+    } catch (error) {
+      if (consulta !== ultimaConsulta.current) return;
+      // A page left empty by a change (e.g. after annulling) goes back to the first one
+      if (error.response?.status === 404 && pagina > 1) {
+        setPagina(1);
+        return;
+      }
+      console.error("Error loading postulaciones:", error);
+      setPostulaciones([]);
+      setTotalPostulaciones(0);
+      setConteoEstados({});
+    } finally {
+      if (consulta === ultimaConsulta.current) setCargandoPostulaciones(false);
+    }
+  };
+
+  // Every filter change goes back to the first page
+  const cambiarFiltro = (setter) => (valor) => {
+    setter(valor);
+    setPagina(1);
+  };
+
+  const limpiarFiltros = () => {
+    setStatusFilter('all');
+    setFiltroConcurso("");
+    setFechaDesde("");
+    setFechaHasta("");
+    setFolioFilter("");
+    setBusqueda("");
+    setPagina(1);
+  };
 
   const loadDashboardData = async () => {
     setLoading(true);
@@ -38,28 +120,6 @@ const AdminDashboard = () => {
             setConcursos(data);
           } catch {
             setConcursos([]);
-          }
-          break;
-        case "postulaciones":
-          try {
-            const response = await adminAPI.getPostulaciones();
-
-
-            let data = [];
-
-            // CASE 1: Pagination (The data is inside .results)
-            if (response.results && Array.isArray(response.results)) {
-              data = response.results;
-            }
-            // CASE 2: Flat Array (No pagination)
-            else if (Array.isArray(response)) {
-              data = response;
-            }
-
-            setPostulaciones(data);
-          } catch (error) {
-            console.error("Error loading postulaciones:", error);
-            setPostulaciones([]);
           }
           break;
         case "inspectors":
@@ -505,7 +565,7 @@ const AdminDashboard = () => {
                       { key: ESTADOS.NO_ADMISIBLE, label: etiquetaEstado(ESTADOS.NO_ADMISIBLE), baseColor: 'red' },
                       { key: ESTADOS.ANULADA, label: etiquetaEstado(ESTADOS.ANULADA), baseColor: 'gray' },
                     ].map((card) => {
-                      const count = postulaciones.filter((p) => p.estado === card.key).length;
+                      const count = conteoEstados[card.key] || 0;
                       
                       const isActive = statusFilter === card.key;
                       const baseColor = card.baseColor;
@@ -518,7 +578,7 @@ const AdminDashboard = () => {
                       return (
                         <div
                           key={card.key}
-                          onClick={() => setStatusFilter(isActive ? 'all' : card.key)}
+                          onClick={() => cambiarFiltro(setStatusFilter)(isActive ? 'all' : card.key)}
                           className={cardClass}
                           title={card.label}
                         >
@@ -529,37 +589,63 @@ const AdminDashboard = () => {
                     })}
                   </div>
 
-                  {/* Folio Search */}
-                  <div className="mb-6">
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Buscar por N° Folio
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ej: PO260001"
-                      value={folioFilter}
-                      onChange={(e) => setFolioFilter(e.target.value)}
-                      className="w-full md:w-1/3 border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                  {/* Filters (applied by the server, also to the cards' totals) */}
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-3">
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Concurso</label>
+                      <select
+                        value={filtroConcurso}
+                        onChange={(e) => cambiarFiltro(setFiltroConcurso)(e.target.value)}
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      >
+                        <option value="">Todos los concursos</option>
+                        {opcionesConcursos.map((c) => (
+                          <option key={c.id} value={c.id}>{c.nombre}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Enviada desde</label>
+                      <CampoFecha value={fechaDesde} onChange={(valor) => cambiarFiltro(setFechaDesde)(valor || "")}
+                        max={fechaHasta || undefined} ariaLabel="Enviada desde"
+                        inputClassName="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Enviada hasta</label>
+                      <CampoFecha value={fechaHasta} onChange={(valor) => cambiarFiltro(setFechaHasta)(valor || "")}
+                        min={fechaDesde || undefined} ariaLabel="Enviada hasta"
+                        inputClassName="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">Buscar</label>
+                      <input
+                        type="text"
+                        placeholder="Folio, institución, RUT o correo"
+                        value={folioFilter}
+                        onChange={(e) => setFolioFilter(e.target.value)}
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between mb-6 text-sm text-gray-600">
+                    <span>
+                      {totalPostulaciones} {totalPostulaciones === 1 ? "postulación" : "postulaciones"}
+                      {hayFiltros ? " con los filtros aplicados" : ""}
+                    </span>
+                    {hayFiltros && (
+                      <button onClick={limpiarFiltros} className="text-blue-600 hover:text-blue-800 font-medium">
+                        Limpiar filtros
+                      </button>
+                    )}
                   </div>
 
-                  {postulaciones.filter((p) => {
-                    const matchesStatus = statusFilter === 'all' || p.estado === statusFilter;
-                    const matchesFolio = folioFilter.trim() === "" || 
-                                         (p.codigo_folio && p.codigo_folio.toLowerCase().includes(folioFilter.toLowerCase().trim()));
-                    return matchesStatus && matchesFolio;
-                  }).length === 0 ? (
+                  {postulaciones.length === 0 ? (
                     <p className="text-center text-gray-500 py-8">
-                      No hay postulaciones {statusFilter !== 'all' ? 'con este filtro' : 'para revisar'}
+                      No hay postulaciones {hayFiltros ? 'con estos filtros' : 'para revisar'}
                     </p>
                   ) : (
-                    <div className="space-y-4">
-                      {postulaciones.filter((p) => {
-                        const matchesStatus = statusFilter === 'all' || p.estado === statusFilter;
-                        const matchesFolio = folioFilter.trim() === "" || 
-                                             (p.codigo_folio && p.codigo_folio.toLowerCase().includes(folioFilter.toLowerCase().trim()));
-                        return matchesStatus && matchesFolio;
-                      }).map((postulacion) => (
+                    <div className={`space-y-4 transition-opacity ${cargandoPostulaciones ? "opacity-50" : ""}`}>
+                      {postulaciones.map((postulacion) => (
                         <div
                           key={postulacion.id}
                           className="border border-gray-200 rounded-lg p-4 hover:bg-gray-50"
@@ -603,7 +689,7 @@ const AdminDashboard = () => {
                                 ANULABLES.includes(postulacion.estado) && (
                                 <button
                                   onClick={async () => {
-                                    if (await anularConMotivo(Swal, adminAPI, postulacion.id)) loadDashboardData();
+                                    if (await anularConMotivo(Swal, adminAPI, postulacion.id)) cargarPostulaciones();
                                   }}
                                   className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-2 rounded text-sm"
                                   title="Solo el Inspector Jefe"
@@ -623,6 +709,26 @@ const AdminDashboard = () => {
                           </div>
                         </div>
                       ))}
+                    </div>
+                  )}
+
+                  {totalPaginas > 1 && (
+                    <div className="flex items-center justify-center gap-4 mt-6">
+                      <button
+                        onClick={() => setPagina((n) => Math.max(1, n - 1))}
+                        disabled={pagina <= 1 || cargandoPostulaciones}
+                        className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Anterior
+                      </button>
+                      <span className="text-sm text-gray-600">Página {pagina} de {totalPaginas}</span>
+                      <button
+                        onClick={() => setPagina((n) => Math.min(totalPaginas, n + 1))}
+                        disabled={pagina >= totalPaginas || cargandoPostulaciones}
+                        className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        Siguiente
+                      </button>
                     </div>
                   )}
                 </div>

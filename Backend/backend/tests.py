@@ -1853,3 +1853,65 @@ class ListadoDelPanelTestCase(TestCase):
         data = client.get('/api/postulaciones/').data
         recibidos = [p['id'] for p in data.get('results', data)]
         self.assertEqual(recibidos, [pid for _, pid in sorted(ids, reverse=True)])
+
+    def test_filtros_por_concurso_fechas_y_folio_con_conteo_por_estado(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from rest_framework.test import APIClient
+        santiago = ZoneInfo('America/Santiago')
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        inspector.is_inspector = True
+        inspector.save()
+        c1 = Concurso.objects.create(nombre='C1', descripcion='d', estado='activo')
+        c2 = Concurso.objects.create(nombre='C2', descripcion='d', estado='activo')
+        filas = [  # (concurso, estado, local submission time)
+            (c1, estados.ENVIADA, datetime(2027, 3, 1, 0, 30, tzinfo=santiago)),     # first minutes of the day
+            (c1, estados.ADMISIBLE, datetime(2027, 3, 5, 23, 50, tzinfo=santiago)),  # last minutes of the day
+            (c1, estados.ENVIADA, datetime(2027, 3, 10, 12, 0, tzinfo=santiago)),
+            (c2, estados.ENVIADA, datetime(2027, 3, 5, 12, 0, tzinfo=santiago)),
+        ]
+        ps = []
+        for i, (concurso, estado, envio) in enumerate(filas):
+            u = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password='x')
+            ps.append(crear_postulacion(u, concurso, estado=estado, fecha_envio=envio)[0])
+        client = APIClient()
+        client.force_authenticate(inspector)
+
+        def pedir(**params):
+            data = client.get('/api/postulaciones/', params).data
+            return sorted(p['id'] for p in data['results']), data['conteo_estados'], data['count']
+
+        ids, conteo, total = pedir(concurso=c1.id)
+        self.assertEqual((ids, total), (sorted(p.id for p in ps[:3]), 3))
+        self.assertEqual(conteo, {estados.ENVIADA: 2, estados.ADMISIBLE: 1})
+        # Inclusive local days, at both ends
+        ids, _, _ = pedir(concurso=c1.id, fecha_desde='2027-03-01', fecha_hasta='2027-03-05')
+        self.assertEqual(ids, sorted([ps[0].id, ps[1].id]))
+        ids, _, _ = pedir(fecha_desde='2027-03-05', fecha_hasta='2027-03-05')
+        self.assertEqual(ids, sorted([ps[1].id, ps[3].id]))
+        # The estado filters the list but not the cards' totals
+        ids, conteo, total = pedir(concurso=c1.id, estado=estados.ENVIADA)
+        self.assertEqual((len(ids), total), (2, 2))
+        self.assertEqual(conteo, {estados.ENVIADA: 2, estados.ADMISIBLE: 1})
+        # Folio search goes to the server, also for the totals
+        ids, conteo, _ = pedir(search=ps[2].codigo_folio)
+        self.assertEqual((ids, conteo), ([ps[2].id], {estados.ENVIADA: 1}))
+        # An invalid date is a clear 400, not a silent full list
+        self.assertEqual(client.get('/api/postulaciones/', {'fecha_desde': '05-03-2027'}).status_code, 400)
+
+    def test_paginado_en_el_servidor(self):
+        from rest_framework.test import APIClient
+        inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3')
+        inspector.is_inspector = True
+        inspector.save()
+        concurso = Concurso.objects.create(nombre='C', descripcion='d', estado='activo')
+        for i in range(52):
+            u = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password='x')
+            crear_postulacion(u, concurso, estado=estados.ENVIADA, fecha_envio=timezone.now())
+        client = APIClient()
+        client.force_authenticate(inspector)
+        primera = client.get('/api/postulaciones/').data
+        segunda = client.get('/api/postulaciones/', {'page': 2}).data
+        self.assertEqual((primera['count'], len(primera['results']), len(segunda['results'])), (52, 50, 2))
+        self.assertIsNotNone(primera['next'])
+        self.assertEqual(segunda['conteo_estados'], {estados.ENVIADA: 52})
