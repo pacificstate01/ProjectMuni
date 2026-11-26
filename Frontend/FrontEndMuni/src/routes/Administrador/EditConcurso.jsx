@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import Swal from 'sweetalert2';
+import Swal from '../../utils/swal';
+import CampoFecha from '../../components/forms/CampoFecha';
+import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
 import { concursoCerrado, etiquetaConcurso } from "../../constants/concursos";
 
 const EditConcurso = () => {
@@ -22,7 +24,11 @@ const EditConcurso = () => {
     const [saving, setSaving] = useState(false);
     // Estado guardado (formData.estado cambia con el selector)
     const [estadoGuardado, setEstadoGuardado] = useState("");
+    const [cierreGuardado, setCierreGuardado] = useState("");
     const borradorBloqueado = formData.hasPostulations && estadoGuardado !== "borrador";
+    // With postulaciones (even drafts) only the state changes and the close can only move later
+    const bloqueado = formData.hasPostulations;
+    const minimoCierre = bloqueado && cierreGuardado > formData.fecha_apertura ? cierreGuardado : formData.fecha_apertura;
 
     useEffect(() => {
         loadConcurso();
@@ -43,12 +49,15 @@ const EditConcurso = () => {
                 return;
             }
             setEstadoGuardado(data.estado);
+            // The local day, not the UTC one (a 23:59 close in Chile is the next day in UTC)
+            const cierre = data.fecha_cierre ? isoLocal(new Date(data.fecha_cierre)) : "";
+            setCierreGuardado(cierre);
             setFormData({
                 nombre: data.nombre || "",
                 descripcion: data.descripcion || "",
                 tipo: data.tipo || "ordinario",
-                fecha_apertura: data.fecha_apertura ? data.fecha_apertura.split('T')[0] : "",
-                fecha_cierre: data.fecha_cierre ? data.fecha_cierre.split('T')[0] : "",
+                fecha_apertura: data.fecha_apertura ? isoLocal(new Date(data.fecha_apertura)) : "",
+                fecha_cierre: cierre,
                 estado: data.estado || "activo",
                 hasPostulations: data.total_postulaciones > 0
             });
@@ -91,11 +100,14 @@ const EditConcurso = () => {
         setSaving(true);
 
         try {
-            const dataToSend = {
-                ...formData,
-                fecha_apertura: new Date(formData.fecha_apertura).toISOString(),
-                fecha_cierre: new Date(formData.fecha_cierre).toISOString()
-            };
+            const { hasPostulations, ...campos } = formData;
+            const dataToSend = bloqueado
+                ? { estado: formData.estado, fecha_cierre: finDelDia(formData.fecha_cierre) }
+                : {
+                    ...campos,
+                    fecha_apertura: inicioDelDia(formData.fecha_apertura),
+                    fecha_cierre: finDelDia(formData.fecha_cierre),
+                };
 
             await adminAPI.updateConcurso(id, dataToSend);
             
@@ -159,6 +171,12 @@ const EditConcurso = () => {
                 {/* Concurso Form */}
                 <form onSubmit={handleSubmit}>
                     <div className="grid grid-cols-1 gap-6">
+                        {bloqueado && (
+                            <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-4 text-sm">
+                                <strong>Este concurso ya tiene postulaciones.</strong> Para no cambiar las reglas a quienes
+                                ya postularon, solo puedes cambiar el estado o extender la fecha de cierre.
+                            </div>
+                        )}
                         {/* Nombre */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -169,10 +187,10 @@ const EditConcurso = () => {
                                 name="nombre"
                                 value={formData.nombre}
                                 onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
                                 maxLength="200"
                                 required
-                                disabled={saving}
+                                disabled={saving || bloqueado}
                             />
                         </div>
 
@@ -185,10 +203,10 @@ const EditConcurso = () => {
                                 name="descripcion"
                                 value={formData.descripcion}
                                 onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
                                 rows="4"
                                 required
-                                disabled={saving}
+                                disabled={saving || bloqueado}
                             />
                         </div>
 
@@ -206,7 +224,7 @@ const EditConcurso = () => {
                                         checked={formData.tipo === 'ordinario'}
                                         onChange={handleInputChange}
                                         className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                                        disabled={saving || formData.estado !== 'borrador'}
+                                        disabled={saving || bloqueado || formData.estado !== 'borrador'}
                                     />
                                     <span className="text-sm text-gray-700">Ordinario</span>
                                 </label>
@@ -218,7 +236,7 @@ const EditConcurso = () => {
                                         checked={formData.tipo === 'extraordinario'}
                                         onChange={handleInputChange}
                                         className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                                        disabled={saving || formData.estado !== 'borrador'}
+                                        disabled={saving || bloqueado || formData.estado !== 'borrador'}
                                     />
                                     <span className="text-sm text-gray-700">Extraordinario</span>
                                 </label>
@@ -261,14 +279,13 @@ const EditConcurso = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fecha de Apertura *
                             </label>
-                            <input
-                                type="date"
+                            <CampoFecha
                                 name="fecha_apertura"
                                 value={formData.fecha_apertura}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                onChange={(value, name) => handleInputChange({ target: { name, value } })}
                                 required
-                                disabled={saving}
+                                disabled={saving || bloqueado}
+                                ariaLabel="Fecha de apertura"
                             />
                         </div>
 
@@ -277,16 +294,20 @@ const EditConcurso = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fecha de Cierre *
                             </label>
-                            <input
-                                type="date"
+                            <CampoFecha
                                 name="fecha_cierre"
                                 value={formData.fecha_cierre}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                onChange={(value, name) => handleInputChange({ target: { name, value } })}
                                 required
                                 disabled={saving}
-                                min={formData.fecha_apertura}
+                                min={minimoCierre}
+                                ariaLabel="Fecha de cierre"
                             />
+                            {bloqueado && (
+                                <p className="text-xs text-amber-600 mt-1">
+                                    Solo se puede extender: no puede ser anterior al {cierreGuardado.split("-").reverse().join("-")}.
+                                </p>
+                            )}
                         </div>
 
                         {/* Actions */}

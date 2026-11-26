@@ -1,7 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import Swal from 'sweetalert2';
+import Swal from '../../utils/swal';
+import CampoFecha from '../../components/forms/CampoFecha';
+import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
 
 const CreateConcurso = () => {
     const navigate = useNavigate();
@@ -10,8 +12,8 @@ const CreateConcurso = () => {
         nombre: "",
         descripcion: "",
         tipo: "ordinario",
-        fecha_apertura: new Date().toISOString().split('T')[0],
-        fecha_cierre: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+        fecha_apertura: isoLocal(),
+        fecha_cierre: isoLocal(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)),
         estado: "borrador"
     });
     
@@ -32,8 +34,8 @@ const CreateConcurso = () => {
         try {
             const dataToSend = {
                 ...formData,
-                fecha_apertura: new Date(formData.fecha_apertura).toISOString(),
-                fecha_cierre: new Date(formData.fecha_cierre).toISOString()
+                fecha_apertura: inicioDelDia(formData.fecha_apertura),
+                fecha_cierre: finDelDia(formData.fecha_cierre)
             };
 
             await adminAPI.createConcurso(dataToSend);
@@ -186,15 +188,14 @@ const CreateConcurso = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fecha de Apertura *
                             </label>
-                            <input
-                                type="date"
+                            <CampoFecha
                                 name="fecha_apertura"
                                 value={formData.fecha_apertura}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                onChange={(value, name) => handleInputChange({ target: { name, value } })}
                                 required
                                 disabled={loading}
-                                min={new Date().toISOString().split('T')[0]}
+                                min={isoLocal()}
+                                ariaLabel="Fecha de apertura"
                             />
                             <p className="text-xs text-gray-500 mt-1">
                                 Fecha en que el concurso estará disponible para postular
@@ -206,15 +207,14 @@ const CreateConcurso = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fecha de Cierre *
                             </label>
-                            <input
-                                type="date"
+                            <CampoFecha
                                 name="fecha_cierre"
                                 value={formData.fecha_cierre}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                onChange={(value, name) => handleInputChange({ target: { name, value } })}
                                 required
                                 disabled={loading}
                                 min={formData.fecha_apertura}
+                                ariaLabel="Fecha de cierre"
                             />
                             <p className="text-xs text-gray-500 mt-1">
                                 Fecha límite para postular

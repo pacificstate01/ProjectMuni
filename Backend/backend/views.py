@@ -14,6 +14,7 @@ from django.shortcuts import get_object_or_404
 # Models & Serializers
 from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
 from .models import Concurso, Postulacion
+from .filtros import PostulacionFilter
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
 from . import estados
@@ -61,7 +62,43 @@ class ConcursoViewSet(viewsets.ModelViewSet):
                 and concurso.postulaciones.exists()):
             mensaje = 'El concurso ya tiene postulaciones y no puede volver a borrador.'
             return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
+        if concurso.postulaciones.exists():
+            mensaje = self._cambio_no_permitido(concurso, request, kwargs.get('partial', False))
+            if mensaje:
+                return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
         return super().update(request, *args, **kwargs)
+
+    # What can't change once someone applied: the applicants already read it
+    CAMPOS_FIJOS_CON_POSTULACIONES = {
+        'nombre': 'el nombre', 'descripcion': 'la descripción', 'fondo': 'el fondo', 'tipo': 'el tipo',
+        'fecha_apertura': 'la fecha de apertura',
+    }
+
+    def _cambio_no_permitido(self, concurso, request, parcial):
+        """
+        With postulaciones (even drafts) only the estado can change and the
+        closing date can only move later. Sending the current value is fine.
+        Returns the error message, or None.
+        """
+        serializer = self.get_serializer(concurso, data=request.data, partial=parcial)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        cambiados = []
+        for campo, etiqueta in self.CAMPOS_FIJOS_CON_POSTULACIONES.items():
+            if campo not in datos:
+                continue
+            nuevo, actual = datos[campo], getattr(concurso, campo)
+            if campo == 'fecha_apertura':
+                # The form edits days: the same day at another hour is not a change
+                nuevo, actual = timezone.localdate(nuevo), timezone.localdate(actual)
+            if nuevo != actual:
+                cambiados.append(etiqueta)
+        if cambiados:
+            return (f'El concurso ya tiene postulaciones: no se puede cambiar {", ".join(cambiados)}. '
+                    'Solo se puede cambiar el estado o extender la fecha de cierre.')
+        if 'fecha_cierre' in datos and datos['fecha_cierre'] < concurso.fecha_cierre:
+            return 'El concurso ya tiene postulaciones: la fecha de cierre solo se puede extender, no adelantar.'
+        return None
 
     def destroy(self, request, *args, **kwargs):
         # Only the Inspector-Jefe can delete, and never a concurso with postulaciones
@@ -96,7 +133,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = PostulacionSerializer
     permission_classes = [IsAuthenticated]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter]
-    filterset_fields = ['estado', 'concurso', 'form2a_completado', 'form2b_completado']
+    filterset_class = PostulacionFilter  # estado, concurso, fecha_desde / fecha_hasta...
     # ?search= uses the columns promoted from the forms' JSON, never the JSON itself
     search_fields = ['codigo_folio', 'nombre_institucion', 'rut_institucion', 'titulo_proyecto', 'usuario__email']
     
@@ -115,6 +152,19 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
 
         # Regular users only see their own
         return qs.filter(usuario=user)
+
+    def list(self, request, *args, **kwargs):
+        response = super().list(request, *args, **kwargs)
+        user = request.user
+        if (user.is_superuser or user.can_create_admins or user.is_inspector) and isinstance(response.data, dict):
+            # Per-estado totals with the same filters (concurso, dates, search) except
+            # the estado itself, for the panel's cards: they count every page.
+            params = request.query_params.copy()
+            params.pop('estado', None)
+            base = PostulacionFilter(params, queryset=self.get_queryset(), request=request).qs
+            base = filters.SearchFilter().filter_queryset(request, base, self)
+            response.data['conteo_estados'] = dict(base.order_by().values_list('estado').annotate(total=Count('id')))
+        return response
 
     # --- ACTION: START (the applicant picks a concurso) ---
     @action(detail=False, methods=['post'])
@@ -136,7 +186,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     def check_readiness(self, request):
         concurso_id = request.query_params.get('concurso')
         if not concurso_id:
-            return Response({'error': 'Concurso ID required'}, status=400)
+            return Response({'error': 'Debe indicar el concurso.'}, status=400)
         concurso = get_object_or_404(Concurso, id=concurso_id)
         postulacion = Postulacion.objects.filter(usuario=request.user, concurso=concurso).first()
         return Response(_readiness(postulacion, concurso))
@@ -150,7 +200,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         """
         concurso_id = request.data.get('concurso_id')
         if not concurso_id:
-            return Response({'error': 'Concurso ID is required'}, status=400)
+            return Response({'error': 'Debe indicar el concurso.'}, status=400)
         concurso = get_object_or_404(Concurso, id=concurso_id)
 
         with transaction.atomic():
@@ -178,6 +228,29 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
                 'postulacion_id': postulacion.id,
                 'codigo_folio': postulacion.codigo_folio
             }, status=status.HTTP_200_OK)
+
+    # --- ACTION: REOPEN A COMPLETED FORM (applicant, before sending) ---
+    @action(detail=True, methods=['post'], url_path='reabrir-formulario')
+    def reabrir_formulario(self, request, pk=None):
+        """
+        Unmarks a completed form so the applicant can fix it before sending
+        (or before re-sending a subsanación). It must be completed again to send.
+        """
+        postulacion = self.get_object()
+        if postulacion.usuario_id != request.user.id:
+            return Response({'error': 'Solo el postulante puede editar sus formularios.'}, status=403)
+        form_key = request.data.get('form')
+        if form_key not in Postulacion.FORM_KEYS:
+            return Response({'error': 'Formulario no válido.'}, status=400)
+        with transaction.atomic():
+            p = Postulacion.objects.select_for_update().select_related('concurso').get(pk=postulacion.pk)
+            error = p.error_reapertura(form_key)
+            if error:
+                return Response({'error': error}, status=409)
+            p.marcar_formulario(form_key, False)
+            p.save(update_fields=[f'{form_key}_completado', 'fecha_actualizacion'])
+        return Response({'message': 'El formulario quedó abierto para editar. Vuelva a completarlo para enviar.',
+                         'form': form_key})
 
     # --- ACTION: ADMIN EVALUATE (start review / declare admisible / declare no admisible) ---
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated], url_path='evaluate')
@@ -219,13 +292,16 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         except ValueError as e:
             return Response({'error': str(e)}, status=400)
 
-        # A form with flagged fields is always unlocked; a form without them is
-        # unlocked entirely only when the reviewer explicitly asks for it.
-        unlock = {
-            'form2a': bool(request.data.get('unlock_form2a', False)) or 'form2a' in observaciones,
-            'form2b': bool(request.data.get('unlock_form2b', False)) or 'form2b' in observaciones,
-        }
-        desbloquear = [key for key, form in forms.items() if unlock[key] and form is not None]
+        # Only a form with fields flagged as incorrect is unlocked, and the applicant
+        # can change only those fields: a form can't be unlocked without them.
+        if not observaciones:
+            return Response({'error': 'Para pedir una subsanación debe marcar al menos un campo como incorrecto.'},
+                            status=400)
+        for key, nombre in (('form2a', 'F-2.A'), ('form2b', 'F-2.B')):
+            if request.data.get(f'unlock_{key}') in (True, 'true', 'True', '1', 1) and key not in observaciones:
+                return Response({'error': f'El {nombre} no tiene campos marcados como incorrectos: no se puede desbloquear.'},
+                                status=400)
+        desbloquear = [key for key, form in forms.items() if key in observaciones and form is not None]
 
         try:
             cambiar_estado(

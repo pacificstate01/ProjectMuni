@@ -2,7 +2,8 @@ import { useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
-import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit } from "../../utils/formHelpers";
+import CampoFecha from "../../components/forms/CampoFecha";
+import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, soloCodigo, soloCuenta, sinEspacios } from "../../utils/formHelpers";
 
 const Formulario2A1 = () => {
   const { updateStepFormData, getFormData } = useForm();
@@ -114,11 +115,22 @@ const Formulario2A1 = () => {
     if (errors.telefono) setErrors(prev => ({ ...prev, telefono: '' }));
   };
 
+  // Characters each field accepts while typing; the other text fields go through sanitizeText
+  const FILTROS = {
+    numero_decreto: soloCodigo,
+    certificado_numero: soloCodigo,
+    entidad_decreto_otro: soloLetras,
+    banco_otro: soloLetras,
+    numero_cuenta: soloCuenta,
+    correo: sinEspacios,
+    correo_confirmacion: sinEspacios,
+  };
+
   const handleInputChange = (field, value) => {
-    // Sanitize text fields (skip dates, selects, and rut)
+    // Dates and selects are stored as they come
     const sanitizedValue = (field === 'fecha_decreto' || field === 'certificado_fecha' || field === 'tipo_cuenta' || field === 'banco')
       ? value
-      : sanitizeText(value);
+      : (FILTROS[field] || sanitizeText)(value);
 
     setLocalFormData(prev => ({
       ...prev,
@@ -188,6 +200,8 @@ const Formulario2A1 = () => {
       newDirectiva[index].cedula = fullRut;
     } else if (field === 'telefono') {
       newDirectiva[index][field] = formatPhone(value);
+    } else if (field === 'cargo' || field === 'nombre') {
+      newDirectiva[index][field] = soloLetras(value);
     } else {
       newDirectiva[index][field] = sanitizeText(value);
     }
@@ -340,7 +354,7 @@ const Formulario2A1 = () => {
             value={localFormData.numero_decreto}
             onChange={(e) => handleInputChange("numero_decreto", e.target.value)}
             placeholder="Ej: 12345"
-            maxLength={15}
+            maxLength={50}
             error={getError("numero_decreto")}
             required
           />
@@ -374,6 +388,7 @@ const Formulario2A1 = () => {
               value={localFormData.entidad_decreto_otro}
               onChange={(e) => handleInputChange("entidad_decreto_otro", e.target.value)}
               placeholder="Indique la entidad..."
+              maxLength={150}
               className={`mt-2 w-full max-w-sm px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("entidad_decreto_otro") ? "border-red-500" : "border-gray-300"
                 }`}
               style={{ color: "#000" }}
@@ -387,17 +402,17 @@ const Formulario2A1 = () => {
           )}
         </Campo>
 
-        <div className="mt-4">
-          <FormInput
-            label="2.2 Fecha del Decreto o Resolución:"
+        <Campo name="fecha_decreto" className="mt-4 space-y-2">
+          <label className="block text-sm font-medium text-gray-700">2.2 Fecha del Decreto o Resolución: *</label>
+          <CampoFecha
             name="fecha_decreto"
-            type="date"
             value={localFormData.fecha_decreto}
-            onChange={(e) => handleInputChange("fecha_decreto", e.target.value)}
-            error={getError("fecha_decreto")}
-            required
+            onChange={(value) => handleInputChange("fecha_decreto", value)}
+            error={Boolean(getError("fecha_decreto"))}
+            ariaLabel="Fecha del decreto o resolución"
           />
-        </div>
+          {getError("fecha_decreto") && <p className="text-red-500 text-xs mt-1">{getError("fecha_decreto")}</p>}
+        </Campo>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
           {/* RUT with auto-verification digit */}
@@ -514,6 +529,7 @@ const Formulario2A1 = () => {
                       value={localFormData.banco_otro}
                       onChange={(e) => handleInputChange("banco_otro", e.target.value)}
                       placeholder="Indique el banco o institución..."
+                      maxLength={100}
                       className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("banco_otro") ? "border-red-500" : "border-gray-300"
                         }`}
                       style={{ color: "#000" }}
@@ -594,8 +610,9 @@ const Formulario2A1 = () => {
             name="numero_cuenta"
             value={localFormData.numero_cuenta}
             onChange={(e) => handleInputChange("numero_cuenta", e.target.value)}
-            placeholder="Número de cuenta bancaria"
-            maxLength={20}
+            placeholder="Solo números (y guiones, si los tiene)"
+            maxLength={30}
+            inputMode="numeric"
             error={getError("numero_cuenta")}
             required
           />
@@ -657,6 +674,7 @@ const Formulario2A1 = () => {
                           type="text"
                           value={row.cargo}
                           onChange={(e) => updateRow(index, "cargo", e.target.value)}
+                          maxLength={100}
                           className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${(getError(`directiva_${index}_cargo`)) ? "bg-red-50" : ""
                             }`}
                           placeholder="Ingrese cargo"
@@ -669,6 +687,7 @@ const Formulario2A1 = () => {
                         type="text"
                         value={row.nombre}
                         onChange={(e) => updateRow(index, "nombre", e.target.value)}
+                        maxLength={150}
                         className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${(getError(`directiva_${index}_nombre`)) ? "bg-red-50" : ""
                           }`}
                         style={{ color: "#000" }}
@@ -745,6 +764,7 @@ const Formulario2A1 = () => {
                 value={localFormData.certificado_numero}
                 onChange={(e) => handleInputChange("certificado_numero", e.target.value)}
                 placeholder="Ej: 00123456"
+                maxLength={50}
                 className={`placeholder-gray-400 w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("certificado_numero") ? "border-red-500" : "border-gray-300"
                   }`}
                 style={{ color: "#000" }}
@@ -754,13 +774,13 @@ const Formulario2A1 = () => {
               )}
             </Campo>
             <Campo name="certificado_fecha">
-              <input
-                type="date"
+              <CampoFecha
+                name="certificado_fecha"
                 value={localFormData.certificado_fecha}
-                onChange={(e) => handleInputChange("certificado_fecha", e.target.value)}
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("certificado_fecha") ? "border-red-500" : "border-gray-300"
-                  }`}
-                style={{ color: "#000" }}
+                onChange={(value) => handleInputChange("certificado_fecha", value)}
+                error={Boolean(getError("certificado_fecha"))}
+                ariaLabel="Fecha del certificado"
+                inputClassName="px-3 py-2 border rounded-md text-black focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               {getError("certificado_fecha") && (
                 <p className="text-red-500 text-xs mt-1">{getError("certificado_fecha")}</p>

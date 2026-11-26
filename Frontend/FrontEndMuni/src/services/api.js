@@ -126,6 +126,10 @@ export const adminAPI = {
   createInspector: (inspectorData) =>
     adminApi.post("/auth/inspectors/create/", inspectorData),
   listInspectors: () => adminApi.get("/auth/inspectors/list/"),
+  getPostulantes: (params = {}) => adminApi.get("/postulantes/", { params }),
+  getPostulante: (id) => adminApi.get(`/postulantes/${id}/`),
+  getPerfilRevisor: (inspectorId, page = 1) =>
+    adminApi.get(`/auth/inspectors/${inspectorId}/perfil/`, { params: { page } }),
 
   // This matches the @api_view(['PATCH']) in your Django views
   toggleInspectorStatus: (inspectorId) =>
@@ -263,6 +267,10 @@ export const postulacionAPI = {
 
   // Get list of my applications
   getMyPostulaciones: () => api.get("/postulaciones/"),
+
+  // Reopens a completed form ("form2a" / "form2b") to fix it before sending
+  reabrirFormulario: (postulacionId, form) =>
+    api.post(`/postulaciones/${postulacionId}/reabrir-formulario/`, { form }),
 };
 
 // Analytics API — uses adminApi for admin authentication

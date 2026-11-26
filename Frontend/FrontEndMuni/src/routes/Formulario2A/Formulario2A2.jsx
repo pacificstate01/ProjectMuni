@@ -3,7 +3,7 @@ import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
 import { FormInput, FormSection, Campo } from "../../components/forms";
-import { formatPhone, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit } from "../../utils/formHelpers";
+import { formatPhone, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, sinEspacios, sanitizeText } from "../../utils/formHelpers";
 
 const Formulario2A2 = () => {
   const { concursoId } = useOutletContext();
@@ -37,8 +37,12 @@ const Formulario2A2 = () => {
     }
   }, [concursoId]);
 
+  // Characters each field accepts while typing
+  const FILTROS = { nombre: soloLetras, correo: sinEspacios, correo_confirmacion: sinEspacios };
+
   const handleInputChange = (e) => {
-    const { name, value } = e.target;
+    const { name } = e.target;
+    const value = (FILTROS[name] || sanitizeText)(e.target.value);
     setLocalFormData(prev => ({ ...prev, [name]: value }));
     updateStepFormData('form2A','paso2', name, value);
 

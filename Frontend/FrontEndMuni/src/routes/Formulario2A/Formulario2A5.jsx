@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from "react";
 import { Campo } from "../../components/forms";
+import CampoFecha from "../../components/forms/CampoFecha";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
-import Swal from "sweetalert2";
+import Swal, { avisar } from "../../utils/swal";
+import { sanitizeText, sinEspacios } from "../../utils/formHelpers";
 const Formulario2A5 = () => {
   const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
@@ -80,7 +82,7 @@ const Formulario2A5 = () => {
 
   const handleRemoveRow = (indexToRemove) => {
     if (localFormData.historial_proyectos.length <= 1) {
-      alert("Debe tener al menos una actividad");
+      avisar("Debe tener al menos un proyecto en la tabla.");
       return;
     }
 
@@ -249,8 +251,9 @@ const Formulario2A5 = () => {
    * @param {number} index - The index of the row to validate.
    * @param {'delivery_date' | 'submission_date'} fieldName - The date field to validate.
    */
-  const handleDateBlur = (index, fieldName) => {
-    const row = localFormData.historial_proyectos[index];
+  const handleDateBlur = (index, fieldName, nuevoValor) => {
+    const fila = localFormData.historial_proyectos[index];
+    const row = nuevoValor === undefined ? fila : { ...fila, [fieldName]: nuevoValor };
     const dateValue = row[fieldName];
     const yearValue = row.year;
     let error = null;
@@ -290,7 +293,11 @@ const Formulario2A5 = () => {
    * @param {string} field - The name of the field to update.
    * @param {string} value - The new value for the field.
    */
-  const handleInputChange = (index, field, value) => {
+  const handleInputChange = (index, field, valor) => {
+    // The website has no spaces; project and financing are free text; dates and the amount come already clean
+    const value = field === "website" ? sinEspacios(valor)
+      : field === "project" || field === "financing" ? sanitizeText(valor)
+      : valor;
     const updatedHistorial = localFormData.historial_proyectos.map((row, i) => {
       if (i === index) {
         return { ...row, [field]: value };
@@ -527,7 +534,7 @@ const Formulario2A5 = () => {
                           onBlur={() => handleYearBlur(index)}
                           className="w-12 p-2 border-0 focus:outline-none text-left font-mono bg-transparent"
                           maxLength={2}
-                          placeholder="YY"
+                          placeholder="AA"
                           style={{ color: "#000" }}
                         />
                       </div>
@@ -606,21 +613,17 @@ const Formulario2A5 = () => {
                           : "focus-within:ring-blue-500"
                           }`}
                       >
-                        <input
-                          type="date"
+                        <CampoFecha
                           value={row.delivery_date}
-                          onChange={(e) =>
-                            handleInputChange(
-                              index,
-                              "delivery_date",
-                              e.target.value,
-                            )
-                          }
-                          onBlur={() => handleDateBlur(index, "delivery_date")}
-                          className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
+                          onChange={(value) => {
+                            handleInputChange(index, "delivery_date", value);
+                            handleDateBlur(index, "delivery_date", value);
+                          }}
+                          error={Boolean(getError("delivery_date", index))}
+                          ariaLabel="Fecha de entrega"
+                          inputClassName="px-3 py-2 border-0 focus:outline-none bg-transparent text-black"
                           min={row.year ? `${row.year}-01-01` : undefined}
                           max={row.year ? `${row.year}-12-31` : undefined}
-                          style={{ color: "#000" }}
                         />
                       </div>
                       {getError("delivery_date", index) && (
@@ -638,23 +641,17 @@ const Formulario2A5 = () => {
                           : "focus-within:ring-blue-500"
                           }`}
                       >
-                        <input
-                          type="date"
+                        <CampoFecha
                           value={row.submission_date}
-                          onChange={(e) =>
-                            handleInputChange(
-                              index,
-                              "submission_date",
-                              e.target.value,
-                            )
-                          }
-                          onBlur={() =>
-                            handleDateBlur(index, "submission_date")
-                          }
-                          className="w-full px-3 py-2 border-0 focus:outline-none bg-transparent"
+                          onChange={(value) => {
+                            handleInputChange(index, "submission_date", value);
+                            handleDateBlur(index, "submission_date", value);
+                          }}
+                          error={Boolean(getError("submission_date", index))}
+                          ariaLabel="Fecha de presentación de la rendición"
+                          inputClassName="px-3 py-2 border-0 focus:outline-none bg-transparent text-black"
                           min={row.year ? `${row.year}-01-01` : undefined}
                           max={row.year ? `${row.year}-12-31` : undefined}
-                          style={{ color: "#000" }}
                         />
                       </div>
                       {getError("submission_date", index) && (

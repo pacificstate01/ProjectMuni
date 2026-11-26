@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
-import Swal from 'sweetalert2';
+import Swal from '../utils/swal';
 import { formatRut } from "../utils/formHelpers";
 
 const Login = () => {

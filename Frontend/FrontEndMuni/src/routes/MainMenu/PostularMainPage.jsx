@@ -6,7 +6,8 @@ import PlazoSubsanacion from '../../components/PlazoSubsanacion';
 import { ESTADOS, EDITABLES, esBorradorSinGuardar, etiquetaEstado, estadoFormulario } from '../../constants/estados';
 
 import { formsAPI, postulacionAPI } from "../../services/api"; 
-import Swal from "sweetalert2";
+import Swal from "../../utils/swal";
+import { formatFecha, formatHora } from "../../utils/formHelpers";
 
 const PostularMainPage = () => {
   const { concursoId } = useParams();
@@ -138,13 +139,32 @@ const PostularMainPage = () => {
     navigate(formType === "2A" ? `/form2a/${concursoId}?draftId=${draftId}` : `/form2b/${concursoId}?draftId=${draftId}`);
   };
 
-  const handleGoBack = () => {
-    navigate("/postulaciones/", { state: { tab: "postulaciones" } });
+  // A completed form can be reopened before sending (or, in a subsanación, the unlocked one)
+  const puedeEditar = (formKey) => Boolean(existingPostulacion?.formularios_reabribles?.includes(formKey));
+
+  const handleEditarFormulario = async (formType) => {
+    const formKey = formType === "2A" ? "form2a" : "form2b";
+    const nombre = formType === "2A" ? "F-2.A" : "F-2.B";
+    const { isConfirmed } = await Swal.fire({
+      title: `¿Editar el formulario ${nombre}?`,
+      text: `El formulario se abrirá para corregirlo. Al terminar, vuelva a completarlo con "Enviar Formulario" para poder enviar la postulación.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonColor: "#2563eb",
+      confirmButtonText: "Sí, editar",
+    });
+    if (!isConfirmed) return;
+    try {
+      await postulacionAPI.reabrirFormulario(existingPostulacion.id, formKey);
+      const draftId = formType === "2A" ? formsStatus.form2A.draftId : formsStatus.form2B.draftId;
+      handleContinueDraft(formType, draftId);
+    } catch (err) {
+      Swal.fire("No se pudo abrir el formulario", err.response?.data?.error || "Intente nuevamente.", "error");
+    }
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString('es-CL');
+  const handleGoBack = () => {
+    navigate("/postulaciones/", { state: { tab: "postulaciones" } });
   };
 
   if (loading) return <div className="min-h-screen bg-gray-50 flex items-center justify-center">Cargando...</div>;
@@ -220,8 +240,8 @@ const PostularMainPage = () => {
             </div>
             <p className="text-gray-600 mb-6">{concurso?.descripcion}</p>
             <div className="grid grid-cols-2 gap-4 text-sm text-gray-600">
-              <div><span className="font-medium">Fecha Apertura:</span> {concurso?.fecha_apertura ? new Date(concurso.fecha_apertura).toLocaleDateString() : "N/A"}</div>
-              <div><span className="font-medium">Fecha Cierre:</span> {concurso?.fecha_cierre ? new Date(concurso.fecha_cierre).toLocaleDateString() : "N/A"}</div>
+              <div><span className="font-medium">Fecha Apertura:</span> {formatFecha(concurso?.fecha_apertura) || "Sin fecha"}</div>
+              <div><span className="font-medium">Fecha Cierre:</span> {formatFecha(concurso?.fecha_cierre) || "Sin fecha"}</div>
             </div>
           </div>
         </div>
@@ -234,10 +254,10 @@ const PostularMainPage = () => {
                 </h3>
                 <p className="text-sm">
                     {existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION
-                        ? 'El administrador ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
+                        ? 'El revisor ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
                         : existingPostulacion.estado === ESTADOS.BORRADOR
                         ? 'Tienes una postulación en proceso. Completa ambos formularios para enviarla.'
-                        : `Tu postulación fue enviada el ${formatDate(existingPostulacion.fecha_envio)}. Estado actual: ${etiquetaEstado(existingPostulacion.estado)}${existingPostulacion.estado === ESTADOS.ADMISIBLE ? ' (cumple los requisitos y continúa en evaluación; aún no significa que la subvención esté aprobada)' : ''}`
+                        : `Tu postulación fue enviada el ${formatFecha(existingPostulacion.fecha_envio)} a las ${formatHora(existingPostulacion.fecha_envio)}. Estado actual: ${etiquetaEstado(existingPostulacion.estado)}${existingPostulacion.estado === ESTADOS.ADMISIBLE ? ' (cumple los requisitos y continúa en evaluación; aún no significa que la subvención esté aprobada)' : ''}`
                     }
                 </p>
                 
@@ -248,7 +268,7 @@ const PostularMainPage = () => {
                 />
                 {[ESTADOS.REQUIERE_SUBSANACION, ESTADOS.NO_ADMISIBLE, ESTADOS.ANULADA].includes(existingPostulacion.estado) && existingPostulacion.comentarios_admin && (
                     <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
-                        <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del Inspector:</p>
+                        <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del revisor:</p>
                         <p className="text-sm text-gray-800 whitespace-pre-wrap">{existingPostulacion.comentarios_admin}</p>
                     </div>
                 )}
@@ -300,6 +320,12 @@ const PostularMainPage = () => {
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                         Revisar Respuestas
                       </button>
+                      {puedeEditar("form2a") && (
+                        <button onClick={() => handleEditarFormulario("2A")} className="bg-white text-blue-700 hover:bg-blue-50 border border-blue-300 font-semibold text-sm py-2 px-4 rounded-lg flex items-center gap-2 transition-colors">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                          Editar
+                        </button>
+                      )}
                     </div>
                   ) : formsStatus.form2A.hasDraft ? (
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -354,6 +380,12 @@ const PostularMainPage = () => {
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                         Revisar Respuestas
                       </button>
+                      {puedeEditar("form2b") && (
+                        <button onClick={() => handleEditarFormulario("2B")} className="bg-white text-blue-700 hover:bg-blue-50 border border-blue-300 font-semibold text-sm py-2 px-4 rounded-lg flex items-center gap-2 transition-colors">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+                          Editar
+                        </button>
+                      )}
                     </div>
                   ) : !isForm2BEnabled ? (
                     <div className="flex items-center gap-3">
@@ -399,6 +431,9 @@ const PostularMainPage = () => {
                 <h3 className="font-extrabold text-gray-900 text-2xl mb-2">Paso 3: ¡Todo listo para postular!</h3>
                 <p className="text-gray-600 mb-8 text-center max-w-lg">
                   Ambos formularios han sido completados correctamente. Revisa que toda la información esté en orden y haz clic en el botón de abajo para formalizar tu postulación.
+                </p>
+                <p className="text-gray-500 text-sm mb-8 -mt-4 text-center max-w-lg">
+                  ¿Encontraste un error? Usa <strong>Editar</strong> en el paso 1 o 2 para corregirlo antes de enviar.
                 </p>
                 <button 
                   onClick={handleCrearPostulacionFinal} 
@@ -456,7 +491,7 @@ const PostularMainPage = () => {
                 </div>
                 <div>
                   <h4 className="font-bold text-gray-800 mb-1">Sin modificaciones tras el envío</h4>
-                  <p className="text-gray-600 text-sm leading-relaxed">Una vez que completes el <strong>Paso 3</strong> y envíes la postulación final, no podrás volver a modificar los formularios a menos que el evaluador solicite una subsanación.</p>
+                  <p className="text-gray-600 text-sm leading-relaxed">Una vez que completes el <strong>Paso 3</strong> y envíes la postulación final, no podrás volver a modificar los formularios a menos que el revisor solicite una subsanación.</p>
                 </div>
               </div>
             </div>

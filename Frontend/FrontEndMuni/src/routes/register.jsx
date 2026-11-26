@@ -2,7 +2,18 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../context/authContext';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
-import Swal from 'sweetalert2';
+import Swal from '../utils/swal';
+import { soloLetras, soloPasaporte, sinEspacios } from "../utils/formHelpers";
+
+// Characters each field accepts while typing
+const FILTROS_REGISTRO = {
+  primerNombre: soloLetras,
+  segundoNombre: soloLetras,
+  primerApellido: soloLetras,
+  segundoApellido: soloLetras,
+  passport: soloPasaporte,
+  email: sinEspacios,
+};
 
 const Registro = () => {
   const navigate = useNavigate();
@@ -63,9 +74,10 @@ const Registro = () => {
       return;
     }
     else {
+      const filtro = FILTROS_REGISTRO[name];
       setFormData(prev => ({
         ...prev,
-        [name]: type === 'checkbox' ? checked : value
+        [name]: type === 'checkbox' ? checked : filtro ? filtro(value) : value
       }));
     }
 
@@ -104,8 +116,8 @@ const Registro = () => {
       if (!formData.razonSocial.trim()) newErrors.razonSocial = "Razón social requerida";
     }
 
-    if (!formData.email.trim()) newErrors.email = "Email requerido";
-    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Email inválido";
+    if (!formData.email.trim()) newErrors.email = "Correo electrónico requerido";
+    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Correo electrónico inválido";
 
     if (formData.contraseña !== formData.repetirContraseña) {
       newErrors.repetirContraseña = "Las contraseñas no coinciden";

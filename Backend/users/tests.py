@@ -107,36 +107,50 @@ class SesionesYRecuperacionTestCase(TestCase):
                 response = fn('Barco@Lento27')
                 self.assertEqual(response.status_code, codigo, response.content)
 
-    def test_inspector_jefe_crea_y_gestiona_jefes_pero_no_al_superadmin(self):
+    def test_un_solo_inspector_jefe_que_solo_crea_revisores(self):
         def cuenta(nombre, **kw):
             return CustomUser.objects.create_user(username=nombre, email=f'{nombre}@example.com', password='x',
                                                   is_inspector=True, **kw)
-        jefe, otro_jefe = cuenta('jefe', can_create_admins=True), cuenta('jefe2', can_create_admins=True)
+        jefe = cuenta('jefe', can_create_admins=True)
+        jefe_anterior = cuenta('jefe2', can_create_admins=True, is_active=False)
         revisor = cuenta('revisor')
         superadmin = cuenta('super', can_create_admins=True, is_superuser=True)
-        datos = {'password': 'Barco@Lento27', 'rut_verificador': '2', 'primer_nombre': 'Ana',
-                 'primer_apellido': 'Soto', 'can_create_admins': True}
+        datos = {'password': 'Barco@Lento27', 'rut_verificador': '2', 'primer_nombre': 'Ana', 'primer_apellido': 'Soto'}
 
-        def crear(n):
+        def crear(n, jefe=False):
             return self.client.post('/api/auth/inspectors/create/',
                                     {**datos, 'email': f'n{n}@example.com', 'rut': f'2222222{n}',
-                                     'is_superuser': True}, format='json')
+                                     'can_create_admins': jefe, 'is_superuser': True}, format='json')
 
         def alternar(u):
             return self.client.patch(f'/api/auth/inspectors/{u.id}/toggle-status/').status_code
 
+        # A revisor manages nothing
         self.client.force_authenticate(revisor)
-        self.assertEqual((crear(1).status_code, alternar(otro_jefe)), (403, 403))
+        self.assertEqual((crear(1).status_code, alternar(jefe)), (403, 403))
 
+        # The Inspector Jefe creates and manages revisores only
         self.client.force_authenticate(jefe)
         self.assertEqual(crear(2).status_code, 201)
         nuevo = CustomUser.objects.get(email='n2@example.com')
-        self.assertTrue(nuevo.can_create_admins)
-        self.assertFalse(nuevo.is_superuser)  # can't be granted through the API
-        self.assertEqual([alternar(u) for u in (revisor, otro_jefe, superadmin, jefe)], [200, 200, 403, 400])
+        self.assertEqual((nuevo.is_inspector, nuevo.can_create_admins, nuevo.is_superuser), (True, False, False))
+        respuesta = crear(3, jefe=True)
+        self.assertEqual(respuesta.status_code, 403)
+        self.assertIn('superadministrador', respuesta.data['error'])
+        self.assertFalse(CustomUser.objects.filter(email='n3@example.com').exists())
+        self.assertEqual([alternar(u) for u in (revisor, jefe_anterior, superadmin, jefe)], [200, 403, 403, 400])
 
+        # The superadmin creates the Inspector Jefe only while there is no active one
         self.client.force_authenticate(superadmin)
-        self.assertEqual((crear(3).status_code, alternar(jefe)), (201, 200))
+        self.assertEqual(crear(4, jefe=True).status_code, 400)
+        self.assertEqual(alternar(jefe), 200)                 # disables the current one
+        self.assertEqual(crear(5, jefe=True).status_code, 201)
+        nuevo_jefe = CustomUser.objects.get(email='n5@example.com')
+        self.assertEqual((nuevo_jefe.can_create_admins, nuevo_jefe.is_superuser), (True, False))
+        self.assertEqual(alternar(jefe), 400)                 # can't reactivate a second one
+        self.assertEqual(alternar(nuevo_jefe), 200)
+        self.assertEqual(alternar(jefe), 200)
+        self.assertEqual(list(CustomUser.objects.filter(can_create_admins=True, is_superuser=False, is_active=True)), [jefe])
 
     def test_recuperacion_no_revela_correos_registrados(self):
         registrado = self.client.post('/api/auth/password-reset/', {'email': 'vecino@example.com'}, format='json')
@@ -145,7 +159,24 @@ class SesionesYRecuperacionTestCase(TestCase):
         self.assertEqual(registrado.data, desconocido.data)
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_token_vencido_no_bloquea_los_endpoints_publicos(self):
+        # The browser keeps sending an expired token: these endpoints must ignore it
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer token.vencido.invalido')
+        respuestas = {
+            'registro': self.client.post('/api/auth/register/', {}, format='json'),
+            'acceso funcionarios': self.client.post('/api/auth/admin/login/', {'email': 'x@y.cl', 'password': 'x'}, format='json'),
+            'recuperar': self.client.post('/api/auth/password-reset/', {'email': 'x@y.cl'}, format='json'),
+            'restablecer': self.client.post('/api/auth/password-reset/confirm/', {}, format='json'),
+        }
+        for nombre, r in respuestas.items():
+            with self.subTest(nombre):
+                self.assertIn(r.status_code, (200, 400, 401))
+                self.assertNotIn('token', str(r.data).lower())
+
     def test_login_limitado_por_intentos(self):
-        codes = [self._login('incorrecta').status_code for _ in range(11)]
-        self.assertEqual(codes[:10], [401] * 10)
-        self.assertEqual(codes[10], 429)
+        respuestas = [self._login('incorrecta') for _ in range(11)]
+        self.assertEqual([r.status_code for r in respuestas[:10]], [401] * 10)
+        self.assertEqual(respuestas[10].status_code, 429)
+        # Spanish message: DRF's translation says "regulada (throttled)"
+        self.assertRegex(str(respuestas[10].data['detail']),
+                         r'^Demasiadas solicitudes\. Intente nuevamente en \d+ (segundos?|minutos?)\.$')

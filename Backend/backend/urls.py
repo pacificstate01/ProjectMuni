@@ -1,6 +1,7 @@
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import ConcursoViewSet, PostulacionViewSet, concursos_disponibles, admin_stats
+from .postulantes import lista_postulantes, detalle_postulante
 from .analytics import (
     analytics_dashboard,
     postulaciones_por_concurso,
@@ -19,6 +20,8 @@ urlpatterns = [
     path('', include(router.urls)),
     path('concursos-disponibles/', concursos_disponibles, name='concursos-disponibles'),
     path('admin/stats/', admin_stats, name='admin-stats'),
+    path('postulantes/', lista_postulantes, name='postulantes'),
+    path('postulantes/<int:pk>/', detalle_postulante, name='postulante-detalle'),
     # Analytics endpoints
     path('analytics/dashboard/', analytics_dashboard, name='analytics-dashboard'),
     path('analytics/por-concurso/', postulaciones_por_concurso, name='analytics-por-concurso'),

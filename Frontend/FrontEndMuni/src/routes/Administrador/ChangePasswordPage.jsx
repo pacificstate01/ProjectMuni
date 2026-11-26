@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import Swal from 'sweetalert2';
+import Swal from '../../utils/swal';
 
 const ChangePasswordPage = () => {
   const navigate = useNavigate();

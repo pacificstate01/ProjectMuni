@@ -137,3 +137,56 @@ export const REQUISITOS_PASSWORD = [
   { texto: "Al menos un número", cumple: (p) => /\d/.test(p) },
   { texto: "Al menos un carácter especial (@$!%*?&)", cumple: (p) => /[@$!%*?&]/.test(p) },
 ];
+
+// --- Allowed characters per kind of field (applied while typing) ---
+/** Names, surnames, cargos, comunas: letters, spaces, apostrophe, hyphen and period ("Pdte."). */
+export const soloLetras = (value) => String(value ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]/g, "");
+
+/** Whole numbers: digits only. */
+export const soloNumeros = (value) => String(value ?? "").replace(/\D/g, "");
+
+/** Document numbers (decreto, certificado): letters, digits, spaces, "N°" and - / . */
+export const soloCodigo = (value) => String(value ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9°º\s/.-]/g, "");
+
+/** Bank account number: digits and hyphens. */
+export const soloCuenta = (value) => String(value ?? "").replace(/[^0-9-]/g, "");
+
+/** Passport: letters and digits, upper case. */
+export const soloPasaporte = (value) => String(value ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+
+/** Emails and web addresses: no spaces. */
+export const sinEspacios = (value) => String(value ?? "").replace(/\s/g, "");
+
+// --- Dates shown on screen, always in Chilean format whatever the browser's language ---
+const aFecha = (value) => {
+  if (!value) return null;
+  // "AAAA-MM-DD" alone is a calendar day: read it as local, not UTC (it would show the day before)
+  const soloDia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const fecha = soloDia ? new Date(+soloDia[1], +soloDia[2] - 1, +soloDia[3]) : new Date(value);
+  return Number.isNaN(fecha.getTime()) ? null : fecha;
+};
+
+/** dd-mm-aaaa, or "" when there is no date. */
+export const formatFecha = (value) => {
+  const fecha = aFecha(value);
+  if (!fecha) return "";
+  return `${String(fecha.getDate()).padStart(2, "0")}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${fecha.getFullYear()}`;
+};
+
+/** dd-mm-aaaa HH:MM (24 h, local time), or "" when there is no date. */
+export const formatFechaHora = (value) => {
+  const fecha = aFecha(value);
+  if (!fecha) return "";
+  return `${formatFecha(value)} ${String(fecha.getHours()).padStart(2, "0")}:${String(fecha.getMinutes()).padStart(2, "0")}`;
+};
+
+/** HH:MM (24 h, local time), or "". */
+export const formatHora = (value) => formatFechaHora(value).slice(11);
+
+/** A local date as "AAAA-MM-DD" (toISOString() uses UTC: after 21:00 in Chile it gives tomorrow). */
+export const isoLocal = (fecha = new Date()) =>
+  `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
+
+/** Concurso dates: it opens at 00:00:00 of the chosen day and closes at 23:59:59, in local time. */
+export const inicioDelDia = (iso) => new Date(`${iso}T00:00:00`).toISOString();
+export const finDelDia = (iso) => new Date(`${iso}T23:59:59`).toISOString();

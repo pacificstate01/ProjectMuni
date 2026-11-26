@@ -1,5 +1,5 @@
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
@@ -34,6 +34,15 @@ class ThrottledTokenObtainPairView(TokenObtainPairView):
     throttle_classes = [LoginRateThrottle]
 
 
+def _jefes_activos():
+    """The Inspector Jefe accounts in use. The superadmin (support account) doesn't count."""
+    return CustomUser.objects.filter(is_inspector=True, can_create_admins=True, is_superuser=False, is_active=True)
+
+
+def _es_jefe(user):
+    return user.can_create_admins and not user.is_superuser
+
+
 def _tokens_para(user):
     refresh = RefreshToken.for_user(user)
     return {'refresh': str(refresh), 'access': str(refresh.access_token)}
@@ -46,6 +55,7 @@ def _cerrar_todas_las_sesiones(user):
 
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
 def register_user(request):
@@ -118,11 +128,22 @@ def change_password(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_inspector(request):
-    if not request.user.is_inspector or not request.user.can_create_admins:
+    """
+    The Inspector Jefe creates revisores. Only the superadmin creates the
+    Inspector Jefe, and only while there is no other active one.
+    """
+    if not request.user.is_superuser and not (request.user.is_inspector and request.user.can_create_admins):
         return Response(
-            {'error': 'No tiene permisos para crear inspectores'},
+            {'error': 'No tiene permisos para crear revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
+    crear_jefe = request.data.get('can_create_admins') in (True, 'true', 'True', '1', 1)
+    if crear_jefe and not request.user.is_superuser:
+        return Response({'error': 'Solo el superadministrador puede crear al Inspector Jefe.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    if crear_jefe and _jefes_activos().exists():
+        return Response({'error': 'Ya hay un Inspector Jefe activo. Para reemplazarlo, deshabilítelo primero.'},
+                        status=status.HTTP_400_BAD_REQUEST)
     required_fields = ['email', 'password', 'rut', 'primer_nombre', 'primer_apellido']
     for field in required_fields:
         if field not in request.data:
@@ -162,14 +183,14 @@ def create_inspector(request):
         'primer_nombre': request.data['primer_nombre'],
         'primer_apellido': request.data['primer_apellido'],
         'is_inspector': True,
-        'can_create_admins': request.data.get('can_create_admins', False),
+        'can_create_admins': crear_jefe,
         'created_by': request.user,
         'must_change_password': True,
     }
     try:
         user = CustomUser.objects.create_user(**inspector_data)
         return Response({
-            'message': 'Inspector creado exitosamente',
+            'message': 'Cuenta creada exitosamente.',
             'inspector': {
                 'id': user.id,
                 'email': user.email,
@@ -183,7 +204,7 @@ def create_inspector(request):
         # The details go to the log, never to the client
         logger.exception("No se pudo crear el inspector")
         return Response(
-            {'error': 'No se pudo crear el inspector. Revise los datos e intente nuevamente.'},
+            {'error': 'No se pudo crear la cuenta. Revise los datos e intente nuevamente.'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -192,17 +213,96 @@ def create_inspector(request):
 def list_inspectors(request):
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
-            {'error': 'No tiene permisos de inspector'},
+            {'error': 'No tiene permisos para ver los revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
     inspectors = CustomUser.objects.filter(is_inspector=True)
     serializer = UserSerializer(inspectors, many=True)
     return Response(serializer.data)
 
+def _nombre(user):
+    if user is None:
+        return None
+    return ' '.join(p for p in (user.primer_nombre, user.primer_apellido) if p) or user.email
+
+
+def _rol(user):
+    if user.is_superuser:
+        return 'Superadministrador'
+    return 'Inspector Jefe' if user.can_create_admins else 'Revisor'
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def inspector_perfil(request, inspector_id):
+    """
+    A reviewer's account, statistics and state changes (paginated with ?page=),
+    for the Inspector Jefe and the superadmin. Disabled accounts keep their
+    history: accounts are never deleted.
+    """
+    from django.db.models import Count, Max
+    from rest_framework.pagination import PageNumberPagination
+    from backend import estados
+    from backend.models import HistorialEstado
+
+    if not (request.user.is_superuser or (request.user.is_inspector and request.user.can_create_admins)):
+        return Response({'error': 'No tiene permisos para ver el perfil de los revisores.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    revisor = get_object_or_404(CustomUser.objects.select_related('created_by'), pk=inspector_id, is_inspector=True)
+
+    cambios = HistorialEstado.objects.filter(usuario=revisor)
+    por_estado = dict(cambios.order_by().values_list('estado_nuevo').annotate(n=Count('id')))
+    resumen = cambios.aggregate(postulaciones=Count('postulacion', distinct=True), ultimo=Max('fecha'))
+    estadisticas = {
+        'revisiones_iniciadas': por_estado.get(estados.EN_REVISION, 0),
+        'admisibles': por_estado.get(estados.ADMISIBLE, 0),
+        'no_admisibles': por_estado.get(estados.NO_ADMISIBLE, 0),
+        'subsanaciones_solicitadas': por_estado.get(estados.REQUIERE_SUBSANACION, 0),
+        'anuladas': por_estado.get(estados.ANULADA, 0),
+        'postulaciones_atendidas': resumen['postulaciones'],
+        'total_movimientos': sum(por_estado.values()),
+        'ultimo_movimiento': resumen['ultimo'],
+    }
+
+    paginador = PageNumberPagination()
+    paginador.page_size = 20
+    pagina = paginador.paginate_queryset(
+        cambios.select_related('postulacion__concurso').order_by('-fecha', '-id'), request)
+    movimientos = [{
+        'id': h.id,
+        'fecha': h.fecha,
+        'postulacion_id': h.postulacion_id,
+        'folio': h.postulacion.codigo_folio,
+        'concurso': h.postulacion.concurso.nombre,
+        'estado_anterior': h.estado_anterior,
+        'estado_anterior_label': estados.ETIQUETAS.get(h.estado_anterior, '') if h.estado_anterior else '',
+        'estado_nuevo': h.estado_nuevo,
+        'estado_nuevo_label': estados.ETIQUETAS.get(h.estado_nuevo, h.estado_nuevo),
+        'motivo': h.motivo,
+    } for h in pagina]
+
+    return Response({
+        'cuenta': {
+            'id': revisor.id,
+            'nombre': _nombre(revisor),
+            'email': revisor.email,
+            'rut_completo': revisor.rut_completo,
+            'rol': _rol(revisor),
+            'is_active': revisor.is_active,
+            'fecha_creacion': revisor.date_joined,
+            'ultimo_acceso': revisor.last_login,
+            'creado_por': _nombre(revisor.created_by),
+        },
+        'estadisticas': estadisticas,
+        'movimientos': paginador.get_paginated_response(movimientos).data,
+    })
+
+
 import logging
 logger = logging.getLogger(__name__)
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
 def admin_login(request):
@@ -221,7 +321,7 @@ def admin_login(request):
         # Dummy check so response time is constant whether user exists or not
         hashers_check_password(password or '', make_password('dummy-constant-salt'))
         return Response(
-            {'error': 'Credenciales inválidas o usuario no es inspector'},
+            {'error': 'Credenciales inválidas o la cuenta no es de un funcionario.'},
             status=status.HTTP_401_UNAUTHORIZED
         )
 
@@ -229,7 +329,7 @@ def admin_login(request):
         # Only reveal that the account is disabled once the password is proven correct
         if not user.is_active:
             return Response(
-                {'error': 'Esta cuenta ha sido deshabilitada. Contacte al administrador.'},
+                {'error': 'Esta cuenta ha sido deshabilitada. Contacte al Inspector Jefe.'},
                 status=status.HTTP_403_FORBIDDEN
             )
         user.last_login = timezone.now()
@@ -252,7 +352,7 @@ def admin_login(request):
         })
 
     return Response(
-        {'error': 'Credenciales inválidas o usuario no es inspector'},
+        {'error': 'Credenciales inválidas o la cuenta no es de un funcionario.'},
         status=status.HTTP_401_UNAUTHORIZED
     )
 
@@ -261,7 +361,7 @@ def admin_login(request):
 def toggle_inspector_status(request, inspector_id):
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
-            {'error': 'No tiene permisos para gestionar inspectores'}, 
+            {'error': 'No tiene permisos para gestionar revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
 
@@ -269,14 +369,23 @@ def toggle_inspector_status(request, inspector_id):
 
 
     if inspector_to_update.is_superuser and not request.user.is_superuser:
-        return Response({'error': 'No tienes permisos para modificar un Super Admin'}, status=403)
+        return Response({'error': 'No tiene permisos para modificar al superadministrador.'}, status=403)
     
     
     if inspector_to_update.id == request.user.id:
         return Response(
-            {'error': 'No puede deshabilitar su propia cuenta'}, 
+            {'error': 'No puede deshabilitar su propia cuenta'},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    # The Inspector Jefe manages the revisores; only the superadmin manages the Inspector Jefe
+    if _es_jefe(inspector_to_update) and not request.user.is_superuser:
+        return Response({'error': 'Solo el superadministrador puede habilitar o deshabilitar al Inspector Jefe.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    if (_es_jefe(inspector_to_update) and not inspector_to_update.is_active
+            and _jefes_activos().exclude(pk=inspector_to_update.pk).exists()):
+        return Response({'error': 'Ya hay un Inspector Jefe activo. Deshabilítelo antes de activar a otro.'},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     previous_status = inspector_to_update.is_active
     inspector_to_update.is_active = not previous_status
@@ -304,6 +413,7 @@ def logout(request):
 
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetRateThrottle])
 def password_reset_request(request):
@@ -332,6 +442,7 @@ def password_reset_request(request):
 
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetRateThrottle])
 def password_reset_confirm(request):

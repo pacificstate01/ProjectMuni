@@ -76,6 +76,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
     dias_restantes_subsanacion = serializers.IntegerField(read_only=True)
     fecha_limite_subsanacion = serializers.DateTimeField(read_only=True)
     
+    formularios_reabribles = serializers.SerializerMethodField()
     class Meta:
         model = Postulacion
         fields = [
@@ -111,6 +112,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'fecha_subsanacion',
             'dias_restantes_subsanacion',
             'fecha_limite_subsanacion',
+            'formularios_reabribles',
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
@@ -118,6 +120,13 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'comentarios_admin', 'observaciones_campos', 'evaluado_por', 'fecha_evaluacion',
             'fecha_subsanacion', 'dias_restantes_subsanacion', 'fecha_limite_subsanacion'
         ]
+
+    def get_formularios_reabribles(self, obj):
+        """Completed forms the applicant can still reopen ("Editar"); only for the owner."""
+        request = self.context.get('request')
+        if request is None or request.user.id != obj.usuario_id:
+            return []
+        return [key for key in Postulacion.FORM_KEYS if obj.error_reapertura(key) is None]
 
     def get_form2a_id(self, obj):
         form = obj.formulario('form2a')

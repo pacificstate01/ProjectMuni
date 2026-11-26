@@ -34,7 +34,7 @@ class CustomUser(AbstractUser):
     def __str__(self):
         name = f"{self.primer_nombre or ''} {self.primer_apellido or ''}".strip() or self.email
         if self.is_inspector:
-            role = "Inspector-Jefe" if self.can_create_admins else "Inspector"
+            role = "Inspector Jefe" if self.can_create_admins else "Revisor"
             return f"{role} - {name}"
         return name
     

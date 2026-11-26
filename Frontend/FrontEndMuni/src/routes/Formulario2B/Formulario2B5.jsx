@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from "react";
+import { avisar } from '../../utils/swal';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
+import { soloLetras } from "../../utils/formHelpers";
 const Formulario2B5 = () => {
   const { updateStepFormData, getFormData } = useForm();
 
@@ -208,7 +210,7 @@ const Formulario2B5 = () => {
 
   const handleRemoveRow = (indexToRemove) => {
   if (localFormData.actividades.length <= 1) {
-    alert("Debe tener al menos una actividad");
+    avisar("Debe tener al menos una actividad");
     return;
   }
 
@@ -228,9 +230,13 @@ const Formulario2B5 = () => {
   const handleActividadChange = (index, field, value) => {
     const nuevasActividades = [...localFormData.actividades];
 
-    if (
+    if (field === "responsable") {
+      nuevasActividades[index] = {
+        ...nuevasActividades[index],
+        [field]: soloLetras(value),
+      };
+    } else if (
       field === "actividad" ||
-      field === "responsable" ||
       field === "antecedente"
     ) {
       nuevasActividades[index] = {

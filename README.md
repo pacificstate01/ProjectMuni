@@ -35,9 +35,9 @@ Sistema web de postulación a subvenciones municipales. Las organizaciones postu
 | Rol | Qué puede hacer |
 |---|---|
 | Postulante | Crear, editar y enviar sus postulaciones, y corregirlas si se le pide |
-| Revisor (inspector) | Crear y editar concursos, revisar postulaciones, pedir correcciones y dictaminar |
-| Inspector-Jefe (administrador) | Lo anterior, más crear inspectores y otros Inspectores-Jefe, activar o deshabilitar sus cuentas, anular postulaciones y borrar concursos sin postulaciones |
-| Superadmin | Lo mismo que el Inspector-Jefe, que no puede deshabilitarlo. Es la cuenta de respaldo técnico |
+| Revisor | Crear y editar concursos, revisar postulaciones, pedir correcciones y dictaminar |
+| Inspector Jefe | Lo anterior, más crear revisores, activar o deshabilitar sus cuentas, anular postulaciones y borrar concursos sin postulaciones. Hay uno solo |
+| Superadministrador | Cuenta de respaldo técnico. Es la única que crea, deshabilita o reemplaza al Inspector Jefe |
 
 Los postulantes entran por `/` y el personal municipal por `/admin`, con su correo.
 
@@ -59,11 +59,12 @@ stateDiagram-v2
 ```
 
 - Solo `backend/maquina_estados.py` cambia el estado, y cada cambio queda en `HistorialEstado`.
-- `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo y solo lo hace el Inspector-Jefe.
+- `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo y solo lo hace el Inspector Jefe.
 
 ### Reglas principales
 
-- **Concursos:** pasan por `borrador`, `activo`, `finalizado` o `cancelado`. Los dos últimos no se editan ni se reabren. Un concurso con postulaciones no vuelve a borrador.
+- **Concursos:** pasan por `borrador`, `activo`, `finalizado` o `cancelado`. Los dos últimos no se editan ni se reabren. Abren a las 00:00 del día de apertura y cierran a las 23:59 del día de cierre (hora de Chile).
+- **Concurso con postulaciones** (aunque sean borradores): no vuelve a borrador, y solo se puede cambiar el estado o extender el cierre. Nombre, descripción, fondo, tipo y apertura quedan fijos.
 - **Borradores:** abrir un concurso no crea una postulación. Se guarda al presionar "Siguiente" o "Guardar Borrador". El paso 7 del F-2.B solo se guarda con "Guardar Borrador" o al enviar.
 - **Envío:** exige ambos formularios completos, y que el monto del F-2.A (paso 4) coincida con el presupuesto del F-2.B (paso 7).
 - **Subsanación:** el revisor marca campos concretos y el postulante solo puede editar esos. Se puede subsanar aunque el concurso esté cerrado, dentro del plazo.
@@ -117,7 +118,7 @@ python manage.py createcachetable
 python manage.py runserver
 ```
 
-### 2. Primer Inspector-Jefe
+### 2. Superadministrador e Inspector Jefe
 
 En otra terminal, con el entorno virtual activado y dentro de `Backend`:
 
@@ -131,7 +132,7 @@ $env:PYTHONUTF8 = "1"; $env:ADMIN_EMAIL = "jefe@ejemplo.cl"; python create_users
 ADMIN_EMAIL=jefe@ejemplo.cl python create_users.py
 ```
 
-Muestra una vez la contraseña temporal, que hay que cambiar al primer ingreso. Los demás inspectores se crean desde el panel, y los postulantes se registran en `/registro`.
+Crea el superadministrador y muestra una vez su contraseña temporal, que hay que cambiar al primer ingreso. Con esa cuenta se crea desde el panel al Inspector Jefe de la municipalidad (casilla "Es Inspector Jefe"), y él crea a los revisores. Los postulantes se registran en `/registro`.
 
 Para cargar datos de ejemplo (solo desarrollo): `python manage.py seed_test_data`.
 
@@ -228,7 +229,7 @@ Mergear a `main` **no despliega**: se hace a mano en el servidor.
 1. Instalar Docker con Compose y clonar el repositorio.
 2. `./scripts/generar_env.sh <dominio o IP>`, y revisar el `.env` (correo y HTTPS).
 3. `./scripts/deploy.sh`
-4. Crear el Inspector-Jefe: `docker compose exec -e ADMIN_EMAIL=<correo> backend python create_users.py`
+4. Crear el superadministrador: `docker compose exec -e ADMIN_EMAIL=<correo> backend python create_users.py`, y con él, desde el panel, al Inspector Jefe.
 5. Programar el respaldo diario (ver [Respaldos](#respaldos)).
 
 Para HTTPS, seguir los comentarios de [`nginx.conf`](Frontend/FrontEndMuni/nginx.conf), o usar un proxy del servidor con `FRONTEND_BIND`.

@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate } from 'react-router-dom';
-import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
+import Swal from '../../utils/swal';
 import { adminAPI } from '../../services/api';
 import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
+import { formatFechaHora } from "../../utils/formHelpers";
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 const FORM_TITLES = { form2a: "Detalles Formulario F-2.A", form2b: "Detalles Formulario F-2.B" };
@@ -46,8 +47,6 @@ const RevisarPostulacion = () => {
   // DECISION MODAL STATES
   const [decisionModalConfig, setDecisionModalConfig] = useState({ isOpen: false, accion: null });
   const [generalComment, setGeneralComment] = useState("");
-  const [unlock2A, setUnlock2A] = useState(false); 
-  const [unlock2B, setUnlock2B] = useState(false); 
 
   // MODAL STATES (For viewing details)
   const [modalOpen, setModalOpen] = useState(false);
@@ -62,6 +61,10 @@ const RevisarPostulacion = () => {
   // FIELD CHECKLIST: { form2a: { paso2: { rut: "optional reason" } } }
   // During subsanación the applicant can only edit these fields.
   const [fieldIssues, setFieldIssues] = useState({});
+  // A form is unlocked only when it has fields flagged as incorrect (and then always)
+  const tieneCamposMarcados = (form) => Object.values(fieldIssues[form] || {}).some((campos) => Object.keys(campos).length > 0);
+  const unlock2A = tieneCamposMarcados("form2a");
+  const unlock2B = tieneCamposMarcados("form2b");
   const [modalForm, setModalForm] = useState(null); // 'form2a' | 'form2b'
 
   // RE-REVIEW: after a subsanación, the current form data and the reviewer's
@@ -242,15 +245,6 @@ const RevisarPostulacion = () => {
 
   // --- UNIFIED MODAL LOGIC ---
   const handleOpenDecisionModal = (accion) => {
-      // Auto-check unlock options based on step comments when requesting a subsanación
-      if (accion === ACCIONES.SOLICITAR_SUBSANACION) {
-          const hasForm2AComments = Object.keys(stepComments).some(k => k.includes("2.A") && stepComments[k].trim() !== "")
-              || !!fieldIssues.form2a;
-          const hasForm2BComments = Object.keys(stepComments).some(k => k.includes("2.B") && stepComments[k].trim() !== "")
-              || !!fieldIssues.form2b;
-          setUnlock2A(hasForm2AComments);
-          setUnlock2B(hasForm2BComments);
-      }
       setDecisionModalConfig({ isOpen: true, accion });
   };
 
@@ -270,13 +264,8 @@ const RevisarPostulacion = () => {
           return;
       }
       
-      if (!isNoAdmisible && ((fieldIssues.form2a && !unlock2A) || (fieldIssues.form2b && !unlock2B))) {
-          Swal.fire("Atención", "Un formulario con campos marcados como incorrectos debe quedar desbloqueado.", "warning");
-          return;
-      }
-
       if (!isNoAdmisible && !unlock2A && !unlock2B) {
-          Swal.fire("Atención", "Para subsanar, debes seleccionar al menos un formulario para desbloquear.", "warning");
+          Swal.fire("Atención", "Para pedir una subsanación debes marcar al menos un campo como incorrecto. Solo se desbloquean los formularios con campos marcados.", "warning");
           return;
       }
 
@@ -543,8 +532,8 @@ const RevisarPostulacion = () => {
              <div><label className="block text-sm text-gray-500">Concurso</label><div className="font-medium">{postulacion.concurso_nombre}</div></div>
              <div><label className="block text-sm text-gray-500">Estado del concurso</label><EstadoConcursoBadge estado={postulacion.concurso_estado} /></div>
              <div><label className="block text-sm text-gray-500">Postulante</label><div className="font-medium">{postulacion.usuario_nombre}</div></div>
-             <div><label className="block text-sm text-gray-500">Email</label><div className="font-medium">{postulacion.usuario_email}</div></div>
-             <div><label className="block text-sm text-gray-500">Fecha Envío</label><div className="font-medium">{new Date(postulacion.fecha_envio).toLocaleDateString()}</div></div>
+             <div><label className="block text-sm text-gray-500">Correo electrónico</label><div className="font-medium">{postulacion.usuario_email}</div></div>
+             <div><label className="block text-sm text-gray-500">Fecha y hora de envío</label><div className="font-medium">{formatFechaHora(postulacion.fecha_envio) || "—"}</div></div>
           </div>
         </div>
 
@@ -672,7 +661,7 @@ const RevisarPostulacion = () => {
                                 {h.estado_anterior_label ? `${h.estado_anterior_label} → ` : ''}{h.estado_nuevo_label}
                             </p>
                             <p className="text-xs text-gray-500">
-                                {new Date(h.fecha).toLocaleString('es-CL')} · {h.usuario_nombre} · {h.origen_label}
+                                {formatFechaHora(h.fecha)} · {h.usuario_nombre} · {h.origen_label}
                             </p>
                             {h.motivo && <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{h.motivo}</p>}
                         </li>
@@ -689,7 +678,7 @@ const RevisarPostulacion = () => {
                     <button
                         onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) navigate('/admin/dashboard'); }}
                         className="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-1.5 rounded"
-                        title="Solo Inspector-Jefe"
+                        title="Solo el Inspector Jefe"
                     >
                         Anular postulación
                     </button>
@@ -745,7 +734,7 @@ const RevisarPostulacion = () => {
                                 </p>
                                 {postulacion.comentarios_admin && (
                                     <div className={`mt-4 p-3 bg-white bg-opacity-60 rounded border ${postulacion.estado === ESTADOS.NO_ADMISIBLE ? 'border-red-200 text-red-900' : 'border-green-200 text-green-900'}`}>
-                                        <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo / Comentarios del Evaluador:</p>
+                                        <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo / Comentarios del revisor:</p>
                                         <p className="whitespace-pre-wrap font-medium">{postulacion.comentarios_admin}</p>
                                     </div>
                                 )}
@@ -857,15 +846,21 @@ const RevisarPostulacion = () => {
                         <div className="bg-yellow-50 p-4 rounded-lg border border-yellow-200">
                             <p className="text-sm font-bold text-gray-800 mb-3 uppercase tracking-wide">Formularios a desbloquear:</p>
                             <div className="flex flex-col sm:flex-row gap-4">
-                                <label className="flex items-center space-x-2 cursor-pointer bg-white px-3 py-2 rounded border shadow-sm">
-                                    <input type="checkbox" className="w-4 h-4 text-yellow-600 rounded" checked={unlock2A} onChange={(e) => setUnlock2A(e.target.checked)} />
-                                    <span className="text-sm font-medium text-gray-700">Formulario 2.A</span>
-                                </label>
-                                <label className="flex items-center space-x-2 cursor-pointer bg-white px-3 py-2 rounded border shadow-sm">
-                                    <input type="checkbox" className="w-4 h-4 text-yellow-600 rounded" checked={unlock2B} onChange={(e) => setUnlock2B(e.target.checked)} />
-                                    <span className="text-sm font-medium text-gray-700">Formulario 2.B</span>
-                                </label>
+                                {[["Formulario 2.A", unlock2A], ["Formulario 2.B", unlock2B]].map(([nombre, desbloquea]) => (
+                                    <label
+                                        key={nombre}
+                                        title={desbloquea ? "Tiene campos marcados como incorrectos" : "Sin campos marcados como incorrectos: no se puede desbloquear"}
+                                        className={`flex items-center space-x-2 px-3 py-2 rounded border shadow-sm cursor-not-allowed ${desbloquea ? "bg-white" : "bg-gray-100 text-gray-400"}`}
+                                    >
+                                        <input type="checkbox" className="w-4 h-4 text-yellow-600 rounded disabled:opacity-60" checked={desbloquea} disabled readOnly />
+                                        <span className={`text-sm font-medium ${desbloquea ? "text-gray-700" : "text-gray-400"}`}>{nombre}</span>
+                                    </label>
+                                ))}
                             </div>
+                            <p className="text-xs text-gray-600 mt-3">
+                                Se desbloquean solo los formularios con campos marcados como <strong>Incorrecto</strong>, y el postulante
+                                podrá corregir únicamente esos campos. Para desbloquear un formulario, marca al menos uno de sus campos.
+                            </p>
                         </div>
                     )}
 
