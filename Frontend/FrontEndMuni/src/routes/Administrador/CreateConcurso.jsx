@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import Swal from '../../utils/swal';
 import CampoFecha from '../../components/forms/CampoFecha';
-import { isoLocal } from '../../utils/formHelpers';
+import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
 
 const CreateConcurso = () => {
     const navigate = useNavigate();
@@ -34,8 +34,8 @@ const CreateConcurso = () => {
         try {
             const dataToSend = {
                 ...formData,
-                fecha_apertura: new Date(formData.fecha_apertura).toISOString(),
-                fecha_cierre: new Date(formData.fecha_cierre).toISOString()
+                fecha_apertura: inicioDelDia(formData.fecha_apertura),
+                fecha_cierre: finDelDia(formData.fecha_cierre)
             };
 
             await adminAPI.createConcurso(dataToSend);

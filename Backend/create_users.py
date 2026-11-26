@@ -72,11 +72,12 @@ def create_admin():
     admin.is_inspector = True
     admin.can_create_admins = True
     admin.must_change_password = True
-    admin.primer_nombre = 'Inspector'
-    admin.primer_apellido = 'Jefe'
+    admin.primer_nombre = 'Superadministrador'
+    admin.primer_apellido = ''
     admin.save()
 
-    print(f'✅ Inspector Jefe creado: {admin.email}')
+    print(f'✅ Superadministrador creado: {admin.email}')
+    print('   El Inspector Jefe de la municipalidad se crea desde el panel, con esta cuenta.')
     print(f'   Ingreso: /admin con el correo {admin.email}')
     if generated:
         print(f'   Contraseña temporal (se pide cambiarla al primer ingreso): {password}')

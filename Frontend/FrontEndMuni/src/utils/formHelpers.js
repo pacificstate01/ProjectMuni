@@ -186,3 +186,7 @@ export const formatHora = (value) => formatFechaHora(value).slice(11);
 /** A local date as "AAAA-MM-DD" (toISOString() uses UTC: after 21:00 in Chile it gives tomorrow). */
 export const isoLocal = (fecha = new Date()) =>
   `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, "0")}-${String(fecha.getDate()).padStart(2, "0")}`;
+
+/** Concurso dates: it opens at 00:00:00 of the chosen day and closes at 23:59:59, in local time. */
+export const inicioDelDia = (iso) => new Date(`${iso}T00:00:00`).toISOString();
+export const finDelDia = (iso) => new Date(`${iso}T23:59:59`).toISOString();

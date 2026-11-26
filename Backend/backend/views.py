@@ -61,7 +61,43 @@ class ConcursoViewSet(viewsets.ModelViewSet):
                 and concurso.postulaciones.exists()):
             mensaje = 'El concurso ya tiene postulaciones y no puede volver a borrador.'
             return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
+        if concurso.postulaciones.exists():
+            mensaje = self._cambio_no_permitido(concurso, request, kwargs.get('partial', False))
+            if mensaje:
+                return Response({'error': mensaje, 'message': mensaje}, status=status.HTTP_409_CONFLICT)
         return super().update(request, *args, **kwargs)
+
+    # What can't change once someone applied: the applicants already read it
+    CAMPOS_FIJOS_CON_POSTULACIONES = {
+        'nombre': 'el nombre', 'descripcion': 'la descripción', 'fondo': 'el fondo', 'tipo': 'el tipo',
+        'fecha_apertura': 'la fecha de apertura',
+    }
+
+    def _cambio_no_permitido(self, concurso, request, parcial):
+        """
+        With postulaciones (even drafts) only the estado can change and the
+        closing date can only move later. Sending the current value is fine.
+        Returns the error message, or None.
+        """
+        serializer = self.get_serializer(concurso, data=request.data, partial=parcial)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        cambiados = []
+        for campo, etiqueta in self.CAMPOS_FIJOS_CON_POSTULACIONES.items():
+            if campo not in datos:
+                continue
+            nuevo, actual = datos[campo], getattr(concurso, campo)
+            if campo == 'fecha_apertura':
+                # The form edits days: the same day at another hour is not a change
+                nuevo, actual = timezone.localdate(nuevo), timezone.localdate(actual)
+            if nuevo != actual:
+                cambiados.append(etiqueta)
+        if cambiados:
+            return (f'El concurso ya tiene postulaciones: no se puede cambiar {", ".join(cambiados)}. '
+                    'Solo se puede cambiar el estado o extender la fecha de cierre.')
+        if 'fecha_cierre' in datos and datos['fecha_cierre'] < concurso.fecha_cierre:
+            return 'El concurso ya tiene postulaciones: la fecha de cierre solo se puede extender, no adelantar.'
+        return None
 
     def destroy(self, request, *args, **kwargs):
         # Only the Inspector-Jefe can delete, and never a concurso with postulaciones

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import Swal from '../../utils/swal';
@@ -23,6 +23,16 @@ const CreateInspectorForm = () => {
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || '{}');
 
   const isSuperAdmin = adminUser?.is_superuser;
+
+  // Only the superadmin creates the Inspector Jefe, and only while there is no active one
+  const [jefeActivo, setJefeActivo] = useState(null);
+  useEffect(() => {
+    if (!isSuperAdmin) return;
+    adminAPI.listInspectors()
+      .then(({ data }) => setJefeActivo(
+        (data || []).find((u) => u.can_create_admins && !u.is_superuser && u.is_active) || null))
+      .catch(() => setJefeActivo(null));
+  }, [isSuperAdmin]);
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -278,7 +288,7 @@ const CreateInspectorForm = () => {
         {/* Form Card */}
         <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
           <h3 className="text-2xl font-bold mb-6 text-center text-gray-800">
-            Crear nuevo revisor
+            {formData.can_create_admins ? "Crear Inspector Jefe" : "Crear nuevo revisor"}
           </h3>
 
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -455,24 +465,32 @@ const CreateInspectorForm = () => {
               </ul>
             </div>
 
-            {/* The Inspector-Jefe can create other Inspectores-Jefe, like the Super Admin */}
-            {(isSuperAdmin || adminUser?.can_create_admins) && (
+            {/* Only the superadmin sees it; there is a single Inspector Jefe */}
+            {isSuperAdmin && (
               <div className="flex items-start space-x-3 p-4 bg-gray-50 rounded-lg border border-gray-200">
                 <input
                   type="checkbox"
+                  id="can_create_admins"
                   name="can_create_admins"
                   checked={formData.can_create_admins}
                   onChange={handleInputChange}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mt-1"
-                  disabled={loading}
+                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded mt-1 disabled:opacity-50"
+                  disabled={loading || Boolean(jefeActivo)}
                 />
                 <div>
-                  <label className="block text-sm font-medium text-gray-700">
+                  <label htmlFor="can_create_admins" className={`block text-sm font-medium ${jefeActivo ? "text-gray-400" : "text-gray-700"}`}>
                     Es Inspector Jefe
                   </label>
-                  <p className="text-sm text-gray-500 mt-1">
-                    Podrá crear y gestionar las cuentas de los revisores, anular postulaciones y eliminar concursos sin postulaciones.
-                  </p>
+                  {jefeActivo ? (
+                    <p className="text-sm text-amber-700 mt-1">
+                      Ya hay un Inspector Jefe activo ({jefeActivo.primer_nombre} {jefeActivo.primer_apellido}).
+                      Para reemplazarlo, deshabilítelo primero desde Gestión de revisores.
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-500 mt-1">
+                      Solo puede haber uno. Podrá crear y gestionar las cuentas de los revisores, anular postulaciones y eliminar concursos sin postulaciones.
+                    </p>
+                  )}
                 </div>
               </div>
             )}

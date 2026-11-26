@@ -34,6 +34,15 @@ class ThrottledTokenObtainPairView(TokenObtainPairView):
     throttle_classes = [LoginRateThrottle]
 
 
+def _jefes_activos():
+    """The Inspector Jefe accounts in use. The superadmin (support account) doesn't count."""
+    return CustomUser.objects.filter(is_inspector=True, can_create_admins=True, is_superuser=False, is_active=True)
+
+
+def _es_jefe(user):
+    return user.can_create_admins and not user.is_superuser
+
+
 def _tokens_para(user):
     refresh = RefreshToken.for_user(user)
     return {'refresh': str(refresh), 'access': str(refresh.access_token)}
@@ -119,11 +128,22 @@ def change_password(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def create_inspector(request):
-    if not request.user.is_inspector or not request.user.can_create_admins:
+    """
+    The Inspector Jefe creates revisores. Only the superadmin creates the
+    Inspector Jefe, and only while there is no other active one.
+    """
+    if not request.user.is_superuser and not (request.user.is_inspector and request.user.can_create_admins):
         return Response(
             {'error': 'No tiene permisos para crear revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
+    crear_jefe = request.data.get('can_create_admins') in (True, 'true', 'True', '1', 1)
+    if crear_jefe and not request.user.is_superuser:
+        return Response({'error': 'Solo el superadministrador puede crear al Inspector Jefe.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    if crear_jefe and _jefes_activos().exists():
+        return Response({'error': 'Ya hay un Inspector Jefe activo. Para reemplazarlo, deshabilítelo primero.'},
+                        status=status.HTTP_400_BAD_REQUEST)
     required_fields = ['email', 'password', 'rut', 'primer_nombre', 'primer_apellido']
     for field in required_fields:
         if field not in request.data:
@@ -163,7 +183,7 @@ def create_inspector(request):
         'primer_nombre': request.data['primer_nombre'],
         'primer_apellido': request.data['primer_apellido'],
         'is_inspector': True,
-        'can_create_admins': request.data.get('can_create_admins', False),
+        'can_create_admins': crear_jefe,
         'created_by': request.user,
         'must_change_password': True,
     }
@@ -276,9 +296,18 @@ def toggle_inspector_status(request, inspector_id):
     
     if inspector_to_update.id == request.user.id:
         return Response(
-            {'error': 'No puede deshabilitar su propia cuenta'}, 
+            {'error': 'No puede deshabilitar su propia cuenta'},
             status=status.HTTP_400_BAD_REQUEST
         )
+
+    # The Inspector Jefe manages the revisores; only the superadmin manages the Inspector Jefe
+    if _es_jefe(inspector_to_update) and not request.user.is_superuser:
+        return Response({'error': 'Solo el superadministrador puede habilitar o deshabilitar al Inspector Jefe.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    if (_es_jefe(inspector_to_update) and not inspector_to_update.is_active
+            and _jefes_activos().exclude(pk=inspector_to_update.pk).exists()):
+        return Response({'error': 'Ya hay un Inspector Jefe activo. Deshabilítelo antes de activar a otro.'},
+                        status=status.HTTP_400_BAD_REQUEST)
 
     previous_status = inspector_to_update.is_active
     inspector_to_update.is_active = not previous_status

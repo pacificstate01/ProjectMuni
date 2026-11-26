@@ -147,7 +147,7 @@ const AdminDashboard = () => {
     const action = inspector.is_active ? "deshabilitar" : "activar";
 
     const result = await Swal.fire({
-      title: `¿${inspector.is_active ? 'Deshabilitar' : 'Activar'} Inspector?`,
+      title: `¿${inspector.is_active ? 'Deshabilitar' : 'Activar'} cuenta?`,
       text: `Se va a ${action} a ${inspector.primer_nombre} ${inspector.primer_apellido}.`,
       icon: 'question',
       showCancelButton: true,
@@ -656,10 +656,12 @@ const AdminDashboard = () => {
                           const isCurrentUser = inspector.id === adminUser?.id;
 
                           // Check if the current user has permission to modify this inspector
+                          // Superadmin: everyone. Inspector Jefe: only the revisores
+                          const esJefe = inspector.can_create_admins && !inspector.is_superuser;
                           const canModify =
                             !isCurrentUser &&
                             (adminUser?.is_superuser ||
-                              (adminUser?.can_create_admins && !inspector.is_superuser));
+                              (adminUser?.can_create_admins && !inspector.is_superuser && !esJefe));
 
                           return (
                             <div
@@ -710,7 +712,6 @@ const AdminDashboard = () => {
 
                                 {/* Action Buttons */}
                                 <div className="flex items-center">
-                                  {/* Super Admin: everyone. Inspector-Jefe: everyone but the Super Admin */}
                                   {canModify ? (
                                     <button
                                       onClick={() =>

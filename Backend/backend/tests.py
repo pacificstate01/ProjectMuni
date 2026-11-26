@@ -391,6 +391,46 @@ class SeguridadPermisosTestCase(TestCase):
                 concurso.refresh_from_db()
                 self.assertEqual(concurso.estado, estado)
 
+    def test_concurso_con_postulaciones_solo_cambia_estado_y_extiende_el_cierre(self):
+        url = f'/api/concursos/{self.concurso.id}/'
+        self.assertTrue(self.concurso.postulaciones.exists())
+        cierre = self.concurso.fecha_cierre
+        apertura_otra_hora = timezone.localtime(self.concurso.fecha_apertura).replace(hour=0, minute=0, second=0)
+        actuales = {'nombre': self.concurso.nombre, 'descripcion': self.concurso.descripcion,
+                    'tipo': self.concurso.tipo, 'fecha_apertura': apertura_otra_hora.isoformat()}
+        for user in (self.inspector, self.jefe):
+            self.client.force_authenticate(user)
+            for cambio in ({'nombre': 'Otro'}, {'descripcion': 'Otra'}, {'fondo': 'Otro fondo'},
+                           {'tipo': 'extraordinario'},
+                           {'fecha_apertura': (self.concurso.fecha_apertura - timezone.timedelta(days=3)).isoformat()},
+                           {'fecha_cierre': (cierre - timezone.timedelta(days=1)).isoformat()}):
+                with self.subTest(user=user.username, cambio=cambio):
+                    response = self.client.patch(url, cambio, format='json')
+                    self.assertEqual(response.status_code, 409, response.content)
+                    self.assertIn('ya tiene postulaciones', response.data['error'])
+        self.concurso.refresh_from_db()
+        self.assertEqual((self.concurso.nombre, self.concurso.fecha_cierre), ('Concurso', cierre))
+
+        # What the edit form sends: the same texts and day, a later close and the state
+        nuevo_cierre = cierre + timezone.timedelta(days=7)
+        response = self.client.patch(url, {**actuales, 'fecha_cierre': nuevo_cierre.isoformat(), 'estado': 'activo'},
+                                     format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(self.client.patch(url, {'estado': 'finalizado'}, format='json').status_code, 200)
+        self.concurso.refresh_from_db()
+        self.assertEqual((self.concurso.fecha_cierre, self.concurso.estado), (nuevo_cierre, 'finalizado'))
+
+    def test_concurso_sin_postulaciones_se_edita_libremente(self):
+        self.client.force_authenticate(self.inspector)
+        vacio = Concurso.objects.create(nombre='Vacio', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+                                        fecha_cierre=timezone.now() + timezone.timedelta(days=10))
+        response = self.client.patch(f'/api/concursos/{vacio.id}/', {
+            'nombre': 'Nuevo nombre', 'tipo': 'extraordinario',
+            'fecha_cierre': (timezone.now() + timezone.timedelta(days=2)).isoformat()}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        vacio.refresh_from_db()
+        self.assertEqual((vacio.nombre, vacio.tipo), ('Nuevo nombre', 'extraordinario'))
+
     def test_concurso_se_crea_en_borrador_se_publica_y_se_finaliza(self):
         self.client.force_authenticate(self.inspector)
         response = self.client.post('/api/concursos/', {
@@ -1646,8 +1686,8 @@ class AnulacionYBorradoTestCase(TestCase):
         self.assertFalse(q.evaluado_por.is_active)
 
 
-class MigracionReparacionIntegridadTestCase(TransactionTestCase):
-    """backend 0016 repairs incoherent rows so 0017 can add the constraints, and reports them."""
+class MigracionBackendTestCase(TransactionTestCase):
+    """Base: moves the backend app to a migration and leaves the database migrated afterwards."""
 
     def _migrar(self, destino):
         from django.db import connection
@@ -1660,6 +1700,10 @@ class MigracionReparacionIntegridadTestCase(TransactionTestCase):
     def tearDown(self):
         from django.core.management import call_command
         call_command('migrate', verbosity=0)
+
+
+class MigracionReparacionIntegridadTestCase(MigracionBackendTestCase):
+    """backend 0016 repairs incoherent rows so 0017 can add the constraints, and reports them."""
 
     def test_repara_y_reporta(self):
         from io import StringIO
@@ -1693,6 +1737,39 @@ class MigracionReparacionIntegridadTestCase(TransactionTestCase):
         self.assertTrue(admisible.codigo_folio.startswith('PO'))
         self.assertLessEqual(admisible.fecha_creacion, admisible.fecha_envio)
         self.assertEqual(Postulacion_.objects.filter(codigo_folio__isnull=True).count(), 0)
+
+
+
+class MigracionHorarioConcursoTestCase(MigracionBackendTestCase):
+    """backend 0018: dates saved at midnight UTC by the old form become start / end of the local day."""
+
+    def test_mueve_solo_las_medianoches_utc_y_se_revierte(self):
+        from datetime import datetime, time, timezone as dt_tz
+        from zoneinfo import ZoneInfo
+        local = ZoneInfo('America/Santiago')
+        apps = self._migrar([('backend', '0017_integridad_anulacion_indices')])
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        del_formulario = Concurso_.objects.create(
+            nombre='Formulario', descripcion='d', tipo='ordinario',
+            fecha_apertura=datetime(2027, 3, 1, tzinfo=dt_tz.utc), fecha_cierre=datetime(2027, 4, 30, tzinfo=dt_tz.utc))
+        de_un_script = Concurso_.objects.create(
+            nombre='Script', descripcion='d', tipo='ordinario',
+            fecha_apertura=datetime(2027, 3, 1, 15, 30, tzinfo=dt_tz.utc),
+            fecha_cierre=datetime(2027, 4, 30, 15, 30, tzinfo=dt_tz.utc))
+
+        apps = self._migrar([('backend', '0018_horario_fechas_concurso')])
+        Concurso_ = apps.get_model('backend', 'Concurso')
+        c = Concurso_.objects.get(pk=del_formulario.pk)
+        self.assertEqual(c.fecha_apertura, datetime(2027, 3, 1, 0, 0, tzinfo=local))
+        self.assertEqual(c.fecha_cierre, datetime(2027, 4, 30, 23, 59, 59, tzinfo=local))
+        otro = Concurso_.objects.get(pk=de_un_script.pk)
+        self.assertEqual((otro.fecha_apertura, otro.fecha_cierre), (de_un_script.fecha_apertura, de_un_script.fecha_cierre))
+
+        apps = self._migrar([('backend', '0017_integridad_anulacion_indices')])
+        c = apps.get_model('backend', 'Concurso').objects.get(pk=del_formulario.pk)
+        self.assertEqual((c.fecha_apertura, c.fecha_cierre),
+                         (datetime(2027, 3, 1, tzinfo=dt_tz.utc), datetime(2027, 4, 30, tzinfo=dt_tz.utc)))
+        self.assertEqual(time(0, 0), c.fecha_cierre.astimezone(dt_tz.utc).time())
 
 
 class ListadoDelPanelTestCase(TestCase):
