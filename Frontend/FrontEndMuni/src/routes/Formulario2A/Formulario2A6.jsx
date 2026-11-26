@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom"; 
 import SmartFileInput from '../../components/forms/SmartFileInput';
+import { soloLetras, sanitizeText } from "../../utils/formHelpers";
 
 const Formulario2A6 = () => {
   const { concursoId } = useOutletContext();
@@ -75,7 +76,8 @@ const Formulario2A6 = () => {
     }
   };
 
-  const handleTextChange = (field, value) => {
+  const handleTextChange = (field, valor) => {
+    const value = field === "comuna_actual" ? soloLetras(valor) : sanitizeText(valor);
     setLocalFormData(prev => ({ ...prev, [field]: value }));
     updateStepFormData('form2A', 'paso6', field, value);
     if (errors[field]) setErrors(prev => ({ ...prev, [field]: null }));

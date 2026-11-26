@@ -1,5 +1,5 @@
 from rest_framework import status
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
@@ -46,6 +46,7 @@ def _cerrar_todas_las_sesiones(user):
 
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
 def register_user(request):
@@ -120,7 +121,7 @@ def change_password(request):
 def create_inspector(request):
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
-            {'error': 'No tiene permisos para crear inspectores'},
+            {'error': 'No tiene permisos para crear revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
     required_fields = ['email', 'password', 'rut', 'primer_nombre', 'primer_apellido']
@@ -169,7 +170,7 @@ def create_inspector(request):
     try:
         user = CustomUser.objects.create_user(**inspector_data)
         return Response({
-            'message': 'Inspector creado exitosamente',
+            'message': 'Cuenta creada exitosamente.',
             'inspector': {
                 'id': user.id,
                 'email': user.email,
@@ -183,7 +184,7 @@ def create_inspector(request):
         # The details go to the log, never to the client
         logger.exception("No se pudo crear el inspector")
         return Response(
-            {'error': 'No se pudo crear el inspector. Revise los datos e intente nuevamente.'},
+            {'error': 'No se pudo crear la cuenta. Revise los datos e intente nuevamente.'},
             status=status.HTTP_400_BAD_REQUEST
         )
 
@@ -192,7 +193,7 @@ def create_inspector(request):
 def list_inspectors(request):
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
-            {'error': 'No tiene permisos de inspector'},
+            {'error': 'No tiene permisos para ver los revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
     inspectors = CustomUser.objects.filter(is_inspector=True)
@@ -203,6 +204,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([LoginRateThrottle])
 def admin_login(request):
@@ -221,7 +223,7 @@ def admin_login(request):
         # Dummy check so response time is constant whether user exists or not
         hashers_check_password(password or '', make_password('dummy-constant-salt'))
         return Response(
-            {'error': 'Credenciales inválidas o usuario no es inspector'},
+            {'error': 'Credenciales inválidas o la cuenta no es de un funcionario.'},
             status=status.HTTP_401_UNAUTHORIZED
         )
 
@@ -229,7 +231,7 @@ def admin_login(request):
         # Only reveal that the account is disabled once the password is proven correct
         if not user.is_active:
             return Response(
-                {'error': 'Esta cuenta ha sido deshabilitada. Contacte al administrador.'},
+                {'error': 'Esta cuenta ha sido deshabilitada. Contacte al Inspector Jefe.'},
                 status=status.HTTP_403_FORBIDDEN
             )
         user.last_login = timezone.now()
@@ -252,7 +254,7 @@ def admin_login(request):
         })
 
     return Response(
-        {'error': 'Credenciales inválidas o usuario no es inspector'},
+        {'error': 'Credenciales inválidas o la cuenta no es de un funcionario.'},
         status=status.HTTP_401_UNAUTHORIZED
     )
 
@@ -261,7 +263,7 @@ def admin_login(request):
 def toggle_inspector_status(request, inspector_id):
     if not request.user.is_inspector or not request.user.can_create_admins:
         return Response(
-            {'error': 'No tiene permisos para gestionar inspectores'}, 
+            {'error': 'No tiene permisos para gestionar revisores.'},
             status=status.HTTP_403_FORBIDDEN
         )
 
@@ -269,7 +271,7 @@ def toggle_inspector_status(request, inspector_id):
 
 
     if inspector_to_update.is_superuser and not request.user.is_superuser:
-        return Response({'error': 'No tienes permisos para modificar un Super Admin'}, status=403)
+        return Response({'error': 'No tiene permisos para modificar al superadministrador.'}, status=403)
     
     
     if inspector_to_update.id == request.user.id:
@@ -304,6 +306,7 @@ def logout(request):
 
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetRateThrottle])
 def password_reset_request(request):
@@ -332,6 +335,7 @@ def password_reset_request(request):
 
 
 @api_view(['POST'])
+@authentication_classes([])  # an old token in the browser must not block it
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetRateThrottle])
 def password_reset_confirm(request):

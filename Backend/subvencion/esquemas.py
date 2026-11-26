@@ -66,8 +66,12 @@ def _mensaje(error):
         'maxItems': f'Máximo {v} elementos.',
         'pattern': 'Formato inválido.',
         'minimum': f'Debe ser mayor o igual a {v}.',
+        'maximum': f'Debe ser menor o igual a {v}.',
+        'minLength': f'Mínimo {v} caracteres.',
+        'minItems': f'Mínimo {v} elementos.',
         'uniqueItems': 'Hay valores repetidos.',
-    }.get(error.validator, error.message)
+        # jsonschema writes the rest of its messages in English
+    }.get(error.validator, 'Valor inválido.')
 
 
 def _vacio(valor):

@@ -4,6 +4,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
 import PlazoSubsanacion from "../../components/PlazoSubsanacion";
 import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado, estadoFormulario, esBorradorSinGuardar } from "../../constants/estados";
+import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 // UI-only states for concursos without a postulación yet (not postulación states)
 const EN_PROCESO = "en_proceso";
@@ -165,6 +166,7 @@ const ListaPostulaciones = () => {
               estado_real: p.estado || ESTADOS.BORRADOR,
               fecha_limite: p.fecha_limite_subsanacion,
               dias_restantes: p.dias_restantes_subsanacion,
+              fecha_envio: p.fecha_envio,
             };
           });
         }
@@ -275,6 +277,7 @@ const ListaPostulaciones = () => {
           codigo_folio: postMeta?.codigo_folio || null,
           fecha_limite: postMeta?.fecha_limite || null,
           dias_restantes: postMeta?.dias_restantes,
+          fecha_envio: postMeta?.fecha_envio || null,
         };
       });
 
@@ -618,12 +621,12 @@ const ListaPostulaciones = () => {
                             <div className="flex justify-between items-center text-xs text-gray-500 mb-4">
                               <div>
                                 <span className="block font-semibold text-gray-400 uppercase tracking-wider mb-0.5">Apertura</span>
-                                <span className="font-medium text-gray-800">{new Date(concurso.fecha_apertura).toLocaleDateString()}</span>
+                                <span className="font-medium text-gray-800">{formatFecha(concurso.fecha_apertura)}</span>
                               </div>
                               <div className="text-right">
                                 <span className="block font-semibold text-gray-400 uppercase tracking-wider mb-0.5">Cierre</span>
                                 <span className={`font-medium ${new Date(concurso.fecha_cierre) < new Date() ? "text-red-600" : "text-gray-800"}`}>
-                                  {new Date(concurso.fecha_cierre).toLocaleDateString()}
+                                  {formatFecha(concurso.fecha_cierre)}
                                 </span>
                               </div>
                             </div>
@@ -772,6 +775,11 @@ const ListaPostulaciones = () => {
                             <div className="mb-4">
                               <EstadoConcursoBadge estado={item.concurso_info?.estado} prefijo="Concurso: " />
                             </div>
+                            {item.fecha_envio && (
+                              <p className="text-sm text-gray-600 mb-4">
+                                Enviada el <strong>{formatFechaHora(item.fecha_envio).replace(" ", " a las ")}</strong>
+                              </p>
+                            )}
                             <PlazoSubsanacion
                               fechaLimite={item.fecha_limite}
                               diasRestantes={item.dias_restantes}

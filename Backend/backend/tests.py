@@ -1288,6 +1288,14 @@ class EsquemasJSONTestCase(TestCase):
         self.assertEqual(errores['paso1.pregunta2'], 'Campo obligatorio.')
         self.assertEqual(errores['paso7'], 'Falta este paso del formulario.')
 
+    def test_mensajes_de_esquema_siempre_en_espanol(self):
+        from types import SimpleNamespace
+        from subvencion.esquemas import _mensaje
+        # jsonschema writes its own messages in English: they never reach the user
+        ingles = SimpleNamespace(validator='format', validator_value='email', message="'x' is not a 'email'")
+        self.assertEqual(_mensaje(ingles), 'Valor inválido.')
+        self.assertEqual(_mensaje(SimpleNamespace(validator='minLength', validator_value=3, message='')), 'Mínimo 3 caracteres.')
+
     def test_errores_por_campo(self):
         from subvencion import esquemas
         errores = esquemas.errores_formulario('form2a', {

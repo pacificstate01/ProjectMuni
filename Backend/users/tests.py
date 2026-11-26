@@ -145,7 +145,24 @@ class SesionesYRecuperacionTestCase(TestCase):
         self.assertEqual(registrado.data, desconocido.data)
         self.assertEqual(len(mail.outbox), 1)
 
+    def test_token_vencido_no_bloquea_los_endpoints_publicos(self):
+        # The browser keeps sending an expired token: these endpoints must ignore it
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer token.vencido.invalido')
+        respuestas = {
+            'registro': self.client.post('/api/auth/register/', {}, format='json'),
+            'acceso funcionarios': self.client.post('/api/auth/admin/login/', {'email': 'x@y.cl', 'password': 'x'}, format='json'),
+            'recuperar': self.client.post('/api/auth/password-reset/', {'email': 'x@y.cl'}, format='json'),
+            'restablecer': self.client.post('/api/auth/password-reset/confirm/', {}, format='json'),
+        }
+        for nombre, r in respuestas.items():
+            with self.subTest(nombre):
+                self.assertIn(r.status_code, (200, 400, 401))
+                self.assertNotIn('token', str(r.data).lower())
+
     def test_login_limitado_por_intentos(self):
-        codes = [self._login('incorrecta').status_code for _ in range(11)]
-        self.assertEqual(codes[:10], [401] * 10)
-        self.assertEqual(codes[10], 429)
+        respuestas = [self._login('incorrecta') for _ in range(11)]
+        self.assertEqual([r.status_code for r in respuestas[:10]], [401] * 10)
+        self.assertEqual(respuestas[10].status_code, 429)
+        # Spanish message: DRF's translation says "regulada (throttled)"
+        self.assertRegex(str(respuestas[10].data['detail']),
+                         r'^Demasiadas solicitudes\. Intente nuevamente en \d+ (segundos?|minutos?)\.$')

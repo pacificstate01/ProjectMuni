@@ -78,7 +78,7 @@ def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estad
     """
     motivo = (motivo or '').strip()
     if nuevo_estado in estados.REQUIEREN_JEFE and not es_inspector_jefe(usuario):
-        raise PermisoInsuficiente('Solo un Inspector-Jefe puede anular una postulación.')
+        raise PermisoInsuficiente('Solo el Inspector Jefe puede anular una postulación.')
     if nuevo_estado in estados.REQUIEREN_MOTIVO and not motivo:
         raise MotivoObligatorio('Debe indicar el motivo de la anulación.')
 

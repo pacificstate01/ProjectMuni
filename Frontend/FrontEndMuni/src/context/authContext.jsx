@@ -25,7 +25,7 @@ export const AuthProvider = ({ children }) => {
       if (userData.is_superuser || userData.is_inspector || userData.can_create_admins) {
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
-        return { success: false, error: "Esta cuenta pertenece a un Administrador o Inspector. Por favor ingrese a través del Portal de Administración." };
+        return { success: false, error: "Esta cuenta pertenece al Inspector Jefe o a un revisor. Ingrese por el acceso de funcionarios." };
       }
       
       setUser(userData);

@@ -6,7 +6,8 @@ import PlazoSubsanacion from '../../components/PlazoSubsanacion';
 import { ESTADOS, EDITABLES, esBorradorSinGuardar, etiquetaEstado, estadoFormulario } from '../../constants/estados';
 
 import { formsAPI, postulacionAPI } from "../../services/api"; 
-import Swal from "sweetalert2";
+import Swal from "../../utils/swal";
+import { formatFecha, formatHora } from "../../utils/formHelpers";
 
 const PostularMainPage = () => {
   const { concursoId } = useParams();
@@ -142,11 +143,6 @@ const PostularMainPage = () => {
     navigate("/postulaciones/", { state: { tab: "postulaciones" } });
   };
 
-  const formatDate = (dateString) => {
-    if (!dateString) return "";
-    return new Date(dateString).toLocaleDateString('es-CL');
-  };
-
   if (loading) return <div className="min-h-screen bg-gray-50 flex items-center justify-center">Cargando...</div>;
   if (error) return <div className="text-center p-8 text-red-600">{error}</div>;
 
@@ -220,8 +216,8 @@ const PostularMainPage = () => {
             </div>
             <p className="text-gray-600 mb-6">{concurso?.descripcion}</p>
             <div className="grid grid-cols-2 gap-4 text-sm text-gray-600">
-              <div><span className="font-medium">Fecha Apertura:</span> {concurso?.fecha_apertura ? new Date(concurso.fecha_apertura).toLocaleDateString() : "N/A"}</div>
-              <div><span className="font-medium">Fecha Cierre:</span> {concurso?.fecha_cierre ? new Date(concurso.fecha_cierre).toLocaleDateString() : "N/A"}</div>
+              <div><span className="font-medium">Fecha Apertura:</span> {formatFecha(concurso?.fecha_apertura) || "Sin fecha"}</div>
+              <div><span className="font-medium">Fecha Cierre:</span> {formatFecha(concurso?.fecha_cierre) || "Sin fecha"}</div>
             </div>
           </div>
         </div>
@@ -234,10 +230,10 @@ const PostularMainPage = () => {
                 </h3>
                 <p className="text-sm">
                     {existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION
-                        ? 'El administrador ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
+                        ? 'El revisor ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
                         : existingPostulacion.estado === ESTADOS.BORRADOR
                         ? 'Tienes una postulación en proceso. Completa ambos formularios para enviarla.'
-                        : `Tu postulación fue enviada el ${formatDate(existingPostulacion.fecha_envio)}. Estado actual: ${etiquetaEstado(existingPostulacion.estado)}${existingPostulacion.estado === ESTADOS.ADMISIBLE ? ' (cumple los requisitos y continúa en evaluación; aún no significa que la subvención esté aprobada)' : ''}`
+                        : `Tu postulación fue enviada el ${formatFecha(existingPostulacion.fecha_envio)} a las ${formatHora(existingPostulacion.fecha_envio)}. Estado actual: ${etiquetaEstado(existingPostulacion.estado)}${existingPostulacion.estado === ESTADOS.ADMISIBLE ? ' (cumple los requisitos y continúa en evaluación; aún no significa que la subvención esté aprobada)' : ''}`
                     }
                 </p>
                 
@@ -248,7 +244,7 @@ const PostularMainPage = () => {
                 />
                 {[ESTADOS.REQUIERE_SUBSANACION, ESTADOS.NO_ADMISIBLE, ESTADOS.ANULADA].includes(existingPostulacion.estado) && existingPostulacion.comentarios_admin && (
                     <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
-                        <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del Inspector:</p>
+                        <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del revisor:</p>
                         <p className="text-sm text-gray-800 whitespace-pre-wrap">{existingPostulacion.comentarios_admin}</p>
                     </div>
                 )}
@@ -456,7 +452,7 @@ const PostularMainPage = () => {
                 </div>
                 <div>
                   <h4 className="font-bold text-gray-800 mb-1">Sin modificaciones tras el envío</h4>
-                  <p className="text-gray-600 text-sm leading-relaxed">Una vez que completes el <strong>Paso 3</strong> y envíes la postulación final, no podrás volver a modificar los formularios a menos que el evaluador solicite una subsanación.</p>
+                  <p className="text-gray-600 text-sm leading-relaxed">Una vez que completes el <strong>Paso 3</strong> y envíes la postulación final, no podrás volver a modificar los formularios a menos que el revisor solicite una subsanación.</p>
                 </div>
               </div>
             </div>

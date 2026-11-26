@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
-import Swal from "sweetalert2";
+import Swal, { avisar } from "../../utils/swal";
+import SelectorArchivos from "../../components/forms/SelectorArchivos";
 import { FORMATOS_ARCHIVO, errorFormatoArchivo } from "../../utils/formHelpers";
 import { errorCoincidenciaMontos, toNumber } from "../../utils/formValidators";
 const Formulario2B7 = () => {
@@ -419,18 +420,18 @@ const handleServiciosChange = (value) => {
     const totalFiles = currentFiles.length + newFiles.length;
 
     if (totalFiles > MAX_COTIZACIONES_PER_CAT) {
-      alert(`Máximo ${MAX_COTIZACIONES_PER_CAT} cotizaciones por categoría. Actualmente: ${currentFiles.length}`);
+      avisar(`Máximo ${MAX_COTIZACIONES_PER_CAT} cotizaciones por categoría. Actualmente: ${currentFiles.length}`);
       return;
     }
 
     for (const file of newFiles) {
       const formatError = errorFormatoArchivo(file);
       if (formatError) {
-        alert(formatError);
+        avisar(formatError);
         return;
       }
       if (file.size > MAX_FILE_SIZE) {
-        alert(`El archivo ${file.name} excede 10MB`);
+        avisar(`El archivo ${file.name} excede 10MB`);
         return;
       }
     }
@@ -499,7 +500,7 @@ const handleServiciosChange = (value) => {
   
   // Check max limit
   if (totalFiles > maxFiles) {
-    alert(`Máximo ${maxFiles} archivos. Actualmente tiene: ${currentArchivos.length}`);
+    avisar(`Máximo ${maxFiles} archivos. Actualmente tiene: ${currentArchivos.length}`);
     return;
   }
   
@@ -507,11 +508,11 @@ const handleServiciosChange = (value) => {
   for (const file of newFiles) {
     const formatError = errorFormatoArchivo(file);
     if (formatError) {
-      alert(formatError);
+      avisar(formatError);
       return;
     }
     if (file.size > MAX_FILE_SIZE) {
-      alert(`El archivo ${file.name} excede 10MB`);
+      avisar(`El archivo ${file.name} excede 10MB`);
       return;
     }
   }
@@ -596,18 +597,11 @@ const handleServiciosChange = (value) => {
       </label>
       
       {/* File input */}
-      <input
-        type="file"
-        multiple
+      <SelectorArchivos
         accept={FORMATOS_ARCHIVO}
-        onChange={(e) => {
-          if (e.target.files.length > 0) {
-            handleFileUpload(seccion, e.target.files);
-            e.target.value = ''; // Reset input
-          }
-        }}
+        onSeleccion={(files) => handleFileUpload(seccion, files)}
         disabled={isFull}
-        className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+        cantidad={archivos.length}
       />
       
       {/* File list */}
@@ -653,7 +647,7 @@ const handleServiciosChange = (value) => {
       {!isBudgetReady ? (
         <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
           <p className="text-yellow-800">
-            ⚠️ Porfavor completar paso 4 del formulario 2A para avanzar
+            ⚠️ Por favor, complete el paso 4 del formulario F-2.A para avanzar.
           </p>
         </div>
       ) : (
@@ -1014,18 +1008,11 @@ const handleServiciosChange = (value) => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                               📎 Cotizaciones para {categoria.categoria} (mín. 1, se sugieren 2, máx. {MAX_COTIZACIONES_PER_CAT})
                             </label>
-                            <input
-                              type="file"
-                              multiple
+                            <SelectorArchivos
                               accept={FORMATOS_ARCHIVO}
-                              onChange={(e) => {
-                                if (e.target.files.length > 0) {
-                                  handleCotizacionUpload(categoriaIndex, e.target.files);
-                                  e.target.value = '';
-                                }
-                              }}
+                              onSeleccion={(files) => handleCotizacionUpload(categoriaIndex, files)}
                               disabled={isFull}
-                              className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                              cantidad={catFiles.length}
                             />
                             {catFiles.length > 0 && (
                               <div className="mt-2 space-y-1">

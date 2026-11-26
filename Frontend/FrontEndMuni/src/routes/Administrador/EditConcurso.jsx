@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import Swal from 'sweetalert2';
+import Swal from '../../utils/swal';
+import CampoFecha from '../../components/forms/CampoFecha';
 import { concursoCerrado, etiquetaConcurso } from "../../constants/concursos";
 
 const EditConcurso = () => {
@@ -261,14 +262,13 @@ const EditConcurso = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fecha de Apertura *
                             </label>
-                            <input
-                                type="date"
+                            <CampoFecha
                                 name="fecha_apertura"
                                 value={formData.fecha_apertura}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                onChange={(value, name) => handleInputChange({ target: { name, value } })}
                                 required
                                 disabled={saving}
+                                ariaLabel="Fecha de apertura"
                             />
                         </div>
 
@@ -277,15 +277,14 @@ const EditConcurso = () => {
                             <label className="block text-sm font-medium text-gray-700 mb-2">
                                 Fecha de Cierre *
                             </label>
-                            <input
-                                type="date"
+                            <CampoFecha
                                 name="fecha_cierre"
                                 value={formData.fecha_cierre}
-                                onChange={handleInputChange}
-                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                onChange={(value, name) => handleInputChange({ target: { name, value } })}
                                 required
                                 disabled={saving}
                                 min={formData.fecha_apertura}
+                                ariaLabel="Fecha de cierre"
                             />
                         </div>
 

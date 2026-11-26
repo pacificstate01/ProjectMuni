@@ -1,4 +1,5 @@
 import React, { useRef } from 'react';
+import { avisar } from '../../utils/swal';
 import Campo from './Campo';
 import { FORMATOS_ARCHIVO, errorFormatoArchivo } from '../../utils/formHelpers';
 
@@ -39,7 +40,7 @@ const SmartFileInput = ({
       if (formatError) {
         e.target.value = '';
         if (onError) onError({ type: 'format', message: formatError, field: name });
-        else alert(formatError);
+        else avisar(formatError);
         return;
       }
       if (file.size > maxSize){
@@ -53,7 +54,7 @@ const SmartFileInput = ({
         if (onError){
           onError(error);
         }else{
-          alert(error.message);
+          avisar(error.message);
         }
         return;
       }

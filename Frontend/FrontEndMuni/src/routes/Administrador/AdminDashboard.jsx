@@ -2,7 +2,8 @@ import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import { ESTADOS, ANULABLES, etiquetaEstado, anularConMotivo } from "../../constants/estados";
-import Swal from 'sweetalert2';
+import Swal from '../../utils/swal';
+import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -166,10 +167,10 @@ const AdminDashboard = () => {
               : insp
           )
         );
-        Swal.fire('Listo', `Inspector ${action === 'activar' ? 'activado' : 'deshabilitado'} correctamente.`, 'success');
+        Swal.fire('Listo', `Cuenta ${action === 'activar' ? 'activada' : 'deshabilitada'} correctamente.`, 'success');
       } catch (error) {
         console.error("Error toggling inspector status:", error);
-        Swal.fire('Error', error.response?.data?.error || 'Error al cambiar estado del inspector.', 'error');
+        Swal.fire('Error', error.response?.data?.error || 'Error al cambiar el estado de la cuenta.', 'error');
       }
     }
   };
@@ -245,20 +246,20 @@ const AdminDashboard = () => {
                     {/* Super Admin */}
                     {adminUser.is_superuser && (
                       <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-                        Super Admin
+                        Superadministrador
                       </span>
                     )}
                     {/* Inspector-Jefe */}
                     {adminUser.can_create_admins && !adminUser.is_superuser && (
                       <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
-                        Inspector-Jefe
+                        Inspector Jefe
                       </span>
                     )}
-                    {/* Regular Inspector */}
+                    {/* Revisor */}
                     {!adminUser.can_create_admins &&
                       !adminUser.is_superuser && (
                         <span className="ml-2 bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
-                          Inspector
+                          Revisor
                         </span>
                       )}
                   </p>
@@ -314,7 +315,7 @@ const AdminDashboard = () => {
                 }`}
                 onClick={() => setActiveTab("inspectors")}
               >
-                Inspectores
+                Revisores
               </button>
             )}
           </div>
@@ -398,15 +399,11 @@ const AdminDashboard = () => {
                                 <div className="flex space-x-4 text-sm text-gray-600 mt-1">
                                   <span>
                                     Apertura:{" "}
-                                    {new Date(
-                                      concurso.fecha_apertura
-                                    ).toLocaleDateString()}
+                                    {formatFecha(concurso.fecha_apertura)}
                                   </span>
                                   <span>
                                     Cierre:{" "}
-                                    {new Date(
-                                      concurso.fecha_cierre
-                                    ).toLocaleDateString()}
+                                    {formatFecha(concurso.fecha_cierre)}
                                   </span>
                                   <span
                                     className={`px-2 py-1 rounded text-xs font-bold ${
@@ -581,10 +578,8 @@ const AdminDashboard = () => {
                                 )}
                                 <span>ID: {postulacion.id}</span>
                                 <span>
-                                  Fecha:{" "}
-                                  {new Date(
-                                    postulacion.fecha_postulacion
-                                  ).toLocaleDateString()}
+                                  Enviada:{" "}
+                                  {formatFechaHora(postulacion.fecha_postulacion) || "—"}
                                 </span>
                                 <span
                                   className={`px-2 py-1 rounded text-xs font-semibold ${
@@ -611,7 +606,7 @@ const AdminDashboard = () => {
                                     if (await anularConMotivo(Swal, adminAPI, postulacion.id)) loadDashboardData();
                                   }}
                                   className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-2 rounded text-sm"
-                                  title="Solo Inspector-Jefe"
+                                  title="Solo el Inspector Jefe"
                                 >
                                   Anular
                                 </button>
@@ -639,21 +634,21 @@ const AdminDashboard = () => {
                   <div>
                     <div className="flex justify-between items-center mb-6">
                       <h2 className="text-2xl font-bold text-gray-800">
-                        Gestión de Inspectores
+                        Gestión de revisores
                       </h2>
                       {adminUser?.can_create_admins && (
                         <button
                           onClick={handleCreateInspector}
                           className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
                         >
-                          Crear Inspector
+                          Crear revisor
                         </button>
                       )}
                     </div>
 
                     {inspectors.length === 0 ? (
                       <p className="text-center text-gray-500 py-8">
-                        No hay inspectores registrados
+                        No hay revisores registrados
                       </p>
                     ) : (
                       <div className="space-y-4">
@@ -689,25 +684,25 @@ const AdminDashboard = () => {
                                     )}
                                     {inspector.is_superuser && (
                                       <span className="bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-                                        Super Admin
+                                        Superadministrador
                                       </span>
                                     )}
                                   </h3>
 
                                   <div className="flex space-x-4 text-sm text-gray-600 mt-1">
-                                    <span>Email: {inspector.email}</span>
+                                    <span>Correo: {inspector.email}</span>
                                     <span>RUT: {inspector.rut_completo}</span>
 
                                     {inspector.can_create_admins &&
                                       !inspector.is_superuser && (
                                         <span className="bg-purple-100 text-purple-800 px-2 py-1 rounded text-xs">
-                                          Inspector-Jefe
+                                          Inspector Jefe
                                         </span>
                                       )}
                                     {!inspector.can_create_admins &&
                                       !inspector.is_superuser && (
                                         <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs">
-                                          Inspector
+                                          Revisor
                                         </span>
                                       )}
                                   </div>

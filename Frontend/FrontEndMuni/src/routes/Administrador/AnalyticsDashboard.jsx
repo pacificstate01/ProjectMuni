@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import CampoFecha from "../../components/forms/CampoFecha";
 import { useNavigate } from "react-router-dom";
 import { analyticsAPI, adminAPI } from "../../services/api";
 import { ESTADOS, LISTA_ESTADOS, etiquetaEstado } from "../../constants/estados";
@@ -7,6 +8,7 @@ import {
   PieChart, Pie, Cell, Label,
   Area, AreaChart,
 } from "recharts";
+import { formatFecha } from "../../utils/formHelpers";
 
 // Corporate / Municipal aligned modern palette
 const STATUS_COLORS = {
@@ -285,11 +287,13 @@ const AnalyticsDashboard = () => {
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Rango de Fechas</label>
               <div className="flex items-center space-x-2">
-                <input type="date" value={filterFechaDesde} onChange={(e) => setFilterFechaDesde(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none" />
+                <CampoFecha value={filterFechaDesde} onChange={(value) => setFilterFechaDesde(value)}
+                  max={filterFechaHasta || undefined} ariaLabel="Fecha desde" placeholder="Desde" className="w-full"
+                  inputClassName="px-3 py-1.5 border rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none" />
                 <span className="text-gray-400">-</span>
-                <input type="date" value={filterFechaHasta} onChange={(e) => setFilterFechaHasta(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-gray-300 rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none" />
+                <CampoFecha value={filterFechaHasta} onChange={(value) => setFilterFechaHasta(value)}
+                  min={filterFechaDesde || undefined} ariaLabel="Fecha hasta" placeholder="Hasta" className="w-full"
+                  inputClassName="px-3 py-1.5 border rounded-md text-sm text-gray-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all outline-none" />
               </div>
             </div>
           </div>
@@ -644,7 +648,7 @@ const AnalyticsDashboard = () => {
                       {modalData.map(item => (
                         <tr key={item.id} className="hover:bg-sky-50/30 transition-colors group">
                           <td className="px-5 py-4 font-medium text-gray-900">#{item.id}</td>
-                          <td className="px-5 py-4 text-gray-500">{item.created_at ? new Date(item.created_at).toLocaleDateString() : 'N/A'}</td>
+                          <td className="px-5 py-4 text-gray-500">{formatFecha(item.created_at) || 'Sin fecha'}</td>
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700">
                               {item.concurso_nombre || 'Desconocido'}

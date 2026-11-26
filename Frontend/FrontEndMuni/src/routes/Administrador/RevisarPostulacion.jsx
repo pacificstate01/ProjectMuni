@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
 import { useParams, useNavigate } from 'react-router-dom';
-import Swal from 'sweetalert2'; // 1. IMPORT SWEETALERT
+import Swal from '../../utils/swal';
 import { adminAPI } from '../../services/api';
 import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
+import { formatFechaHora } from "../../utils/formHelpers";
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 
 const FORM_TITLES = { form2a: "Detalles Formulario F-2.A", form2b: "Detalles Formulario F-2.B" };
@@ -543,8 +544,8 @@ const RevisarPostulacion = () => {
              <div><label className="block text-sm text-gray-500">Concurso</label><div className="font-medium">{postulacion.concurso_nombre}</div></div>
              <div><label className="block text-sm text-gray-500">Estado del concurso</label><EstadoConcursoBadge estado={postulacion.concurso_estado} /></div>
              <div><label className="block text-sm text-gray-500">Postulante</label><div className="font-medium">{postulacion.usuario_nombre}</div></div>
-             <div><label className="block text-sm text-gray-500">Email</label><div className="font-medium">{postulacion.usuario_email}</div></div>
-             <div><label className="block text-sm text-gray-500">Fecha Envío</label><div className="font-medium">{new Date(postulacion.fecha_envio).toLocaleDateString()}</div></div>
+             <div><label className="block text-sm text-gray-500">Correo electrónico</label><div className="font-medium">{postulacion.usuario_email}</div></div>
+             <div><label className="block text-sm text-gray-500">Fecha y hora de envío</label><div className="font-medium">{formatFechaHora(postulacion.fecha_envio) || "—"}</div></div>
           </div>
         </div>
 
@@ -672,7 +673,7 @@ const RevisarPostulacion = () => {
                                 {h.estado_anterior_label ? `${h.estado_anterior_label} → ` : ''}{h.estado_nuevo_label}
                             </p>
                             <p className="text-xs text-gray-500">
-                                {new Date(h.fecha).toLocaleString('es-CL')} · {h.usuario_nombre} · {h.origen_label}
+                                {formatFechaHora(h.fecha)} · {h.usuario_nombre} · {h.origen_label}
                             </p>
                             {h.motivo && <p className="text-sm text-gray-700 mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{h.motivo}</p>}
                         </li>
@@ -689,7 +690,7 @@ const RevisarPostulacion = () => {
                     <button
                         onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) navigate('/admin/dashboard'); }}
                         className="text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-1.5 rounded"
-                        title="Solo Inspector-Jefe"
+                        title="Solo el Inspector Jefe"
                     >
                         Anular postulación
                     </button>
@@ -745,7 +746,7 @@ const RevisarPostulacion = () => {
                                 </p>
                                 {postulacion.comentarios_admin && (
                                     <div className={`mt-4 p-3 bg-white bg-opacity-60 rounded border ${postulacion.estado === ESTADOS.NO_ADMISIBLE ? 'border-red-200 text-red-900' : 'border-green-200 text-green-900'}`}>
-                                        <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo / Comentarios del Evaluador:</p>
+                                        <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo / Comentarios del revisor:</p>
                                         <p className="whitespace-pre-wrap font-medium">{postulacion.comentarios_admin}</p>
                                     </div>
                                 )}

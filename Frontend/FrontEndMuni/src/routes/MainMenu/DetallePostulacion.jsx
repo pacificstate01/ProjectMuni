@@ -3,6 +3,7 @@ import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/Esta
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import api, { formsAPI } from "../../services/api";
 import { etiquetaEstado } from "../../constants/estados";
+import { formatFecha } from "../../utils/formHelpers";
 
 const DetallePostulacion = () => {
   const { concursoId } = useParams();
@@ -212,7 +213,7 @@ const DetallePostulacion = () => {
             </div>
             <div className="text-right">
                 <p className="text-xs text-blue-600 font-bold uppercase">Actualizado</p>
-                <p className="text-sm text-blue-900">{new Date(formData.fecha_actualizacion || formData.updated_at).toLocaleDateString('es-CL')}</p>
+                <p className="text-sm text-blue-900">{formatFecha(formData.fecha_actualizacion || formData.updated_at)}</p>
             </div>
         </div>
 

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../../context/authContext';
 import { authAPI } from '../../services/api';
-import { REQUISITOS_PASSWORD } from '../../utils/formHelpers';
+import { REQUISITOS_PASSWORD, soloLetras, sinEspacios } from '../../utils/formHelpers';
 
 const Cuenta = () => {
   const navigate = useNavigate();
@@ -44,9 +44,12 @@ const Cuenta = () => {
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
+    // Names only take letters; the email no spaces
+    const filtro = ['primer_nombre', 'segundo_nombre', 'primer_apellido', 'segundo_apellido'].includes(name) ? soloLetras
+      : name === 'email' ? sinEspacios : null;
     setFormData(prev => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value
+      [name]: type === 'checkbox' ? checked : filtro ? filtro(value) : value
     }));
 
     setErrorMessage("");

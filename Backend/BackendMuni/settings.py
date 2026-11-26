@@ -70,6 +70,8 @@ MIDDLEWARE = [
 ]
 
 REST_FRAMEWORK = {
+    # Spanish message when a request is throttled (backend/excepciones.py)
+    'EXCEPTION_HANDLER': 'backend.excepciones.manejador_excepciones',
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),

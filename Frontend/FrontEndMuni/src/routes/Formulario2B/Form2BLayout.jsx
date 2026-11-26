@@ -1,7 +1,7 @@
 import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { useState, useEffect, useRef } from "react";
-import Swal from "sweetalert2";
+import Swal from "../../utils/swal";
 import { formsAPI } from "../../services/api";
 import { ESTADOS } from "../../constants/estados";
 import useAutoguardado from "../../hooks/useAutoguardado";

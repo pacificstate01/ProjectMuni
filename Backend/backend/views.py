@@ -136,7 +136,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     def check_readiness(self, request):
         concurso_id = request.query_params.get('concurso')
         if not concurso_id:
-            return Response({'error': 'Concurso ID required'}, status=400)
+            return Response({'error': 'Debe indicar el concurso.'}, status=400)
         concurso = get_object_or_404(Concurso, id=concurso_id)
         postulacion = Postulacion.objects.filter(usuario=request.user, concurso=concurso).first()
         return Response(_readiness(postulacion, concurso))
@@ -150,7 +150,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         """
         concurso_id = request.data.get('concurso_id')
         if not concurso_id:
-            return Response({'error': 'Concurso ID is required'}, status=400)
+            return Response({'error': 'Debe indicar el concurso.'}, status=400)
         concurso = get_object_or_404(Concurso, id=concurso_id)
 
         with transaction.atomic():

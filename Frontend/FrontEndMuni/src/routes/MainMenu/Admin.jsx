@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
-import Swal from 'sweetalert2';
+import Swal from '../../utils/swal';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 
 const Admin = () => {
@@ -104,7 +104,7 @@ const Admin = () => {
             <div className="space-y-6">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Email de Inspector
+                  Correo electrónico
                 </label>
                 <input
                   type="email"
@@ -112,7 +112,7 @@ const Admin = () => {
                   value={formData.email}
                   onChange={handleInputChange}
                   className="w-full border border-gray-300 rounded-md px-4 py-3 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-colors"
-                  placeholder="inspector@cultura.cl"
+                  placeholder="nombre@muni.cl"
                   disabled={loading}
                 />
               </div>
@@ -175,7 +175,7 @@ const Admin = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
               </svg>
               <p className="text-sm text-yellow-800">
-                <strong>Acceso Restringido:</strong> Solo personal autorizado con privilegios de inspector.
+                <strong>Acceso Restringido:</strong> Solo el Inspector Jefe y los revisores autorizados.
               </p>
             </div>
           </div>

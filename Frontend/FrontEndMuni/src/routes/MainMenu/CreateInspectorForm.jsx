@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
-import Swal from 'sweetalert2';
-import { calculateRutVerificationDigit } from "../../utils/formHelpers";
+import Swal from '../../utils/swal';
+import { calculateRutVerificationDigit, soloLetras, sinEspacios } from "../../utils/formHelpers";
 
 const CreateInspectorForm = () => {
   const navigate = useNavigate();
@@ -42,9 +42,12 @@ const CreateInspectorForm = () => {
       return;
     }
     else {
+      // Names only take letters; the email no spaces
+      const filtro = name === 'primer_nombre' || name === 'primer_apellido' ? soloLetras
+        : name === 'email' ? sinEspacios : null;
       setFormData((prev) => ({
         ...prev,
-        [name]: type === "checkbox" ? checked : value,
+        [name]: type === "checkbox" ? checked : filtro ? filtro(value) : value,
       }));
     }
   };
@@ -202,7 +205,7 @@ const CreateInspectorForm = () => {
       console.error("Full error:", err);
       console.error("Error response:", err.response);
 
-      let errorMsg = "Error al crear inspector";
+      let errorMsg = "Error al crear la cuenta";
       
       if (err.response?.data?.error) {
         errorMsg = err.response.data.error;
@@ -250,19 +253,19 @@ const CreateInspectorForm = () => {
                   Municipalidad de Arica
                 </p>
                 <p className="text-sm text-blue-600 font-semibold">
-                  Crear Nuevo Inspector
+                  Crear nueva cuenta de funcionario
                 </p>
                 {adminUser && (
                   <p className="text-xs text-gray-500">
                     Conectado como: {adminUser.primer_nombre} {adminUser.primer_apellido}
                     {isSuperAdmin && (
                       <span className="ml-2 bg-red-100 text-red-800 px-2 py-1 rounded-full text-xs">
-                        Super Admin
+                        Superadministrador
                       </span>
                     )}
                     {adminUser.can_create_admins && !isSuperAdmin && (
                       <span className="ml-2 bg-purple-100 text-purple-800 px-2 py-1 rounded-full text-xs">
-                        Inspector-Jefe
+                        Inspector Jefe
                       </span>
                     )}
                   </p>
@@ -275,7 +278,7 @@ const CreateInspectorForm = () => {
         {/* Form Card */}
         <div className="bg-white p-6 rounded-lg border border-gray-200 shadow-sm">
           <h3 className="text-2xl font-bold mb-6 text-center text-gray-800">
-            Crear Nuevo Inspector
+            Crear nuevo revisor
           </h3>
 
           <form onSubmit={handleSubmit} className="space-y-6">
@@ -316,7 +319,7 @@ const CreateInspectorForm = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Email *
+                Correo electrónico *
               </label>
               <input
                 type="email"
@@ -324,7 +327,7 @@ const CreateInspectorForm = () => {
                 value={formData.email}
                 onChange={handleInputChange}
                 className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="inspector@cultura.cl"
+                placeholder="nombre@muni.cl"
                 required
                 disabled={loading}
               />
@@ -465,10 +468,10 @@ const CreateInspectorForm = () => {
                 />
                 <div>
                   <label className="block text-sm font-medium text-gray-700">
-                    Es Inspector-Jefe (administrador)
+                    Es Inspector Jefe
                   </label>
                   <p className="text-sm text-gray-500 mt-1">
-                    Podrá crear y gestionar cuentas de Inspectores y de otros Inspectores-Jefe, anular postulaciones y eliminar concursos sin postulaciones.
+                    Podrá crear y gestionar las cuentas de los revisores, anular postulaciones y eliminar concursos sin postulaciones.
                   </p>
                 </div>
               </div>
@@ -497,7 +500,7 @@ const CreateInspectorForm = () => {
                     Creando...
                   </div>
                 ) : (
-                  "Crear Inspector"
+                  "Crear cuenta"
                 )}
               </button>
             </div>
