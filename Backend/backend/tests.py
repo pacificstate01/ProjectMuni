@@ -1983,3 +1983,65 @@ class PerfilRevisorTestCase(TestCase):
         self.client.force_authenticate(superadmin)
         self.assertEqual(self.client.get(self.url).status_code, 200)
         self.assertEqual(self.client.get(f'/api/auth/inspectors/{postulante.id}/perfil/').status_code, 404)
+
+
+class GestionPostulantesTestCase(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from backend.models import HistorialEstado
+        self.jefe = User.objects.create_user(username='jefe', email='jefe@example.com', password='x', rut='1',
+                                             is_inspector=True, can_create_admins=True)
+        self.revisor = User.objects.create_user(username='rev', email='rev@example.com', password='x', rut='2',
+                                                is_inspector=True, primer_nombre='Rita', primer_apellido='Rojas')
+        self.ana = User.objects.create_user(username='ana', email='ana@example.com', password='x',
+                                            rut_completo='11.111.111-1', primer_nombre='Ana', primer_apellido='Soto')
+        self.club = User.objects.create_user(username='club', email='club@example.com', password='x',
+                                             rut_completo='76.000.000-0', person_type='juridica',
+                                             razon_social='Club Deportivo Norte', primer_nombre='Luis')
+        c1 = Concurso.objects.create(nombre='Fondo 1', descripcion='d', estado='activo')
+        c2 = Concurso.objects.create(nombre='Fondo 2', descripcion='d', estado='activo')
+        ahora = timezone.now()
+        self.subsanada, _, _ = crear_postulacion(self.ana, c1, estado=estados.REQUIERE_SUBSANACION,
+                                                 fecha_envio=ahora, fecha_subsanacion=ahora)
+        HistorialEstado.objects.create(postulacion=self.subsanada, estado_anterior=estados.EN_REVISION,
+                                       estado_nuevo=estados.REQUIERE_SUBSANACION, usuario=self.revisor,
+                                       motivo='Corregir RUT', fecha=ahora)
+        crear_postulacion(self.ana, c2)  # a draft
+        self.client = APIClient()
+
+    def test_lista_con_busqueda_y_solo_postulantes(self):
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get('/api/postulantes/').data
+        self.assertEqual(data['count'], 2)  # reviewers and the Jefe are not applicants
+        filas = {f['email']: f for f in data['results']}
+        self.assertEqual((filas['ana@example.com']['total_postulaciones'], filas['ana@example.com']['enviadas']), (2, 1))
+        self.assertEqual(filas['club@example.com']['nombre'], 'Club Deportivo Norte')
+        for busqueda, esperado in (('club norte', ['club@example.com']), ('11.111', ['ana@example.com']),
+                                   ('ANA@', ['ana@example.com']), ('rojas', [])):
+            with self.subTest(busqueda=busqueda):
+                data = self.client.get('/api/postulantes/', {'search': busqueda}).data
+                self.assertEqual([f['email'] for f in data['results']], esperado)
+
+    def test_ficha_con_postulaciones_subsanaciones_e_historial(self):
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get(f'/api/postulantes/{self.ana.id}/').data
+        self.assertEqual((data['datos']['nombre'], data['datos']['identificacion']), ('Ana Soto', '11.111.111-1'))
+        self.assertEqual((data['resumen']['total'], data['resumen']['en_subsanacion']), (2, 1))
+        p = next(x for x in data['postulaciones'] if x['id'] == self.subsanada.id)
+        self.assertEqual((p['subsanaciones'], p['concurso'], p['estado_label']), (1, 'Fondo 1', 'Requiere subsanación'))
+        self.assertIsNotNone(p['fecha_limite_subsanacion'])
+        self.assertEqual(p['historial'][0]['motivo'], 'Corregir RUT')
+        self.assertEqual(p['historial'][0]['usuario_nombre'], 'Rita Rojas')
+
+    def test_permisos(self):
+        for quien in (self.revisor, self.ana):
+            self.client.force_authenticate(quien)
+            self.assertEqual(self.client.get('/api/postulantes/').status_code, 403)
+            self.assertEqual(self.client.get(f'/api/postulantes/{self.ana.id}/').status_code, 403)
+        # A reviewer's account has no applicant file
+        self.client.force_authenticate(self.jefe)
+        self.assertEqual(self.client.get(f'/api/postulantes/{self.revisor.id}/').status_code, 404)
+        superadmin = User.objects.create_user(username='s', email='s@example.com', password='x', rut='9',
+                                              is_superuser=True)
+        self.client.force_authenticate(superadmin)
+        self.assertEqual(self.client.get('/api/postulantes/').status_code, 200)

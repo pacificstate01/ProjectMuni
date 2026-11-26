@@ -126,6 +126,8 @@ export const adminAPI = {
   createInspector: (inspectorData) =>
     adminApi.post("/auth/inspectors/create/", inspectorData),
   listInspectors: () => adminApi.get("/auth/inspectors/list/"),
+  getPostulantes: (params = {}) => adminApi.get("/postulantes/", { params }),
+  getPostulante: (id) => adminApi.get(`/postulantes/${id}/`),
   getPerfilRevisor: (inspectorId, page = 1) =>
     adminApi.get(`/auth/inspectors/${inspectorId}/perfil/`, { params: { page } }),
 

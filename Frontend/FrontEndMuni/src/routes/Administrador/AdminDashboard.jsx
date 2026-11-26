@@ -4,6 +4,7 @@ import { adminAPI } from "../../services/api";
 import { ESTADOS, ANULABLES, etiquetaEstado, anularConMotivo } from "../../constants/estados";
 import Swal from '../../utils/swal';
 import CampoFecha from "../../components/forms/CampoFecha";
+import TabPostulantes from "./TabPostulantes";
 import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 const AdminDashboard = () => {
@@ -36,7 +37,8 @@ const AdminDashboard = () => {
   const adminUser = JSON.parse(localStorage.getItem("admin_user"));
 
   useEffect(() => {
-    if (activeTab !== "postulaciones") loadDashboardData();
+    // Postulaciones and Postulantes load their own data (filters and pages)
+    if (activeTab !== "postulaciones" && activeTab !== "postulantes") loadDashboardData();
   }, [activeTab]);
 
   // The folio search waits for the user to stop typing
@@ -378,6 +380,19 @@ const AdminDashboard = () => {
                 onClick={() => setActiveTab("inspectors")}
               >
                 Revisores
+              </button>
+            )}
+
+            {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
+              <button
+                className={`font-medium pb-2 ${
+                  activeTab === "postulantes"
+                    ? "text-blue-600 border-b-2 border-blue-600"
+                    : "text-gray-500 hover:text-gray-700"
+                }`}
+                onClick={() => setActiveTab("postulantes")}
+              >
+                Postulantes
               </button>
             )}
           </div>
@@ -734,6 +749,11 @@ const AdminDashboard = () => {
                     </div>
                   )}
                 </div>
+              )}
+
+              {/* POSTULANTES TAB (Inspector Jefe and superadmin, read only) */}
+              {activeTab === "postulantes" && (adminUser?.is_superuser || adminUser?.can_create_admins) && (
+                <TabPostulantes />
               )}
 
               {/* INSPECTORS TAB */}

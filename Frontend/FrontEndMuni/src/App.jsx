@@ -57,6 +57,7 @@ const AnalyticsDashboard = lazy(() => import("./routes/Administrador/AnalyticsDa
 const EditConcurso = lazy(() => import("./routes/Administrador/EditConcurso.jsx"));
 const ChangePasswordPage = lazy(() => import("./routes/Administrador/ChangePasswordPage.jsx"));
 const PerfilRevisor = lazy(() => import("./routes/Administrador/PerfilRevisor.jsx"));
+const FichaPostulante = lazy(() => import("./routes/Administrador/FichaPostulante.jsx"));
 
 const ProtectedAdminRoute = () => {
   const location = useLocation();
@@ -155,6 +156,7 @@ function App() {
               <Route path="/admin/analytics" element={<AnalyticsDashboard />} />
               <Route path="/admin/change-password" element={<ChangePasswordPage />} />
               <Route path="/admin/revisores/:id" element={<PerfilRevisor />} />
+              <Route path="/admin/postulantes/:id" element={<FichaPostulante />} />
             </Route>
             {/* 404 catch-all — redirect unknown paths to login */}
             <Route path="*" element={<Navigate to="/" replace />} />
