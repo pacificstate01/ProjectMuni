@@ -319,6 +319,26 @@ class Postulacion(models.Model):
         """
         return self.estado in estados.EDITABLES and not self.formulario_completado(form_key)
 
+    def error_reapertura(self, form_key):
+        """
+        Why the applicant can't reopen this completed form to fix it before
+        sending, or None. In a subsanación only the forms the reviewer unlocked
+        (those with flagged fields) can be reopened, within the deadline.
+        """
+        if self.formulario(form_key) is None or not self.formulario_completado(form_key):
+            return 'Este formulario no está completado.'
+        if self.estado == estados.BORRADOR:
+            if not self.concurso.recibe_postulaciones:
+                return 'El concurso no está recibiendo postulaciones (está cerrado o fuera de plazo).'
+            return None
+        if self.estado == estados.REQUIERE_SUBSANACION:
+            if form_key not in (self.observaciones_campos or {}):
+                return 'Este formulario no fue desbloqueado en la subsanación.'
+            if self.subsanacion_expirada:
+                return f'El plazo de {self.DIAS_LIMITE_SUBSANACION} días para subsanar ya venció.'
+            return None
+        return 'La postulación ya fue enviada y no se puede modificar.'
+
     def marcar_formulario(self, form_key, completado, cuando=None):
         """Sets the completion flag (and first completion date) of a form. Doesn't save."""
         setattr(self, f'{form_key}_completado', completado)

@@ -215,6 +215,29 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
                 'codigo_folio': postulacion.codigo_folio
             }, status=status.HTTP_200_OK)
 
+    # --- ACTION: REOPEN A COMPLETED FORM (applicant, before sending) ---
+    @action(detail=True, methods=['post'], url_path='reabrir-formulario')
+    def reabrir_formulario(self, request, pk=None):
+        """
+        Unmarks a completed form so the applicant can fix it before sending
+        (or before re-sending a subsanación). It must be completed again to send.
+        """
+        postulacion = self.get_object()
+        if postulacion.usuario_id != request.user.id:
+            return Response({'error': 'Solo el postulante puede editar sus formularios.'}, status=403)
+        form_key = request.data.get('form')
+        if form_key not in Postulacion.FORM_KEYS:
+            return Response({'error': 'Formulario no válido.'}, status=400)
+        with transaction.atomic():
+            p = Postulacion.objects.select_for_update().select_related('concurso').get(pk=postulacion.pk)
+            error = p.error_reapertura(form_key)
+            if error:
+                return Response({'error': error}, status=409)
+            p.marcar_formulario(form_key, False)
+            p.save(update_fields=[f'{form_key}_completado', 'fecha_actualizacion'])
+        return Response({'message': 'El formulario quedó abierto para editar. Vuelva a completarlo para enviar.',
+                         'form': form_key})
+
     # --- ACTION: ADMIN EVALUATE (start review / declare admisible / declare no admisible) ---
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated], url_path='evaluate')
     def evaluar_postulacion(self, request, pk=None):
@@ -255,13 +278,16 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         except ValueError as e:
             return Response({'error': str(e)}, status=400)
 
-        # A form with flagged fields is always unlocked; a form without them is
-        # unlocked entirely only when the reviewer explicitly asks for it.
-        unlock = {
-            'form2a': bool(request.data.get('unlock_form2a', False)) or 'form2a' in observaciones,
-            'form2b': bool(request.data.get('unlock_form2b', False)) or 'form2b' in observaciones,
-        }
-        desbloquear = [key for key, form in forms.items() if unlock[key] and form is not None]
+        # Only a form with fields flagged as incorrect is unlocked, and the applicant
+        # can change only those fields: a form can't be unlocked without them.
+        if not observaciones:
+            return Response({'error': 'Para pedir una subsanación debe marcar al menos un campo como incorrecto.'},
+                            status=400)
+        for key, nombre in (('form2a', 'F-2.A'), ('form2b', 'F-2.B')):
+            if request.data.get(f'unlock_{key}') in (True, 'true', 'True', '1', 1) and key not in observaciones:
+                return Response({'error': f'El {nombre} no tiene campos marcados como incorrectos: no se puede desbloquear.'},
+                                status=400)
+        desbloquear = [key for key, form in forms.items() if key in observaciones and form is not None]
 
         try:
             cambiar_estado(

@@ -263,6 +263,10 @@ export const postulacionAPI = {
 
   // Get list of my applications
   getMyPostulaciones: () => api.get("/postulaciones/"),
+
+  // Reopens a completed form ("form2a" / "form2b") to fix it before sending
+  reabrirFormulario: (postulacionId, form) =>
+    api.post(`/postulaciones/${postulacionId}/reabrir-formulario/`, { form }),
 };
 
 // Analytics API — uses adminApi for admin authentication

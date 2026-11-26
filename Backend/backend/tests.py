@@ -196,6 +196,19 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.assertTrue(self.postulacion.formulario_editable('form2a'))
         self.assertFalse(self.postulacion.formulario_editable('form2b'))
 
+    def test_no_se_desbloquea_un_formulario_sin_campos_marcados(self):
+        self.client.force_authenticate(self.revisor)
+        for datos in ({'unlock_form2a': True, 'comentarios': 'Revisar'},           # no field at all
+                      {'unlock_form2b': True, 'comentarios': 'Revisar',            # F-2.B without fields
+                       'observaciones': {'form2a': {'paso2': {'rut': ''}}}}):
+            with self.subTest(datos=datos):
+                response = self.client.post(self.url, datos, format='json')
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('incorrecto', response.data['error'])
+        self.postulacion.refresh_from_db()
+        self.assertEqual(self.postulacion.estado, estados.EN_REVISION)
+        self.assertTrue(self.postulacion.form2b_completado)
+
     def test_campo_inexistente_es_rechazado(self):
         response = self._solicitar({'form2a': {'paso2': {'no_existe': ''}}})
         self.assertEqual(response.status_code, 400)
@@ -592,7 +605,8 @@ class ReglasDeNegocioTestCase(TestCase):
         self._evaluar(estados.INICIAR_REVISION)
         self.client.force_authenticate(self.inspector)
         self.client.post(f'/api/postulaciones/{self.postulacion.id}/solicitar-correccion/',
-                         {'unlock_form2a': True, 'comentarios': 'Corregir'}, format='json')
+                         {'observaciones': {'form2a': {'paso4': {'monto_total': ''}}}, 'comentarios': 'Corregir'},
+                         format='json')
         self._cerrar_concurso()
 
         # The unlocked form must be re-sent before re-submitting
@@ -604,6 +618,52 @@ class ReglasDeNegocioTestCase(TestCase):
         self._ajustar(form2a_completado=True)
         self.assertEqual(self._submit().status_code, 200)
         self.assertEqual(self.postulacion.codigo_folio, folio)  # the folio doesn't change on re-submission
+
+    def test_reabrir_un_formulario_completado_antes_de_enviar(self):
+        url = f'/api/postulaciones/{self.postulacion.id}/reabrir-formulario/'
+        self.client.force_authenticate(self.inspector)
+        self.assertEqual(self.client.post(url, {'form': 'form2a'}, format='json').status_code, 403)
+        self.client.force_authenticate(self.vecino)
+        self.assertEqual(self.client.post(url, {'form': 'otro'}, format='json').status_code, 400)
+        detalle = self.client.get(f'/api/postulaciones/{self.postulacion.id}/').data
+        self.assertEqual(detalle['formularios_reabribles'], ['form2a', 'form2b'])
+
+        response = self.client.post(url, {'form': 'form2b'}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual((self.postulacion.form2a_completado, self.postulacion.form2b_completado), (True, False))
+        self.assertTrue(self.postulacion.formulario_editable('form2b'))
+        # It is open again: reopening twice is an error, and it can't be sent until completed
+        self.assertEqual(self.client.post(url, {'form': 'form2b'}, format='json').status_code, 409)
+        self.assertEqual(self._submit().status_code, 400)
+        self._ajustar(form2b_completado=True)
+        self.assertEqual(self._submit().status_code, 200)
+        # Once sent, nothing can be reopened
+        self.client.force_authenticate(self.vecino)
+        self.assertEqual(self.client.post(url, {'form': 'form2a'}, format='json').status_code, 409)
+        self.assertEqual(self.client.get(f'/api/postulaciones/{self.postulacion.id}/').data['formularios_reabribles'], [])
+
+    def test_reabrir_en_subsanacion_solo_el_formulario_desbloqueado_y_con_concurso_cerrado(self):
+        url = f'/api/postulaciones/{self.postulacion.id}/reabrir-formulario/'
+        self._submit()
+        self._evaluar(estados.INICIAR_REVISION)
+        self.client.force_authenticate(self.inspector)
+        self.client.post(f'/api/postulaciones/{self.postulacion.id}/solicitar-correccion/',
+                         {'observaciones': {'form2a': {'paso4': {'monto_total': ''}}}, 'comentarios': 'Corregir'},
+                         format='json')
+        self._ajustar(form2a_completado=True)  # the applicant already corrected and completed it
+        self._cerrar_concurso()                # subsanación continues after the close
+        self.client.force_authenticate(self.vecino)
+        self.assertEqual(self.client.post(url, {'form': 'form2b'}, format='json').status_code, 409)
+        self.assertEqual(self.client.post(url, {'form': 'form2a'}, format='json').status_code, 200)
+        self.assertFalse(self.postulacion.form2a_completado)
+
+    def test_borrador_no_se_reabre_con_el_concurso_cerrado(self):
+        self._cerrar_concurso()
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post(f'/api/postulaciones/{self.postulacion.id}/reabrir-formulario/', {'form': 'form2a'},
+                                    format='json')
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(self.postulacion.form2a_completado)
 
     def test_subsanacion_vencida_no_se_puede_reenviar(self):
         self._como_subsanacion()
