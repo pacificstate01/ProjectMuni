@@ -1915,3 +1915,71 @@ class ListadoDelPanelTestCase(TestCase):
         self.assertEqual((primera['count'], len(primera['results']), len(segunda['results'])), (52, 50, 2))
         self.assertIsNotNone(primera['next'])
         self.assertEqual(segunda['conteo_estados'], {estados.ENVIADA: 52})
+
+
+class PerfilRevisorTestCase(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from backend.models import HistorialEstado
+
+        def cuenta(nombre, **kw):
+            return User.objects.create_user(username=nombre, email=f'{nombre}@example.com', password='x',
+                                            is_inspector=True, rut=nombre, **kw)
+        self.jefe = cuenta('jefe', can_create_admins=True)
+        self.revisor = cuenta('revisor', created_by=self.jefe, primer_nombre='Ana', primer_apellido='Soto')
+        self.otro = cuenta('otro')
+        concurso = Concurso.objects.create(nombre='Fondo X', descripcion='d', estado='activo')
+        ahora = timezone.now()
+        cambios = [  # (reviewer, from, to, minutes ago)
+            (self.revisor, estados.ENVIADA, estados.EN_REVISION, 50),
+            (self.revisor, estados.EN_REVISION, estados.REQUIERE_SUBSANACION, 40),
+            (self.revisor, estados.EN_REVISION, estados.ADMISIBLE, 30),
+            (self.revisor, estados.EN_REVISION, estados.NO_ADMISIBLE, 20),
+            (self.otro, estados.EN_REVISION, estados.ADMISIBLE, 10),
+        ]
+        self.postulaciones = []
+        for i, (quien, de, a, minutos) in enumerate(cambios):
+            u = User.objects.create_user(username=f'u{i}', email=f'u{i}@example.com', password='x')
+            p, _, _ = crear_postulacion(u, concurso, estado=estados.ENVIADA, fecha_envio=ahora)
+            self.postulaciones.append(p)
+            HistorialEstado.objects.create(postulacion=p, estado_anterior=de, estado_nuevo=a, usuario=quien,
+                                           fecha=ahora - timezone.timedelta(minutes=minutos), motivo=f'm{i}')
+        self.client = APIClient()
+        self.url = f'/api/auth/inspectors/{self.revisor.id}/perfil/'
+
+    def test_estadisticas_y_movimientos_del_revisor(self):
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get(self.url).data
+        self.assertEqual(data['cuenta']['nombre'], 'Ana Soto')
+        self.assertEqual((data['cuenta']['rol'], data['cuenta']['creado_por']), ('Revisor', 'jefe@example.com'))
+        e = data['estadisticas']
+        self.assertEqual((e['revisiones_iniciadas'], e['subsanaciones_solicitadas'], e['admisibles'],
+                          e['no_admisibles'], e['anuladas'], e['total_movimientos'], e['postulaciones_atendidas']),
+                         (1, 1, 1, 1, 0, 4, 4))
+        movimientos = data['movimientos']
+        # Only this reviewer's changes, the most recent first
+        self.assertEqual(movimientos['count'], 4)
+        self.assertEqual([m['motivo'] for m in movimientos['results']], ['m3', 'm2', 'm1', 'm0'])
+        self.assertEqual(movimientos['results'][0]['folio'], self.postulaciones[3].codigo_folio)
+        self.assertEqual(movimientos['results'][0]['estado_nuevo_label'], 'No admisible')
+
+    def test_un_revisor_deshabilitado_conserva_su_historial(self):
+        self.revisor.is_active = False
+        self.revisor.save()
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get(self.url).data
+        self.assertFalse(data['cuenta']['is_active'])
+        self.assertEqual(data['estadisticas']['total_movimientos'], 4)
+
+    def test_permisos(self):
+        self.client.force_authenticate(self.otro)  # a reviewer doesn't see other profiles
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        postulante = User.objects.get(username='u0')
+        self.client.force_authenticate(postulante)
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        # The superadmin sees it; an applicant's account is not a reviewer profile
+        superadmin = User.objects.create_user(username='s', email='s@example.com', password='x', rut='9',
+                                              is_superuser=True)
+        self.client.force_authenticate(superadmin)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertEqual(self.client.get(f'/api/auth/inspectors/{postulante.id}/perfil/').status_code, 404)

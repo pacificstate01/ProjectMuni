@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import { ESTADOS, ANULABLES, etiquetaEstado, anularConMotivo } from "../../constants/estados";
 import Swal from '../../utils/swal';
@@ -8,7 +8,9 @@ import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState("concursos");
+  const location = useLocation();
+  // Coming back from a page (e.g. a reviewer's profile) can reopen its tab
+  const [activeTab, setActiveTab] = useState(location.state?.tab || "concursos");
   const [concursos, setConcursos] = useState([]);
   const [postulaciones, setPostulaciones] = useState([]);
   const [inspectors, setInspectors] = useState([]);
@@ -817,7 +819,13 @@ const AdminDashboard = () => {
                                 </div>
 
                                 {/* Action Buttons */}
-                                <div className="flex items-center">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    onClick={() => navigate(`/admin/revisores/${inspector.id}`)}
+                                    className="px-4 py-2 rounded text-sm font-medium border border-blue-300 text-blue-700 bg-white hover:bg-blue-50 transition-colors"
+                                  >
+                                    Ver perfil
+                                  </button>
                                   {canModify ? (
                                     <button
                                       onClick={() =>

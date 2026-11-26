@@ -220,6 +220,84 @@ def list_inspectors(request):
     serializer = UserSerializer(inspectors, many=True)
     return Response(serializer.data)
 
+def _nombre(user):
+    if user is None:
+        return None
+    return ' '.join(p for p in (user.primer_nombre, user.primer_apellido) if p) or user.email
+
+
+def _rol(user):
+    if user.is_superuser:
+        return 'Superadministrador'
+    return 'Inspector Jefe' if user.can_create_admins else 'Revisor'
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def inspector_perfil(request, inspector_id):
+    """
+    A reviewer's account, statistics and state changes (paginated with ?page=),
+    for the Inspector Jefe and the superadmin. Disabled accounts keep their
+    history: accounts are never deleted.
+    """
+    from django.db.models import Count, Max
+    from rest_framework.pagination import PageNumberPagination
+    from backend import estados
+    from backend.models import HistorialEstado
+
+    if not (request.user.is_superuser or (request.user.is_inspector and request.user.can_create_admins)):
+        return Response({'error': 'No tiene permisos para ver el perfil de los revisores.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    revisor = get_object_or_404(CustomUser.objects.select_related('created_by'), pk=inspector_id, is_inspector=True)
+
+    cambios = HistorialEstado.objects.filter(usuario=revisor)
+    por_estado = dict(cambios.order_by().values_list('estado_nuevo').annotate(n=Count('id')))
+    resumen = cambios.aggregate(postulaciones=Count('postulacion', distinct=True), ultimo=Max('fecha'))
+    estadisticas = {
+        'revisiones_iniciadas': por_estado.get(estados.EN_REVISION, 0),
+        'admisibles': por_estado.get(estados.ADMISIBLE, 0),
+        'no_admisibles': por_estado.get(estados.NO_ADMISIBLE, 0),
+        'subsanaciones_solicitadas': por_estado.get(estados.REQUIERE_SUBSANACION, 0),
+        'anuladas': por_estado.get(estados.ANULADA, 0),
+        'postulaciones_atendidas': resumen['postulaciones'],
+        'total_movimientos': sum(por_estado.values()),
+        'ultimo_movimiento': resumen['ultimo'],
+    }
+
+    paginador = PageNumberPagination()
+    paginador.page_size = 20
+    pagina = paginador.paginate_queryset(
+        cambios.select_related('postulacion__concurso').order_by('-fecha', '-id'), request)
+    movimientos = [{
+        'id': h.id,
+        'fecha': h.fecha,
+        'postulacion_id': h.postulacion_id,
+        'folio': h.postulacion.codigo_folio,
+        'concurso': h.postulacion.concurso.nombre,
+        'estado_anterior': h.estado_anterior,
+        'estado_anterior_label': estados.ETIQUETAS.get(h.estado_anterior, '') if h.estado_anterior else '',
+        'estado_nuevo': h.estado_nuevo,
+        'estado_nuevo_label': estados.ETIQUETAS.get(h.estado_nuevo, h.estado_nuevo),
+        'motivo': h.motivo,
+    } for h in pagina]
+
+    return Response({
+        'cuenta': {
+            'id': revisor.id,
+            'nombre': _nombre(revisor),
+            'email': revisor.email,
+            'rut_completo': revisor.rut_completo,
+            'rol': _rol(revisor),
+            'is_active': revisor.is_active,
+            'fecha_creacion': revisor.date_joined,
+            'ultimo_acceso': revisor.last_login,
+            'creado_por': _nombre(revisor.created_by),
+        },
+        'estadisticas': estadisticas,
+        'movimientos': paginador.get_paginated_response(movimientos).data,
+    })
+
+
 import logging
 logger = logging.getLogger(__name__)
 

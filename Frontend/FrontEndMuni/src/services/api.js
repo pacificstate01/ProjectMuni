@@ -126,6 +126,8 @@ export const adminAPI = {
   createInspector: (inspectorData) =>
     adminApi.post("/auth/inspectors/create/", inspectorData),
   listInspectors: () => adminApi.get("/auth/inspectors/list/"),
+  getPerfilRevisor: (inspectorId, page = 1) =>
+    adminApi.get(`/auth/inspectors/${inspectorId}/perfil/`, { params: { page } }),
 
   // This matches the @api_view(['PATCH']) in your Django views
   toggleInspectorStatus: (inspectorId) =>
