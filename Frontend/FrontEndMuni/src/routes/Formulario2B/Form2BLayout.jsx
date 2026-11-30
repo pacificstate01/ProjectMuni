@@ -11,6 +11,7 @@ import SubsanacionBanner, { pasoCorregido } from "../../components/forms/Subsana
 import { validateForm2B } from "../../utils/formValidators";
 
 
+import { LeyendaObligatorios } from "../../components/forms/Obligatorio";
 const Form2BLayout = () => {
   const { concursoId } = useParams();
   const location = useLocation();
@@ -438,6 +439,7 @@ const Form2BLayout = () => {
         )}
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+          {!soloLectura && <LeyendaObligatorios />}
           <SubsanacionProvider value={{ activo: !!camposObservados, campos: camposObservados?.[currentStep] || {} }}>
             <Outlet context={{ concursoId, stepValidation, setStepValidation }} />
           </SubsanacionProvider>

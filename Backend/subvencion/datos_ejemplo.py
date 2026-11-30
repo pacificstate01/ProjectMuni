@@ -13,24 +13,53 @@ def _clp(n):
     return f'{n:,}'.replace(',', '.')
 
 
+def _dv(cuerpo):
+    """Check digit of a RUT body (modulo 11)."""
+    total, factor = 0, 2
+    for digito in reversed(str(cuerpo)):
+        total += int(digito) * factor
+        factor = factor + 1 if factor < 7 else 2
+    resto = 11 - total % 11
+    return 'K' if resto == 10 else ('0' if resto == 11 else str(resto))
+
+
+def _rut(cuerpo):
+    """A valid RUT as the forms store it: full ('76.354.771-K'), body ('76.354.771') and check digit."""
+    con_puntos = f'{cuerpo:,}'.replace(',', '.')
+    dv = _dv(cuerpo)
+    return f'{con_puntos}-{dv}', con_puntos, dv
+
+
+def _miembro(cargo, nombre, cuerpo, telefono):
+    cedula, cedula_body, cedula_dv = _rut(cuerpo)
+    return {'cargo': cargo, 'nombre': nombre, 'cedula': cedula, 'cedula_body': cedula_body, 'cedula_dv': cedula_dv,
+            'telefono': telefono}
+
+
 def form2a(institucion, monto, banco=None, tipo_cuenta=None):
-    rut = f'{random.randint(70, 79)}.{random.randint(100, 999)}.{random.randint(100, 999)}-{random.randint(0, 9)}'
+    rut, rut_body, rut_dv = _rut(random.randint(70_000_000, 79_999_999))
+    rut_rep, rut_rep_body, rut_rep_dv = _rut(11_111_111)
     telefono = f'+56 9 {random.randint(1000, 9999)} {random.randint(1000, 9999)}'
     correo = f'contacto@{institucion.lower().replace(" ", "")[:15]}.cl'
     return {
         'paso1_data': {
             'institucion': institucion, 'numero_decreto': str(random.randint(100, 9999)),
-            'entidad_decreto': 'Registro Civil', 'fecha_decreto': '2020-01-01', 'rut': rut,
+            'entidad_decreto': 'Registro Civil', 'fecha_decreto': '2020-01-01',
+            'rut': rut, 'rut_body': rut_body, 'rut_dv': rut_dv,
             'domicilio': f'Calle Bolognesi #{random.randint(100, 999)}', 'telefono': telefono,
             'correo': correo, 'correo_confirmacion': correo,
             'banco': banco or random.choice(BANCOS), 'tipo_cuenta': tipo_cuenta or random.choice(TIPOS_CUENTA),
             'numero_cuenta': str(random.randint(100000000, 999999999)), 'objetivos': f'Objetivos de {institucion}',
             'certificado_numero': str(random.randint(1, 999)), 'certificado_fecha': '2026-01-01',
             'certificado_institucion': 'Registro Civil',
-            'directiva': [{'cargo': 'Presidente', 'nombre': 'Representante', 'cedula': '11.111.111-1',
-                           'telefono': telefono}],
+            'directiva': [
+                _miembro('Presidente', 'Representante', 11_111_111, telefono),
+                _miembro('Tesorero', 'Tesorera de ejemplo', 12_345_678, telefono),
+                _miembro('Secretario', 'Secretario de ejemplo', 9_876_543, telefono),
+            ],
         },
-        'paso2_data': {'nombre': 'Representante', 'rut': '11.111.111-1', 'domicilio': 'Arica',
+        'paso2_data': {'nombre': 'Representante', 'rut': rut_rep, 'rut_body': rut_rep_body, 'rut_dv': rut_rep_dv,
+                       'domicilio': 'Arica',
                        'telefono': telefono, 'correo': correo, 'correo_confirmacion': correo},
         'paso3_data': {'areas_destino': [random.choice(AREAS)], 'colaboracion_municipal': 'Colaboración'},
         'paso4_data': {'monto_total': _clp(monto), 'numero_cuotas': '1',

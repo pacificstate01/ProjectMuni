@@ -4,7 +4,10 @@ import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom"; 
 import SmartFileInput from '../../components/forms/SmartFileInput';
 import { soloLetras, sanitizeText } from "../../utils/formHelpers";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 
+// Documents that must be attached (same list as subvencion/reglas.py DOCUMENTOS_OBLIGATORIOS)
+const DOCUMENTOS_OBLIGATORIOS = [1, 2, 3, 4, 5, 8, 13, 14];
 const Formulario2A6 = () => {
   const { concursoId } = useOutletContext();
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
@@ -89,10 +92,9 @@ const Formulario2A6 = () => {
     
   
 
-    const requiredDocs = [1, 2, 3, 4, 5, 8, 13, 14];
     // Removed: 6 (constancia publicación - now optional), 9 (cotizaciones - moved to F2B), 11 (informe comisión - removed)
     
-    requiredDocs.forEach(docNumber => {
+    DOCUMENTOS_OBLIGATORIOS.forEach(docNumber => {
       const fieldName = `doc${docNumber}`;
       const hasNew = contextFiles[fieldName];
       const hasOld = dbData[fieldName] || (dbData.documentos && dbData.documentos[fieldName]);
@@ -141,6 +143,7 @@ const Formulario2A6 = () => {
         </td>
         <td className="border border-gray-300 px-4 py-3 align-middle text-sm text-gray-700">
           {label}
+          {DOCUMENTOS_OBLIGATORIOS.includes(docNumber) && <Obligatorio />}
         </td>
       </tr>
     );
@@ -151,7 +154,7 @@ const Formulario2A6 = () => {
       
       {/* Non-Resident Info */}
       <div className={`border rounded-lg p-6 ${getError('no_residente_info') ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}>
-        <h2 className="text-lg font-bold mb-4">VI.- INSTITUCIONES QUE NO TENGAN DOMICILIO EN LA COMUNA *</h2>
+        <h2 className="text-lg font-bold mb-4">VI.- INSTITUCIONES QUE NO TENGAN DOMICILIO EN LA COMUNA<Obligatorio /></h2>
           <div className="mb-6 bg-white p-4 rounded-lg space-y-3">
           <p className="text-sm text-gray-600 mb-2">
             ¿La institución tiene domicilio en la comuna?

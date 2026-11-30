@@ -1,4 +1,5 @@
 import Campo from "./Campo";
+import { TextoEtiqueta } from "./Obligatorio";
 
 /**
  * FormInput — Reusable text/email/number input with label and error display.
@@ -28,7 +29,7 @@ const FormInput = ({
     <Campo name={name} className={`space-y-2 ${className}`}>
       {label && (
         <label className="block text-sm font-medium text-gray-700">
-          {label} {required && "*"}
+          <TextoEtiqueta texto={label} obligatorio={required} />
         </label>
       )}
       <input

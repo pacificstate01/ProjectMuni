@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Campo } from "../../components/forms";
 import { useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 
 const Formulario2A4 = () => {
   const { concursoId } = useOutletContext();
@@ -193,7 +194,7 @@ const Formulario2A4 = () => {
             }`}>
             <div className="flex justify-between items-center mb-2">
               <span className="font-medium text-gray-700">
-                1. Monto Total solicitado: *
+                1. Monto Total solicitado:<Obligatorio />
               </span>
             </div>
             <input
@@ -218,7 +219,7 @@ const Formulario2A4 = () => {
             }`}>
             <div className="mb-2">
               <span className="font-medium text-gray-700">
-                3. Plazo máximo de rendición: (marque 1 opción) *
+                3. Plazo máximo de rendición: (marque 1 opción)<Obligatorio />
               </span>
             </div>
             <div className="space-y-2 mt-3">
@@ -249,7 +250,7 @@ const Formulario2A4 = () => {
         <Campo name="programa_caja" className={`border rounded-lg p-4 bg-gray-50 ${getError("programa_caja") ? "border-red-500" : "border-gray-300"
           }`}>
           <h3 className="font-bold mb-4 text-center text-gray-700">
-            2. Programa de Caja: *
+            2. Programa de Caja:<Obligatorio />
           </h3>
           <div className="space-y-3">
             {Object.entries(localFormData.programa_caja).map(([month, value]) => (

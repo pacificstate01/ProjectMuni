@@ -3,7 +3,34 @@ import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
 import CampoFecha from "../../components/forms/CampoFecha";
+import { BANCOS, BANCOS_ANTIGUOS, esBancoValido } from "../../constants/bancos";
 import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, soloCodigo, soloCuenta, sinEspacios } from "../../utils/formHelpers";
+import { Obligatorio } from "../../components/forms/Obligatorio";
+
+// The first three rows of the board are always these cargos; their cargo is shown, not typed
+const CARGOS_FIJOS = ["Presidente", "Tesorero", "Secretario"];
+const FILA_VACIA = { cargo: "", nombre: "", cedula: "", telefono: "" };
+
+/**
+ * Puts the saved board rows in shape: the first three are Presidente, Tesorero
+ * and Secretario (taking the row saved with that cargo, else one saved with no
+ * cargo, else an empty one) and the rest follow. Older drafts saved only the
+ * Presidente, or rows with an empty cargo that couldn't be typed in.
+ */
+const normalizarDirectiva = (filas) => {
+  const restantes = (Array.isArray(filas) ? filas : []).map((f) => ({ ...FILA_VACIA, ...f }));
+  const tomar = (condicion) => {
+    const i = restantes.findIndex(condicion);
+    return i === -1 ? null : restantes.splice(i, 1)[0];
+  };
+  const fijas = CARGOS_FIJOS.map((cargo) => {
+    const fila = tomar((f) => f.cargo.trim().toLowerCase() === cargo.toLowerCase())
+      || tomar((f) => !f.cargo.trim())
+      || { ...FILA_VACIA };
+    return { ...fila, cargo };
+  });
+  return [...fijas, ...restantes];
+};
 
 const Formulario2A1 = () => {
   const { updateStepFormData, getFormData } = useForm();
@@ -38,13 +65,18 @@ const Formulario2A1 = () => {
     certificado_numero: "",
     certificado_fecha: "",
     certificado_institucion: "",
-    directiva: [
-      { cargo: "Presidente", nombre: "", cedula: "", telefono: "" },
-      { cargo: "Tesorero", nombre: "", cedula: "", telefono: "" },
-      { cargo: "Secretario", nombre: "", cedula: "", telefono: "" },
-    ],
-    ...existingData.formData
+    ...existingData.formData,
+    directiva: normalizarDirectiva(existingData.formData?.directiva),
   });
+
+  // Keep the shared form data (what gets saved) in sync with the normalized board
+  useEffect(() => {
+    if (JSON.stringify(existingData.formData?.directiva) !== JSON.stringify(localFormData.directiva)) {
+      updateStepFormData('form2A', 'paso1', 'directiva', localFormData.directiva);
+    }
+    // Only once, with the data the form opened with
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
 
   useEffect(() => {
@@ -120,7 +152,6 @@ const Formulario2A1 = () => {
     numero_decreto: soloCodigo,
     certificado_numero: soloCodigo,
     entidad_decreto_otro: soloLetras,
-    banco_otro: soloLetras,
     numero_cuenta: soloCuenta,
     correo: sinEspacios,
     correo_confirmacion: sinEspacios,
@@ -294,9 +325,9 @@ const Formulario2A1 = () => {
       newErrors.telefono = PHONE_ERROR;
     }
 
-    // Banco "Otro" validation
-    if (localFormData.banco === 'OT' && !localFormData.banco_otro?.trim()) {
-      newErrors.banco_otro = "Indique el banco o institución";
+    // Only the banks supervised by the CMF (a value saved before the list changed must be replaced)
+    if (localFormData.banco && !esBancoValido(localFormData.banco)) {
+      newErrors.banco = "Seleccione un banco de la lista (bancos fiscalizados por la CMF)";
     }
 
     // Certificate date: cannot be older than 6 months (180 days)
@@ -363,7 +394,7 @@ const Formulario2A1 = () => {
         {/* Entidad que otorga el decreto */}
         <Campo name="entidad_decreto" className="space-y-2 mt-4">
           <label className="block text-sm font-medium text-gray-700">
-            2.1 Entidad que otorga el decreto: *
+            2.1 Entidad que otorga el decreto:<Obligatorio />
           </label>
           <div className="flex flex-wrap gap-4">
             {["Registro Civil", "IND", "Conadi", "Otro"].map((opt) => (
@@ -403,7 +434,7 @@ const Formulario2A1 = () => {
         </Campo>
 
         <Campo name="fecha_decreto" className="mt-4 space-y-2">
-          <label className="block text-sm font-medium text-gray-700">2.2 Fecha del Decreto o Resolución: *</label>
+          <label className="block text-sm font-medium text-gray-700">2.2 Fecha del Decreto o Resolución:<Obligatorio /></label>
           <CampoFecha
             name="fecha_decreto"
             value={localFormData.fecha_decreto}
@@ -417,11 +448,11 @@ const Formulario2A1 = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
           {/* RUT with auto-verification digit */}
           <Campo name="rut" className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">3. RUT *</label>
+            <label className="block text-sm font-medium text-gray-700">3. RUT<Obligatorio /></label>
             <div className="flex items-center gap-1">
               <input
                 type="text"
-                value={localFormData.rut_body || ""}
+                value={localFormData.rut_body || (localFormData.rut || "").split("-")[0]}
                 onChange={(e) => handleRutChange(e.target.value)}
                 placeholder="12.345.678"
                 maxLength={10}
@@ -432,7 +463,7 @@ const Formulario2A1 = () => {
               <span className="text-lg font-bold text-gray-500">-</span>
               <input
                 type="text"
-                value={localFormData.rut_dv || ""}
+                value={localFormData.rut_dv || (localFormData.rut || "").split("-")[1] || ""}
                 readOnly
                 className="w-12 px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-center font-bold"
                 style={{ color: "#000" }}
@@ -491,7 +522,7 @@ const Formulario2A1 = () => {
 
           <Campo name="banco" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              8. Cuenta Institución *
+              8. Cuenta Institución<Obligatorio />
             </label>
             <div className="space-y-2">
               <div className="max-w-sm">
@@ -499,53 +530,36 @@ const Formulario2A1 = () => {
                   value={localFormData.banco}
                   onChange={(e) => {
                     handleInputChange("banco", e.target.value);
-                    if (e.target.value !== "OT") handleInputChange("banco_otro", "");
+                    // A free-text bank from the old "Otro" option no longer applies
+                    handleInputChange("banco_otro", "");
                   }}
                   className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("banco") ? "border-red-500" : "border-gray-300"
                     }`}
                   style={{ color: "#000" }}
                 >
-                  <option value="" disabled>Banco o institución</option>
-                  <option value="BE">Banco Estado</option>
-                  <option value="BC">Banco de Chile</option>
-                  <option value="SA">Banco Santander</option>
-                  <option value="BCI">Banco de Créditos e Inversiones (BCI)</option>
-                  <option value="IT">Banco Itaú</option>
-                  <option value="SB">Banco Scotiabank</option>
-                  <option value="SE">Banco Security</option>
-                  <option value="BF">Banco Falabella</option>
-                  <option value="BR">Banco Ripley</option>
-                  <option value="CO">Banco Consorcio</option>
-                  <option value="CP">Coopeuch</option>
-                  <option value="OT">Otro (indique)</option>
+                  <option value="" disabled>Seleccione el banco</option>
+                  {BANCOS.map((b) => (
+                    <option key={b.codigo} value={b.codigo}>{b.nombre}</option>
+                  ))}
+                  {/* A value saved before the list was limited to the CMF banks: shown, not selectable */}
+                  {BANCOS_ANTIGUOS[localFormData.banco] && (
+                    <option value={localFormData.banco} disabled>
+                      {BANCOS_ANTIGUOS[localFormData.banco]}
+                      {localFormData.banco === "OT" && localFormData.banco_otro ? `: ${localFormData.banco_otro}` : ""}
+                    </option>
+                  )}
                 </select>
                 {getError("banco") && (
                   <p className="text-red-500 text-xs mt-1">{getError("banco")}</p>
                 )}
-                {localFormData.banco === "OT" && (
-                  <div className="mt-2">
-                    <input
-                      type="text"
-                      value={localFormData.banco_otro}
-                      onChange={(e) => handleInputChange("banco_otro", e.target.value)}
-                      placeholder="Indique el banco o institución..."
-                      maxLength={100}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("banco_otro") ? "border-red-500" : "border-gray-300"
-                        }`}
-                      style={{ color: "#000" }}
-                    />
-                    {getError("banco_otro") && (
-                      <p className="text-red-500 text-xs mt-1">{getError("banco_otro")}</p>
-                    )}
-                  </div>
-                )}
+                <p className="text-xs text-gray-500 mt-1">Bancos fiscalizados por la CMF.</p>
               </div>
             </div>
           </Campo>
 
           <Campo name="tipo_cuenta" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              8.1 Tipo de cuenta *
+              8.1 Tipo de cuenta<Obligatorio />
             </label>
             <div className="relative">
               <button
@@ -629,7 +643,7 @@ const Formulario2A1 = () => {
 
         <Campo name="directiva" className="space-y-4">
           <h3 className="text-lg font-medium text-gray-900">
-            10. Miembros de la Directiva: *
+            10. Miembros de la Directiva:<Obligatorio />
           </h3>
 
           {localFormData.directiva.some((_, i) =>
@@ -754,7 +768,7 @@ const Formulario2A1 = () => {
 
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            11. Indicar N° de folio del certificado de vigencia: *
+            11. Indicar N° de folio del certificado de vigencia:<Obligatorio />
           </label>
           <p className="text-xs text-gray-500 italic mb-2">El certificado no puede tener más de 6 meses de antigüedad (180 días corridos)</p>
           <div className="grid grid-cols-3 flex-row gap-4">

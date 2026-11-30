@@ -11,6 +11,18 @@ from users.serializers import _validate_rut_dv
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 CERTIFICADO_MAX_DIAS = 180
 DOCUMENTOS_OBLIGATORIOS = [1, 2, 3, 4, 5, 8, 13, 14]
+# Board members the F-2.A always asks for (the first three rows of its table)
+CARGOS_DIRECTIVA = ('Presidente', 'Tesorero', 'Secretario')
+
+# Banks accepted for the institution's account: those supervised by the CMF
+# (https://www.cmfchile.cl/portal/principal/623/w4-article-47003.html, checked
+# 2026-11-29). Same list as the frontend's src/constants/bancos.js. The schema
+# still accepts the old codes (SE Banco Security, now merged into BICE; CP
+# Coopeuch; OT "Otro") so saved drafts load, but a form can't be sent with them.
+BANCOS_CMF = frozenset({
+    'BE', 'BC', 'BCI', 'BICE', 'BTG', 'CO', 'BF', 'BI', 'IT', 'BR', 'SA',
+    'BOC', 'CCB', 'HSBC', 'JPM', 'SB', 'TA', 'TP',
+})
 
 
 def rut_valido(rut):
@@ -57,9 +69,20 @@ def errores_form2a(data, archivos_nuevos=()):
         errores.append('Paso 1: el correo electrónico no es válido.')
     if correo and correo != (paso1.get('correo_confirmacion') or '').strip():
         errores.append('Paso 1: los correos electrónicos no coinciden.')
+    if paso1.get('banco') and paso1['banco'] not in BANCOS_CMF:
+        errores.append('Paso 1: seleccione un banco de la lista (bancos fiscalizados por la CMF).')
     if paso1.get('telefono') and not telefono_valido(paso1['telefono']):
         errores.append('Paso 1: el teléfono de la institución no es válido (formato +56 9 1234 5678).')
     directiva = paso1.get('directiva') if isinstance(paso1.get('directiva'), list) else []
+    miembros = [m for m in directiva if isinstance(m, dict)]
+    faltan = [
+        cargo for cargo in CARGOS_DIRECTIVA
+        if not any(str(m.get('cargo') or '').strip().lower() == cargo.lower()
+                   and str(m.get('nombre') or '').strip() and str(m.get('cedula') or '').strip() for m in miembros)
+    ]
+    if faltan:
+        errores.append(f'Paso 1: la directiva debe incluir Presidente, Tesorero y Secretario con nombre y cédula '
+                       f'(falta: {", ".join(faltan)}).')
     if any(isinstance(m, dict) and m.get('telefono') and not telefono_valido(m['telefono']) for m in directiva):
         errores.append('Paso 1: hay un teléfono de la directiva que no es válido (formato +56 9 1234 5678).')
     fecha = paso1.get('certificado_fecha')

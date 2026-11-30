@@ -6,6 +6,7 @@ import Swal, { avisar } from "../../utils/swal";
 import SelectorArchivos from "../../components/forms/SelectorArchivos";
 import { FORMATOS_ARCHIVO, errorFormatoArchivo } from "../../utils/formHelpers";
 import { errorCoincidenciaMontos, toNumber } from "../../utils/formValidators";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B7 = () => {
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
   const { concursoId } = useOutletContext();
@@ -1078,7 +1079,7 @@ const handleServiciosChange = (value) => {
           <div className="border border-gray-300 rounded-lg overflow-hidden mb-6">
   <div className="bg-blue-800 text-white px-4 py-2 text-center">
     <h3 className="text-lg font-bold mb-5">
-      ¿El proyecto contempla gasto en prestación de servicios (a honorarios)?
+      ¿El proyecto contempla gasto en prestación de servicios (a honorarios)?<Obligatorio />
     </h3>
     <Campo name="incluyeServiciosHonorarios" className="space-x-4">
       {/* SI Button */}
@@ -1159,7 +1160,7 @@ const handleServiciosChange = (value) => {
                     <div>
                       <label className="block mb-2 text-sm font-medium text-gray-900">
                         Descripción de los gastos en prestación de servicios:
-                        <span className="text-red-500 ml-1">*</span>
+                        <Obligatorio />
                       </label>
                       <textarea
                         rows={4}
@@ -1222,7 +1223,7 @@ const handleServiciosChange = (value) => {
                     <div>
                       <label className="block mb-2 text-sm font-medium text-gray-900">
                         Descripción de los gastos en pago de remuneraciones:
-                        <span className="text-red-500 ml-1">*</span>
+                        <Obligatorio />
                       </label>
                       <textarea
                         rows={4}

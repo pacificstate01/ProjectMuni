@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { avisar } from '../../utils/swal';
 import Campo from './Campo';
+import { TextoEtiqueta } from './Obligatorio';
 import { FORMATOS_ARCHIVO, errorFormatoArchivo } from '../../utils/formHelpers';
 
 const SmartFileInput = ({ 
@@ -76,7 +77,7 @@ const SmartFileInput = ({
   return (
     <Campo name={name} className="mb-4">
       <label className="block text-sm font-bold text-gray-700 mb-2">
-        {label}
+        <TextoEtiqueta texto={label} />
       </label>
 
       {/* STATE 1: NEW FILE SELECTED (Highest Priority) */}

@@ -5,6 +5,7 @@ import Swal from '../../utils/swal';
 import CampoFecha from '../../components/forms/CampoFecha';
 import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
 import { concursoCerrado, etiquetaConcurso } from "../../constants/concursos";
+import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
 
 const EditConcurso = () => {
     const navigate = useNavigate();
@@ -170,6 +171,7 @@ const EditConcurso = () => {
 
                 {/* Concurso Form */}
                 <form onSubmit={handleSubmit}>
+                  <LeyendaObligatorios className="mb-6" />
                     <div className="grid grid-cols-1 gap-6">
                         {bloqueado && (
                             <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-4 text-sm">
@@ -180,7 +182,7 @@ const EditConcurso = () => {
                         {/* Nombre */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Nombre del Concurso *
+                                Nombre del Concurso<Obligatorio />
                             </label>
                             <input
                                 type="text"
@@ -197,7 +199,7 @@ const EditConcurso = () => {
                         {/* Descripción */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Descripción *
+                                Descripción<Obligatorio />
                             </label>
                             <textarea
                                 name="descripcion"
@@ -213,7 +215,7 @@ const EditConcurso = () => {
                         {/* Tipo */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Tipo de Concurso *
+                                Tipo de Concurso<Obligatorio />
                             </label>
                             <div className="flex gap-6">
                                 <label className="flex items-center space-x-2 cursor-pointer">
@@ -277,7 +279,7 @@ const EditConcurso = () => {
                         {/* Fecha Apertura */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Fecha de Apertura *
+                                Fecha de Apertura<Obligatorio />
                             </label>
                             <CampoFecha
                                 name="fecha_apertura"
@@ -292,7 +294,7 @@ const EditConcurso = () => {
                         {/* Fecha Cierre */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Fecha de Cierre *
+                                Fecha de Cierre<Obligatorio />
                             </label>
                             <CampoFecha
                                 name="fecha_cierre"

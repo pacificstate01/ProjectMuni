@@ -5,6 +5,7 @@ import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import Swal, { avisar } from "../../utils/swal";
 import { sanitizeText, sinEspacios } from "../../utils/formHelpers";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2A5 = () => {
   const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
@@ -468,19 +469,19 @@ const Formulario2A5 = () => {
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
                     rowSpan={2}
                   >
-                    AÑO *
+                    AÑO<Obligatorio />
                   </th>
                   <th
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
                     rowSpan={2}
                   >
-                    NOMBRE PROYECTO O PROGRAMA *
+                    NOMBRE PROYECTO O PROGRAMA<Obligatorio />
                   </th>
                   <th
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
                     rowSpan={2}
                   >
-                    ORIGEN DEL FINANCIAMIENTO *<br />
+                    ORIGEN DEL FINANCIAMIENTO<Obligatorio /><br />
                     <span className="text-xs font-normal">
                       (Subvención I.M.A. o aporte de una institución pública)
                     </span>
@@ -489,14 +490,14 @@ const Formulario2A5 = () => {
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
                     rowSpan={2}
                   >
-                    MONTO DEL APORTE *
+                    MONTO DEL APORTE<Obligatorio />
                   </th>
                   <th
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
                     rowSpan={2}
 
                   >
-                    FECHA DE ENTREGA DEL APORTE *
+                    FECHA DE ENTREGA DEL APORTE<Obligatorio />
                   </th>
                   <th
                     className="border border-gray-300 px-4 py-2 font-semibold text-center"
@@ -507,10 +508,10 @@ const Formulario2A5 = () => {
                 </tr>
                 <tr>
                   <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                    Fecha de presentación de rendición *
+                    Fecha de presentación de rendición<Obligatorio />
                   </th>
                   <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                    Sitio web publicación rendición *
+                    Sitio web publicación rendición<Obligatorio />
                   </th>
                 </tr>
               </thead>

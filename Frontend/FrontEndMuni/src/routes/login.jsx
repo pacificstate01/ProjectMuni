@@ -5,6 +5,7 @@ import { useAuth } from "../context/authContext";
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import Swal from '../utils/swal';
 import { formatRut } from "../utils/formHelpers";
+import { Obligatorio } from "../components/forms/Obligatorio";
 
 const Login = () => {
   const [userrut, setUserrut] = useState("");
@@ -129,7 +130,7 @@ const Login = () => {
                     className="block text-gray-700 text-sm font-bold mb-2"
                     htmlFor="username"
                   >
-                    RUT<span className="text-red-500 w-100">*</span>
+                    RUT<Obligatorio />
                   </label>
                   <input
                     onChange={(e) => setUserrut(formatRut(e.target.value))}
@@ -152,7 +153,7 @@ const Login = () => {
                     className="block text-gray-700 text-sm font-bold mb-2"
                     htmlFor="password"
                   >
-                    Contraseña <span className="text-red-500">*</span>
+                    Contraseña <Obligatorio />
                   </label>
                   <div className="relative mb-3">
                     <input

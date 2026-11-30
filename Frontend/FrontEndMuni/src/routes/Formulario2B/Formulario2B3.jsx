@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B3 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
@@ -162,7 +163,7 @@ const Formulario2B3 = () => {
               {/* Número total */}
               <Campo name="numeroBeneficiariosDirectos" className="mb-6">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Número total de Beneficiarios directos del proyecto:
+                  Número total de Beneficiarios directos del proyecto:<Obligatorio />
                 </label>
                 <input
                   type="text"
@@ -183,7 +184,7 @@ const Formulario2B3 = () => {
               {/* Características principales */}
               <Campo name="caracteristicasBeneficiariosDirectos">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Características principales:
+                  Características principales:<Obligatorio />
                 </label>
                 <p className="text-sm text-gray-600 mb-3 italic">
                   Se debe identificar las características de tipo sociodemográficas y socioeconómicas de la población beneficiaria, incluyendo tramo etario y criterios de selección que se utilizará para seleccionar a los participantes del proyecto. (describa, por ejemplo, si pertenecen a los siguientes grupos como: pueblos originarios, niñez, juventud, personas mayores, personas con discapacidad, personas en situación de calle, personas de la diversidad sexual, entre otros).
@@ -218,7 +219,7 @@ const Formulario2B3 = () => {
               {/* Número aproximado */}
               <Campo name="numeroBeneficiariosIndirectos" className="mb-6">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Número aproximado de Beneficiarios indirectos del proyecto:
+                  Número aproximado de Beneficiarios indirectos del proyecto:<Obligatorio />
                 </label>
                 <input
                   type="text"
@@ -239,7 +240,7 @@ const Formulario2B3 = () => {
               {/* Características principales */}
               <Campo name="caracteristicasBeneficiariosIndirectos">
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Características principales:
+                  Características principales:<Obligatorio />
                 </label>
                 <p className="text-sm text-gray-600 mb-3 italic">
                   Describa las principales características de la comunidad y su entorno (económico, social, ambiental, cultural, legal, etc.), y cómo impactará el proyecto.
