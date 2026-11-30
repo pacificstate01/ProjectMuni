@@ -1,4 +1,5 @@
 import { isValidEmail, isValidRut, isValidPhone } from "./formHelpers";
+import { esBancoValido } from "../constants/bancos";
 
 // --- Validaciones Formulario 2A ---
 
@@ -34,6 +35,9 @@ export const validateForm2A = (allData) => {
   }
   if (paso1.rut && !isValidRut(paso1.rut)) {
     errors.paso1 = "El Paso 1 tiene un formato de RUT inválido";
+  }
+  if (paso1.banco && !esBancoValido(paso1.banco)) {
+    errors.paso1 = "El Paso 1 tiene un banco que ya no está en la lista: seleccione un banco fiscalizado por la CMF";
   }
   
   if (paso1.directiva && Array.isArray(paso1.directiva)) {

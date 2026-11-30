@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B4 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
@@ -242,7 +243,7 @@ const Formulario2B4 = () => {
         {/* 5. Criterios de selección */}
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">5. CRITERIOS DE SELECCIÓN</h3>
+            <h3 className="text-lg font-bold">5. CRITERIOS DE SELECCIÓN<Obligatorio /></h3>
           </div>
           <div className="p-6 space-y-6">
             <p className="text-gray-700 font-medium">
@@ -286,7 +287,7 @@ const Formulario2B4 = () => {
                   {(localFormData.criteriosSeleccionados || []).includes('originalidad') && (
                     <Campo name="definicionDiagnostico" className="mt-4">
                       <label className="block text-sm font-bold text-gray-700 mb-2">
-                        Definición del diagnóstico: *
+                        Definición del diagnóstico:<Obligatorio />
                       </label>
                       <textarea
                         rows={4}
@@ -332,7 +333,7 @@ const Formulario2B4 = () => {
                     <Campo name="accionesInclusion" className="mt-4 space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Acción de inclusión 1:
+                          Acción de inclusión 1:<Obligatorio />
                         </label>
                         <textarea
                           rows={3}
@@ -400,7 +401,7 @@ const Formulario2B4 = () => {
                   {(localFormData.criteriosSeleccionados || []).includes('genero') && (
                     <Campo name="accionGenero" className="mt-4">
                       <label className="block text-sm font-medium text-gray-700 mb-2">
-                        Acción con enfoque de género:
+                        Acción con enfoque de género:<Obligatorio />
                       </label>
                       <textarea
                         rows={3}
@@ -446,7 +447,7 @@ const Formulario2B4 = () => {
                     <Campo name="accionesAmbiental" className="mt-4 space-y-4">
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-2">
-                          Medida de reducción de impacto ambiental:
+                          Medida de reducción de impacto ambiental:<Obligatorio />
                         </label>
                         <textarea
                           rows={3}

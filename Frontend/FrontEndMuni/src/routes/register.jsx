@@ -4,6 +4,7 @@ import { useAuth } from '../context/authContext';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import Swal from '../utils/swal';
 import { soloLetras, soloPasaporte, sinEspacios } from "../utils/formHelpers";
+import { Obligatorio, LeyendaObligatorios } from "../components/forms/Obligatorio";
 
 // Characters each field accepts while typing
 const FILTROS_REGISTRO = {
@@ -272,6 +273,7 @@ const Registro = () => {
           </div>
 
           <form onSubmit={handleSubmit}>
+            <LeyendaObligatorios className="mb-6" />
             {/* RUT/Passport Section */}
             <div className="mb-8">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
@@ -320,7 +322,7 @@ const Registro = () => {
                   </div>
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      DV *
+                      DV<Obligatorio />
                     </label>
                     <input
                       type="text"
@@ -341,7 +343,7 @@ const Registro = () => {
               ) : (
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Pasaporte *
+                    Pasaporte<Obligatorio />
                   </label>
                   <input
                     type="text"
@@ -395,7 +397,7 @@ const Registro = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Primer Nombre *
+                      Primer Nombre<Obligatorio />
                     </label>
                     <input
                       type="text"
@@ -428,7 +430,7 @@ const Registro = () => {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Primer Apellido *
+                      Primer Apellido<Obligatorio />
                     </label>
                     <input
                       type="text"
@@ -444,7 +446,7 @@ const Registro = () => {
                   </div>
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Segundo Apellido *
+                      Segundo Apellido<Obligatorio />
                     </label>
                     <input
                       type="text"
@@ -464,7 +466,7 @@ const Registro = () => {
               <div className="mb-6">
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Razón Social *
+                    Razón Social<Obligatorio />
                   </label>
                   <input
                     type="text"
@@ -484,7 +486,7 @@ const Registro = () => {
             {/* Email */}
             <div className="mb-6">
               <label className="block text-gray-700 text-sm font-bold mb-2">
-                E-Mail *
+                E-Mail<Obligatorio />
               </label>
               <input
                 type="email"
@@ -503,7 +505,7 @@ const Registro = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
-                  Contraseña *
+                  Contraseña<Obligatorio />
                 </label>
                 <div className="relative">
                   <input
@@ -534,7 +536,7 @@ const Registro = () => {
 
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
-                  Repita Contraseña *
+                  Repita Contraseña<Obligatorio />
                 </label>
                 <div className="relative">
                   <input

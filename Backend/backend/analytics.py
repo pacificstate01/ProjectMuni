@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.http import HttpResponse
 from django.utils import timezone
 from django.db import models
-from django.db.models import Count, Q, F, ExpressionWrapper, DurationField, Avg
+from django.db.models import Count, Q
 from django.db.models.functions import TruncMonth
 from django.contrib.auth import get_user_model
 
@@ -17,7 +17,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Concurso, Postulacion
+from .models import Concurso, HistorialEstado, Postulacion
 from . import estados
 from subvencion.models import Form2ASubmission, Form2BSubmission
 
@@ -31,6 +31,32 @@ NO_AUTORIZADO = {'error': 'La analítica solo está disponible para el Inspector
 def _puede_ver_analitica(user):
     """The analytics (and its exports) are only for the Inspector Jefe and the superadmin."""
     return user.is_superuser or (user.is_inspector and user.can_create_admins)
+
+
+# Reviewer decisions that stop the review clock
+DECISIONES_REVISION = (estados.ADMISIBLE, estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION)
+
+
+def tiempos_de_revision(postulaciones):
+    """
+    Yields (usuario_id, horas) for every reviewer decision on `postulaciones`.
+
+    The clock starts when the reviewer opens the postulación to review it (it
+    goes to "en revisión", recorded in the history) and stops at the decision:
+    admisible, no admisible or subsanación. A postulación re-sent after a
+    subsanación is opened again and that second review is measured on its own.
+    """
+    cambios = (
+        HistorialEstado.objects.filter(postulacion__in=postulaciones)
+        .order_by('postulacion_id', 'fecha', 'id')
+        .values_list('postulacion_id', 'estado_nuevo', 'usuario_id', 'fecha')
+    )
+    inicio = {}  # postulación -> when its current review started
+    for postulacion_id, estado_nuevo, usuario_id, fecha in cambios.iterator():
+        if estado_nuevo == estados.EN_REVISION:
+            inicio[postulacion_id] = fecha
+        elif estado_nuevo in DECISIONES_REVISION and postulacion_id in inicio:
+            yield usuario_id, (fecha - inicio.pop(postulacion_id)).total_seconds() / 3600
 
 
 def _celda(value):
@@ -103,20 +129,10 @@ def analytics_dashboard(request):
     enviadas = base_qs.filter(estado=estados.ENVIADA).count()
     anuladas = base_qs.filter(estado=estados.ANULADA).count()
 
-    # Average review time (from fecha_envio to fecha_actualizacion for resolved postulaciones)
-    resolved = base_qs.filter(
-        estado__in=estados.RESUELTOS,
-        fecha_envio__isnull=False
-    ).annotate(
-        review_duration=ExpressionWrapper(
-            F('fecha_actualizacion') - F('fecha_envio'),
-            output_field=DurationField()
-        )
-    ).aggregate(avg_review=Avg('review_duration'))
-
-    avg_review_days = None
-    if resolved['avg_review']:
-        avg_review_days = round(resolved['avg_review'].total_seconds() / 86400, 1)
+    # Average review time: from the moment a reviewer opens the postulación until
+    # their decision (admisible, no admisible or subsanación)
+    horas = [h for _, h in tiempos_de_revision(base_qs)]
+    promedio_revision_horas = round(sum(horas) / len(horas), 2) if horas else None
 
     # Active users (last 30 days)
     active_users = User.objects.filter(last_login__gte=thirty_days_ago).count()
@@ -147,7 +163,8 @@ def analytics_dashboard(request):
         'tasa_en_revision': pct(en_revision),
         'anuladas': anuladas,
         'tasa_anuladas': pct(anuladas),
-        'promedio_revision_dias': avg_review_days,
+        'promedio_revision_horas': promedio_revision_horas,
+        'revisiones_medidas': len(horas),
         'usuarios_activos_30d': active_users,
         'total_usuarios': User.objects.count(),
         'concursos_activos': concursos_activos,

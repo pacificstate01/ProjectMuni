@@ -4,6 +4,7 @@ import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import { soloLetras } from "../../utils/formHelpers";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B5 = () => {
   const { updateStepFormData, getFormData } = useForm();
 
@@ -326,16 +327,16 @@ const Formulario2B5 = () => {
                       Actividad
                     </th>
                     <th className="border border-gray-300 px-4 py-2 text-left text-sm font-medium text-gray-700">
-                      Descripción de la Actividad
+                      Descripción de la Actividad<Obligatorio />
                     </th>
                     <th className="border border-gray-300 px-4 py-2 text-left text-sm font-medium text-gray-700">
-                      Fecha estimada de inicio
+                      Fecha estimada de inicio<Obligatorio />
                     </th>
                     <th className="border border-gray-300 px-4 py-2 text-left text-sm font-medium text-gray-700">
-                      Fecha estimada de término
+                      Fecha estimada de término<Obligatorio />
                     </th>
                     <th className="border border-gray-300 px-4 py-2 text-left text-sm font-medium text-gray-700">
-                      Responsable
+                      Responsable<Obligatorio />
                     </th>
                     <th className="border border-gray-300 px-4 py-2 text-left text-sm font-medium text-gray-700">
                       Otro antecedente
@@ -578,7 +579,7 @@ const Formulario2B5 = () => {
               {/* Registro fotográfico */}
               <div>
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Registro Fotográfico:
+                  Registro Fotográfico:<Obligatorio />
                 </label>
                 <textarea
                   rows={3}
@@ -611,7 +612,7 @@ const Formulario2B5 = () => {
               {/* Medios de difusión */}
               <div>
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Medios de Difusión:
+                  Medios de Difusión:<Obligatorio />
                 </label>
                 <textarea
                   rows={3}
@@ -641,7 +642,7 @@ const Formulario2B5 = () => {
               {/* Hito comunicacional */}
               <div>
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Hito Comunicacional - Mención a Municipalidad de Árica:
+                  Hito Comunicacional - Mención a Municipalidad de Árica:<Obligatorio />
                 </label>
                 <textarea
                   rows={3}

@@ -87,7 +87,16 @@
         "BR",
         "CO",
         "CP",
-        "OT"
+        "OT",
+        "BICE",
+        "BTG",
+        "BI",
+        "BOC",
+        "CCB",
+        "HSBC",
+        "JPM",
+        "TA",
+        "TP"
       ]
     },
     "banco_otro": {

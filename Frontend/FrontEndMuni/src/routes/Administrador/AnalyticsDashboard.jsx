@@ -11,6 +11,7 @@ import {
 import { formatFecha } from "../../utils/formHelpers";
 import AnaliticaPostulantes from "./analitica/AnaliticaPostulantes";
 import AnaliticaRevisores from "./analitica/AnaliticaRevisores";
+import { duracion, cantidad } from "./analitica/formato";
 
 const VISTAS = [
   { key: "general", label: "General" },
@@ -416,8 +417,8 @@ const AnalyticsDashboard = () => {
             {/* Tiempo Promedio (Velocidad de Revisión) */}
             <div className="bg-slate-50 border border-slate-200 rounded-xl p-5 border-l-4 border-l-slate-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">
               <p className="text-xs font-semibold text-slate-700 uppercase tracking-wide mb-2">Velocidad de Revisión</p>
-              <p className="text-4xl font-bold text-gray-900 tabular-nums">{dashboard?.promedio_revision_dias != null ? `${dashboard.promedio_revision_dias} d` : "—"}</p>
-              <p className="text-xs text-slate-600 mt-1">tiempo promedio por postulación</p>
+              <p className="text-4xl font-bold text-gray-900 tabular-nums">{duracion(dashboard?.promedio_revision_horas)}</p>
+              <p className="text-xs text-slate-600 mt-1">desde que el revisor abre la postulación hasta su decisión{dashboard?.revisiones_medidas ? ` (${cantidad(dashboard.revisiones_medidas, "revisión", "revisiones")})` : ""}</p>
             </div>
             {/* Tasa de Admisibilidad */}
             <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-5 border-l-4 border-l-emerald-500 shadow-sm transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-md cursor-default flex flex-col justify-center">

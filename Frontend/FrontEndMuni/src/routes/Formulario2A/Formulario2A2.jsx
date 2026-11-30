@@ -4,6 +4,7 @@ import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
 import { FormInput, FormSection, Campo } from "../../components/forms";
 import { formatPhone, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, sinEspacios, sanitizeText } from "../../utils/formHelpers";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 
 const Formulario2A2 = () => {
   const { concursoId } = useOutletContext();
@@ -173,11 +174,11 @@ const Formulario2A2 = () => {
             required
           />
           <Campo name="rut" className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">2. RUT *</label>
+            <label className="block text-sm font-medium text-gray-700">2. RUT<Obligatorio /></label>
             <div className="flex items-center gap-1">
               <input
                 type="text"
-                value={localFormData.rut_body || ""}
+                value={localFormData.rut_body || (localFormData.rut || "").split("-")[0]}
                 onChange={(e) => handleRutChange(e.target.value)}
                 placeholder="12.345.678"
                 maxLength={10}
@@ -188,7 +189,7 @@ const Formulario2A2 = () => {
               <span className="text-lg font-bold text-gray-500">-</span>
               <input
                 type="text"
-                value={localFormData.rut_dv || ""}
+                value={localFormData.rut_dv || (localFormData.rut || "").split("-")[1] || ""}
                 readOnly
                 className="w-12 px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-center font-bold"
                 style={{ color: "#000" }}
@@ -228,7 +229,7 @@ const Formulario2A2 = () => {
             required
           />
           <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">5. Comuna: *</label>
+            <label className="block text-sm font-medium text-gray-700">5. Comuna:<Obligatorio /></label>
             <input
               type="text"
               value="Arica"

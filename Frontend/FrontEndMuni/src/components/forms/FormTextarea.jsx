@@ -1,4 +1,5 @@
 import Campo from "./Campo";
+import { TextoEtiqueta } from "./Obligatorio";
 
 /**
  * FormTextarea — Reusable textarea with label and error display.
@@ -20,7 +21,7 @@ const FormTextarea = ({
     <Campo name={name} className={`space-y-2 ${className}`}>
       {label && (
         <label className="block mb-2 text-sm font-medium text-gray-900">
-          {label} {required && "*"}
+          <TextoEtiqueta texto={label} obligatorio={required} />
         </label>
       )}
       <textarea

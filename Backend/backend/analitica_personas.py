@@ -12,15 +12,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from . import estados
-from .analytics import NO_AUTORIZADO, _filter_postulaciones, _puede_ver_analitica
+from .analytics import NO_AUTORIZADO, _filter_postulaciones, _puede_ver_analitica, tiempos_de_revision
 from .models import HistorialEstado, Postulacion
 from .postulantes import _nombre, _postulantes
 
 User = get_user_model()
 
 TOP = 10
-# Reviewer decisions whose time is measured from the start of the review
-DECISIONES = (estados.ADMISIBLE, estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION)
 
 
 def _tasa(parte, total):
@@ -101,8 +99,8 @@ def analitica_postulantes(request):
 def analitica_revisores(request):
     """
     Per reviewer, from the state history: reviews started, decisions and their
-    time. The time of a decision runs from the moment that postulación last went
-    into "en revisión" (the review started) until the decision.
+    time (see analytics.tiempos_de_revision: from opening the postulación to
+    review it until the decision).
     """
     if not _puede_ver_analitica(request.user):
         return Response(NO_AUTORIZADO, status=403)
@@ -115,17 +113,15 @@ def analitica_revisores(request):
     )
     revisores = {u.id: u for u in User.objects.filter(is_inspector=True)}
     datos = {}
-    inicio_revision = {}  # postulación -> when its current review started
     for postulacion_id, estado_nuevo, usuario_id, fecha in cambios.iterator():
-        if estado_nuevo == estados.EN_REVISION:
-            inicio_revision[postulacion_id] = fecha
         if usuario_id not in revisores:
             continue
         d = datos.setdefault(usuario_id, {'conteo': {}, 'tiempos': [], 'postulaciones': set()})
         d['conteo'][estado_nuevo] = d['conteo'].get(estado_nuevo, 0) + 1
         d['postulaciones'].add(postulacion_id)
-        if estado_nuevo in DECISIONES and postulacion_id in inicio_revision:
-            d['tiempos'].append((fecha - inicio_revision[postulacion_id]).total_seconds() / 3600)
+    for usuario_id, horas in tiempos_de_revision(postulaciones):
+        if usuario_id in datos:
+            datos[usuario_id]['tiempos'].append(horas)
 
     filas = []
     for usuario_id, d in datos.items():
@@ -145,8 +141,8 @@ def analitica_revisores(request):
             'postulaciones_atendidas': len(d['postulaciones']),
             'tasa_admision': _tasa(admisibles, admisibles + no_admisibles),
             'tasa_rechazo': _tasa(no_admisibles, admisibles + no_admisibles),
-            'horas_promedio': round(sum(tiempos) / len(tiempos), 1) if tiempos else None,
-            'horas_mediana': round(median(tiempos), 1) if tiempos else None,
+            'horas_promedio': round(sum(tiempos) / len(tiempos), 2) if tiempos else None,
+            'horas_mediana': round(median(tiempos), 2) if tiempos else None,
             'decisiones_medidas': len(tiempos),
         })
     filas.sort(key=lambda f: (-f['decisiones'], -f['postulaciones_atendidas'], f['nombre'] or ''))
@@ -162,7 +158,7 @@ def analitica_revisores(request):
             'revisores_con_actividad': len(filas),
             'decisiones': sum(f['decisiones'] for f in filas),
             'subsanaciones': sum(f['subsanaciones'] for f in filas),
-            'horas_promedio': round(sum(todos) / len(todos), 1) if todos else None,
+            'horas_promedio': round(sum(todos) / len(todos), 2) if todos else None,
         },
         'destacados': {
             'mas_admite': mayor('admisibles'),

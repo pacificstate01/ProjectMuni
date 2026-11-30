@@ -11,6 +11,7 @@ import SubsanacionBanner, { pasoCorregido } from "../../components/forms/Subsana
 import { validateForm2A } from "../../utils/formValidators";
 
 
+import { LeyendaObligatorios } from "../../components/forms/Obligatorio";
 const Form2ALayout = () => {
   const { concursoId } = useParams();
   const location = useLocation();
@@ -395,6 +396,7 @@ const Form2ALayout = () => {
         )}
 
         <form className="space-y-4" onSubmit={(e) => e.preventDefault()}>
+          {!soloLectura && <LeyendaObligatorios />}
           {/* Pass concursoId to child components via Outlet context */}
           <SubsanacionProvider value={{ activo: !!camposObservados, campos: camposObservados?.[currentStep] || {} }}>
             <Outlet context={{

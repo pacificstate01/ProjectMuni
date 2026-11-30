@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B2 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
@@ -179,7 +180,7 @@ const Formulario2B2 = () => {
 
             {/* OBJETIVO GENERAL */}
             <Campo name="objetivoGeneral" className="border border-gray-200 rounded-lg p-4">
-              <h4 className="text-md font-bold text-gray-700 mb-3">OBJETIVO GENERAL</h4>
+              <h4 className="text-md font-bold text-gray-700 mb-3">OBJETIVO GENERAL<Obligatorio /></h4>
               <p className="text-sm text-gray-600 mb-3 italic">
                 ¿Para qué se quiere realizar? El objetivo general debe estar alineado con la problemática señalada, así mismo debe ser alcanzable, medible y concreto.
               </p>
@@ -216,7 +217,7 @@ const Formulario2B2 = () => {
                 <div key={index} className="mb-4">
                   <div className="flex items-center justify-between mb-2">
                     <label className="block text-sm font-medium text-gray-700">
-                      Objetivo Específico {index + 1}: {index === 0 ? '*' : ''}
+                      Objetivo Específico {index + 1}: {index === 0 && <Obligatorio />}
                     </label>
                     {index > 0 && (
                       <button

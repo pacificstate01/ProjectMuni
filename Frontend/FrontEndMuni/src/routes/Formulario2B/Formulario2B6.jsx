@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B6 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
@@ -206,19 +207,19 @@ const Formulario2B6 = () => {
                 <thead>
                   <tr className="bg-gray-100">
                     <th className="border border-gray-300 px-4 py-3 text-left text-sm font-bold text-gray-700 w-1/3">
-                      RESULTADOS ESPERADOS
+                      RESULTADOS ESPERADOS<Obligatorio />
                       <p className="text-xs font-normal text-gray-600 mt-1">
                         Identifique y enuncie el resultado que espera lograr, señale breve descripción del resultado y lo que busca medir.
                       </p>
                     </th>
                     <th className="border border-gray-300 px-4 py-3 text-left text-sm font-bold text-gray-700 w-1/4">
-                      NIVEL DE ÉXITO ESPERADO
+                      NIVEL DE ÉXITO ESPERADO<Obligatorio />
                       <p className="text-xs font-normal text-gray-600 mt-1">
                         Debe indicar una meta, que cuantifique (numere) el resultado esperado del proyecto.
                       </p>
                     </th>
                     <th className="border border-gray-300 px-4 py-3 text-left text-sm font-bold text-gray-700 w-1/3">
-                      MEDIOS DE VERIFICACIÓN
+                      MEDIOS DE VERIFICACIÓN<Obligatorio />
                       <p className="text-xs font-normal text-gray-600 mt-1">
                         Indicar los medios de verificación que presentará el proyecto.
                       </p>

@@ -4,6 +4,7 @@ import { adminAPI } from "../../services/api";
 import Swal from '../../utils/swal';
 import CampoFecha from '../../components/forms/CampoFecha';
 import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
+import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
 
 const CreateConcurso = () => {
     const navigate = useNavigate();
@@ -91,11 +92,12 @@ const CreateConcurso = () => {
 
                 {/* Concurso Form */}
                 <form onSubmit={handleSubmit}>
+                  <LeyendaObligatorios className="mb-6" />
                     <div className="grid grid-cols-1 gap-6">
                         {/* Nombre del Concurso */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Nombre del Concurso *
+                                Nombre del Concurso<Obligatorio />
                             </label>
                             <input
                                 type="text"
@@ -113,7 +115,7 @@ const CreateConcurso = () => {
                         {/* Descripción */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Descripción *
+                                Descripción<Obligatorio />
                             </label>
                             <textarea
                                 name="descripcion"
@@ -130,7 +132,7 @@ const CreateConcurso = () => {
                         {/* Tipo de Concurso */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Tipo de Concurso *
+                                Tipo de Concurso<Obligatorio />
                             </label>
                             <div className="flex gap-6">
                                 <label className="flex items-center space-x-2 cursor-pointer">
@@ -165,7 +167,7 @@ const CreateConcurso = () => {
                         {/* Estado inicial */}
                         <div>
                             <label htmlFor="estado" className="block text-sm font-medium text-gray-700 mb-2">
-                                Estado *
+                                Estado<Obligatorio />
                             </label>
                             <select
                                 id="estado"
@@ -186,7 +188,7 @@ const CreateConcurso = () => {
                         {/* Fecha de Apertura */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Fecha de Apertura *
+                                Fecha de Apertura<Obligatorio />
                             </label>
                             <CampoFecha
                                 name="fecha_apertura"
@@ -205,7 +207,7 @@ const CreateConcurso = () => {
                         {/* Fecha de Cierre */}
                         <div>
                             <label className="block text-sm font-medium text-gray-700 mb-2">
-                                Fecha de Cierre *
+                                Fecha de Cierre<Obligatorio />
                             </label>
                             <CampoFecha
                                 name="fecha_cierre"

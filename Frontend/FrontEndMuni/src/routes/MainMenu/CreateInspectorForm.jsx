@@ -3,6 +3,7 @@ import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import Swal from '../../utils/swal';
 import { calculateRutVerificationDigit, soloLetras, sinEspacios } from "../../utils/formHelpers";
+import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
 
 const CreateInspectorForm = () => {
   const navigate = useNavigate();
@@ -292,11 +293,12 @@ const CreateInspectorForm = () => {
           </h3>
 
           <form onSubmit={handleSubmit} className="space-y-6">
+            <LeyendaObligatorios />
             {/* Nombre y Apellido Fields */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Primer Nombre *
+                  Primer Nombre<Obligatorio />
                 </label>
                 <input
                   type="text"
@@ -312,7 +314,7 @@ const CreateInspectorForm = () => {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Primer Apellido *
+                  Primer Apellido<Obligatorio />
                 </label>
                 <input
                   type="text"
@@ -329,7 +331,7 @@ const CreateInspectorForm = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
-                Correo electrónico *
+                Correo electrónico<Obligatorio />
               </label>
               <input
                 type="email"
@@ -381,7 +383,7 @@ const CreateInspectorForm = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Contraseña *
+                  Contraseña<Obligatorio />
                 </label>
                 <div className="relative">
                   <input
@@ -416,7 +418,7 @@ const CreateInspectorForm = () => {
 
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Confirmar Contraseña *
+                  Confirmar Contraseña<Obligatorio />
                 </label>
                 <div className="relative">
                   <input

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from '../../context/authContext';
 import { authAPI } from '../../services/api';
 import { REQUISITOS_PASSWORD, soloLetras, sinEspacios } from '../../utils/formHelpers';
+import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
 
 const Cuenta = () => {
   const navigate = useNavigate();
@@ -252,6 +253,7 @@ const Cuenta = () => {
           )}
 
           <form onSubmit={handleSubmit}>
+            <LeyendaObligatorios className="mb-6" />
             {/* Tipo de Persona */}
             <div className="mb-8">
               <label className="block text-gray-700 text-sm font-bold mb-4">
@@ -287,7 +289,7 @@ const Cuenta = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Primer Nombre *
+                    Primer Nombre<Obligatorio />
                   </label>
                   <input
                     type="text"
@@ -322,7 +324,7 @@ const Cuenta = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Primer Apellido *
+                    Primer Apellido<Obligatorio />
                   </label>
                   <input
                     type="text"
@@ -351,7 +353,7 @@ const Cuenta = () => {
 
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
-                  E-Mail *
+                  E-Mail<Obligatorio />
                 </label>
                 <input
                   type="email"
@@ -367,7 +369,7 @@ const Cuenta = () => {
               {user?.person_type === 'juridica' && (
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Razón Social *
+                    Razón Social<Obligatorio />
                   </label>
                   <input
                     type="text"
@@ -412,7 +414,7 @@ const Cuenta = () => {
                   {/* Current Password */}
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Contraseña Actual *
+                      Contraseña Actual<Obligatorio />
                     </label>
                     <div className="relative">
                       <input
@@ -446,7 +448,7 @@ const Cuenta = () => {
                   {/* New Password */}
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Nueva Contraseña *
+                      Nueva Contraseña<Obligatorio />
                     </label>
                     <div className="relative">
                       <input
@@ -495,7 +497,7 @@ const Cuenta = () => {
                   {/* Confirm Password */}
                   <div>
                     <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Confirmar Contraseña *
+                      Confirmar Contraseña<Obligatorio />
                     </label>
                     <div className="relative">
                       <input

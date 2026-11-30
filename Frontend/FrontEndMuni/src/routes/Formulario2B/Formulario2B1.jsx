@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 
 const Formulario2B1 = () => {
   const { updateStepFormData, getFormData } = useForm();
@@ -145,7 +146,7 @@ const Formulario2B1 = () => {
             {/* 1. TÍTULO */}
             <Campo name="titulo">
               <label className="block text-sm font-bold text-gray-700 mb-2">
-                1. TÍTULO:
+                1. TÍTULO:<Obligatorio />
               </label>
               <input
                 type="text"
@@ -175,7 +176,7 @@ const Formulario2B1 = () => {
               {/* Question 1 */}
               <Campo name="pregunta1" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  ¿Cuál es o son los problemas que busca resolver a través de su proyecto? *
+                  ¿Cuál es o son los problemas que busca resolver a través de su proyecto?<Obligatorio />
                 </label>
                 <textarea
                   rows={3}
@@ -197,7 +198,7 @@ const Formulario2B1 = () => {
               {/* Question 2 */}
               <Campo name="pregunta2" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  ¿De qué forma el problema afecta al público objetivo? *
+                  ¿De qué forma el problema afecta al público objetivo?<Obligatorio />
                 </label>
                 <textarea
                   rows={3}
@@ -219,7 +220,7 @@ const Formulario2B1 = () => {
               {/* Question 3 */}
               <Campo name="pregunta3" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  ¿Por qué resulta importante ejecutar el proyecto para abordar el problema? *
+                  ¿Por qué resulta importante ejecutar el proyecto para abordar el problema?<Obligatorio />
                 </label>
                 <textarea
                   rows={3}
@@ -241,7 +242,7 @@ const Formulario2B1 = () => {
               {/* Question 4 */}
               <Campo name="pregunta4" className="border border-gray-200 rounded-lg p-4 bg-gray-50">
                 <label className="block text-sm font-medium text-gray-700 mb-2">
-                  ¿Qué ocurre si no se implementa? *
+                  ¿Qué ocurre si no se implementa?<Obligatorio />
                 </label>
                 <textarea
                   rows={3}

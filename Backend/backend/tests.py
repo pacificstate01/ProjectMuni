@@ -840,12 +840,18 @@ class NotificacionesYExportacionTestCase(TestCase):
         self.assertEqual(_celda(42), 42)
 
 
+def _directiva(telefono='+56 9 1111 1111'):
+    return [{'cargo': cargo, 'nombre': nombre, 'cedula': cedula, 'telefono': telefono} for cargo, nombre, cedula in (
+        ('Presidente', 'Ana', '11.111.111-1'), ('Tesorero', 'Beto', '12.345.678-5'),
+        ('Secretario', 'Caro', '9.876.543-3'))]
+
+
 class ReglasForm2ATestCase(TestCase):
     def _datos(self, **cambios):
         from datetime import date
         datos = {
             'paso1_data': {'rut': '76.354.771-K', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
-                           'certificado_fecha': date.today().isoformat()},
+                           'certificado_fecha': date.today().isoformat(), 'directiva': _directiva()},
             'paso2_data': {'rut': '12.345.678-5', 'correo': 'r@b.cl', 'correo_confirmacion': 'r@b.cl',
                            'documento_representacion': 'uploads/x.pdf'},
             'paso4_data': {'monto_total': '1.000.000', 'programa_caja': {'enero': '600.000', 'febrero': '400.000'}},
@@ -883,9 +889,34 @@ class ReglasForm2ATestCase(TestCase):
         for malo in ('', '1234', '+56 9 1234 567', '+56 1 2345 6789', '+1 555 123 4567'):
             self.assertFalse(telefono_valido(malo), malo)
         datos = self._datos(paso1_data={'telefono': '+56 9 1234 5678',
-                                        'directiva': [{'telefono': '+56 58 220 1234'}]},
+                                        'directiva': _directiva('+56 58 220 1234')},
                             paso2_data={'telefono': '+56 9 8765 4321'})
         self.assertEqual(errores_form2a(datos), [])
+
+    def test_solo_bancos_fiscalizados_por_la_cmf(self):
+        from subvencion.esquemas import errores_paso
+        from subvencion.reglas import BANCOS_CMF, errores_form2a
+        self.assertEqual(len(BANCOS_CMF), 18)
+        for banco in ('BE', 'BICE', 'TP', 'JPM'):
+            self.assertEqual(errores_form2a(self._datos(paso1_data={'banco': banco})), [], banco)
+            self.assertFalse(errores_paso('form2a', 'paso1', {'banco': banco}), banco)
+        # The old options (Banco Security, now merged into BICE; Coopeuch; "Otro") still load
+        # in a saved draft, but the form can't be sent with them
+        for antiguo in ('SE', 'CP', 'OT'):
+            self.assertFalse(errores_paso('form2a', 'paso1', {'banco': antiguo}), antiguo)
+            self.assertIn('bancos fiscalizados por la CMF',
+                          ' '.join(errores_form2a(self._datos(paso1_data={'banco': antiguo}))), antiguo)
+
+    def test_directiva_con_presidente_tesorero_y_secretario(self):
+        from subvencion.reglas import errores_form2a
+        solo_presidente = self._datos(paso1_data={'directiva': _directiva()[:1]})
+        self.assertIn('falta: Tesorero, Secretario', ' '.join(errores_form2a(solo_presidente)))
+        sin_nombre = _directiva()
+        sin_nombre[1]['nombre'] = ' '
+        self.assertIn('falta: Tesorero', ' '.join(errores_form2a(self._datos(paso1_data={'directiva': sin_nombre}))))
+        # More members besides the three are fine
+        con_vocal = _directiva() + [{'cargo': 'Vocal', 'nombre': 'Dani', 'cedula': '8.765.432-1'}]
+        self.assertEqual(errores_form2a(self._datos(paso1_data={'directiva': con_vocal})), [])
 
     def test_documento_subido_en_la_misma_peticion_cuenta(self):
         from subvencion.reglas import errores_form2a
@@ -1336,7 +1367,7 @@ FORM2A_COMPLETO = {
         'objetivos': 'Objetivos', 'certificado_numero': '55', 'certificado_fecha': '2026-11-01',
         'certificado_institucion': 'Registro Civil',
         'directiva': [{'cargo': 'Presidente', 'nombre': 'Ana', 'cedula': '11.111.111-1', 'cedula_body': '11.111.111',
-                       'cedula_dv': '1', 'telefono': '+56 9 1111 1111'}],
+                       'cedula_dv': '1', 'telefono': '+56 9 1111 1111'}] + _directiva()[1:],
     },
     'paso2_data': {'concurso_id': 1, 'nombre': 'Ana', 'rut_body': '12.345.678', 'rut_dv': '5', 'rut': '12.345.678-5',
                    'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '+56 9 1234 5678', 'correo': 'r@b.cl',
@@ -2130,6 +2161,16 @@ class AnaliticaPorPersonaTestCase(TestCase):
         self.assertEqual((d['mas_admite']['nombre'], d['mas_rechaza']['nombre'], d['mas_rapido']['nombre']),
                          ('Rita Rojas', 'Raúl Ríos', 'Raúl Ríos'))
         self.assertEqual(data['resumen']['decisiones'], 4)
+
+    def test_tiempo_promedio_del_tablero_desde_que_se_abre_hasta_la_decision(self):
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get('/api/analytics/dashboard/').data
+        # Every decision counts (subsanación too): 2 h, 4 h, 6 h (Rita), 1 h, 3 h (Raúl) -> 3,2 h
+        self.assertEqual((data['promedio_revision_horas'], data['revisiones_medidas']), (3.2, 5))
+        # Same filters as the rest of the dashboard: only concurso C0 -> 2 h, 4 h and 3 h
+        concurso = Concurso.objects.get(nombre='C0')
+        data = self.client.get('/api/analytics/dashboard/', {'concurso': concurso.id}).data
+        self.assertEqual((data['promedio_revision_horas'], data['revisiones_medidas']), (3.0, 3))
 
     def test_solo_inspector_jefe_y_superadmin(self):
         rutas = ['/api/analytics/postulantes/', '/api/analytics/revisores/', '/api/analytics/dashboard/',

@@ -2,6 +2,7 @@ import { useOutletContext } from "react-router-dom";
 import { Campo } from "../../components/forms";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
+import { Obligatorio } from "../../components/forms/Obligatorio";
 
 const Formulario2A3 = () => {
   const { concursoId } = useOutletContext();
@@ -157,7 +158,7 @@ const Formulario2A3 = () => {
 
       <Campo name="areas_destino" className="mb-4">
         <h3 className="text-lg font-medium text-gray-900 mb-2">
-          Seleccione las áreas de destino: *
+          Seleccione las áreas de destino:<Obligatorio />
         </h3>
 
         <div className="mb-3 flex flex-wrap items-center justify-between">
@@ -280,7 +281,7 @@ const Formulario2A3 = () => {
           className="block mb-2 text-sm font-medium text-gray-900"
         >
           INDICAR LA FORMA EN QUE LA INSTITUCIÓN COLABORA DIRECTAMENTE EN EL
-          CUMPLIMIENTO DE LAS FUNCIONES MUNICIPALES: *
+          CUMPLIMIENTO DE LAS FUNCIONES MUNICIPALES:<Obligatorio />
         </label>
         <textarea
           id="colaboracion"
