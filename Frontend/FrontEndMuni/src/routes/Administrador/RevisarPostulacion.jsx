@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Swal from '../../utils/swal';
 import { adminAPI } from '../../services/api';
 import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
@@ -37,6 +37,10 @@ const RevisarPostulacion = () => {
   // We use the URL from api.js to ensure consistency
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back to where the reviewer came from (by default, the Postulaciones tab of the panel)
+  const volverAlPanel = () =>
+    navigate(location.state?.volver || '/admin/dashboard', { state: location.state?.volverState || { tab: 'postulaciones' } });
   
   const [postulacion, setPostulacion] = useState(null);
   const [historial, setHistorial] = useState([]);
@@ -235,7 +239,7 @@ const RevisarPostulacion = () => {
             Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
             await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.DECLARAR_ADMISIBLE, comentarios: "" });
             await Swal.fire('Admisible', 'La postulación fue declarada admisible.', 'success');
-            navigate('/admin/dashboard'); 
+            volverAlPanel(); 
         } catch (error) {
             console.error(`Error al declarar admisible:`, error);
             Swal.fire("Error", "Hubo un error al procesar la solicitud.", "error");
@@ -307,7 +311,7 @@ const RevisarPostulacion = () => {
           );
 
 
-          navigate('/admin/dashboard');
+          volverAlPanel();
 
       } catch (error) {
           console.error("Error procesando decision:", error);
@@ -504,7 +508,7 @@ const RevisarPostulacion = () => {
       {/* Header */}
       <div className="max-w-4xl mx-auto mb-6 flex justify-between items-center">
         <button 
-            onClick={() => navigate('/admin/dashboard')} 
+            onClick={() => volverAlPanel()} 
             className="btn btn-secundario flex items-center gap-2"
         >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
@@ -668,7 +672,7 @@ const RevisarPostulacion = () => {
                 <h2 className="text-lg font-bold text-gray-900">Dictamen de Evaluación</h2>
                 {esJefe && ANULABLES.includes(postulacion.estado) && (
                     <button
-                        onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) navigate('/admin/dashboard'); }}
+                        onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) volverAlPanel(); }}
                         className="btn btn-peligro btn-chico"
                         title="Solo el Inspector Jefe"
                     >

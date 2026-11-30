@@ -1,12 +1,39 @@
-# React + Vite
+# Frontend de ProjectMuni
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 19, Vite 7 y Tailwind CSS 4. La instalación, las variables de entorno y el despliegue están en el [README principal](../../README.md).
 
-Currently, two official plugins are available:
+```bash
+npm ci
+npm run dev      # http://localhost:5173 (postulantes) y /admin (personal municipal)
+npm run lint
+npm run build
+```
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Estructura
 
-## Expanding the ESLint configuration
+| Carpeta | Contenido |
+|---|---|
+| `src/routes/MainMenu/` | Portal del postulante: concursos abiertos, Mis Postulaciones (Vigentes e Historial) y cuenta |
+| `src/routes/Formulario2A/`, `Formulario2B/` | Formularios F-2.A y F-2.B, por pasos |
+| `src/routes/Administrador/` | Panel municipal: concursos, postulaciones, revisión, Historial (`TabArchivo.jsx`), revisores, postulantes y analítica |
+| `src/components/` | Componentes compartidos (campos de fecha y archivo, marcas de obligatorio, plazo de subsanación) |
+| `src/constants/` | Estados, espejo de `Backend/backend/estados.py`, y listas cerradas (bancos CMF, entidades del decreto) |
+| `src/services/api.js` | Todas las llamadas a la API |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+## Botones y pestañas
+
+Los estilos están en `src/index.css` (`@layer components`). Usar estas clases y no colores sueltos:
+
+| Clase | Uso |
+|---|---|
+| `btn btn-primario` | Acción principal |
+| `btn btn-secundario` | Acción secundaria, volver, paginación |
+| `btn btn-peligro` | Anular, borrar, declarar no admisible |
+| `btn btn-exito` | Solo "Declarar admisible" |
+| `btn btn-archivar` | Archivar (ámbar, destacado) |
+| `btn btn-continuar` | "Continuar revisión" de una postulación ya abierta |
+| `btn-enlace`, `btn-enlace-peligro` | Acciones con aspecto de enlace |
+| `btn-grande`, `btn-chico` | Tamaños |
+| `pestanas` + `pestana` / `pestana-activa` | Barras de pestañas y selectores como "Vigentes \| Historial" |
+
+No agregar CSS por CDN: el Flowbite antiguo (Tailwind v3) pisaba estas clases y se quitó.

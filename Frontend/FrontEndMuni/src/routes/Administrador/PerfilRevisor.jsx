@@ -207,7 +207,7 @@ const PerfilRevisor = () => {
                           </td>
                           <td className="py-2">
                             <button
-                              onClick={() => navigate(`/admin/revisar-postulacion/${f.postulacion_id}`)}
+                              onClick={() => navigate(`/admin/revisar-postulacion/${f.postulacion_id}`, { state: { volver: `/admin/revisores/${id}` } })}
                               className="btn-enlace whitespace-nowrap"
                             >
                               Ver postulación
@@ -272,7 +272,7 @@ const PerfilRevisor = () => {
                           <td className="py-2 pr-4 text-gray-600 max-w-xs break-words">{m.motivo || "—"}</td>
                           <td className="py-2">
                             <button
-                              onClick={() => navigate(`/admin/revisar-postulacion/${m.postulacion_id}`)}
+                              onClick={() => navigate(`/admin/revisar-postulacion/${m.postulacion_id}`, { state: { volver: `/admin/revisores/${id}` } })}
                               className="btn-enlace whitespace-nowrap"
                             >
                               Ver postulación

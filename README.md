@@ -36,7 +36,7 @@ Sistema web de postulación a subvenciones municipales. Las organizaciones postu
 |---|---|
 | Postulante | Crear, editar y enviar sus postulaciones, y corregirlas si se le pide |
 | Revisor | Crear y editar concursos, revisar postulaciones, pedir correcciones y dictaminar |
-| Inspector Jefe | Lo anterior, más crear revisores, activar o deshabilitar sus cuentas, anular postulaciones y borrar concursos sin postulaciones. Hay uno solo |
+| Inspector Jefe | Lo anterior, más crear revisores, activar o deshabilitar sus cuentas, ver el perfil de cada revisor y la ficha de cada postulante, anular postulaciones, archivar concursos y postulaciones, ver el panel analítico y borrar concursos sin postulaciones. Hay uno solo |
 | Superadministrador | Cuenta de respaldo técnico. Es la única que crea, deshabilita o reemplaza al Inspector Jefe |
 
 Los postulantes entran por `/` y el personal municipal por `/admin`, con su correo.
@@ -55,11 +55,12 @@ stateDiagram-v2
     en_revision --> no_admisible
     borrador --> anulada
     enviada --> anulada
-    requiere_subsanacion --> anulada
 ```
 
 - Solo `backend/maquina_estados.py` cambia el estado, y cada cambio queda en `HistorialEstado`.
-- `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo y solo lo hace el Inspector Jefe.
+- `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo, solo lo hace el Inspector Jefe y solo desde `borrador` o `enviada`.
+- Abrir una postulación `enviada` en el panel la pasa a `en_revision`. El panel muestra entonces "Continuar revisión" en vez de "Revisar".
+- Si vencen los 15 días de subsanación sin reenvío, el servicio `scheduler` la declara `no_admisible`. Ese caso se muestra en todas las pantallas y en el correo como **"No admisible por plazo vencido"**, una decisión automática del sistema y no de un revisor. La API lo indica con el campo `vencida_por_plazo`.
 
 ### Reglas principales
 
@@ -69,6 +70,14 @@ stateDiagram-v2
 - **Envío:** exige ambos formularios completos, y que el monto del F-2.A (paso 4) coincida con el presupuesto del F-2.B (paso 7).
 - **Subsanación:** el revisor marca campos concretos y el postulante solo puede editar esos. Se puede subsanar aunque el concurso esté cerrado, dentro del plazo.
 - **Archivos:** hasta 10 MB cada uno, solo PDF, JPG o PNG (se revisa también el contenido). Nunca son públicos: se entregan con enlaces firmados que vencen.
+- **Listas cerradas del F-2.A:**
+  - banco: solo los bancos que fiscaliza la CMF;
+  - entidad que otorga el decreto: lista de entidades chilenas;
+  - directiva: siempre Presidente, Tesorero y Secretario.
+
+  No hay opción "Otro". El backend valida estas reglas al enviar.
+- **Archivo e Historial:** el Inspector Jefe archiva los concursos `finalizado` o `cancelado` que no tengan postulaciones sin resultado. Junto con el concurso se archivan sus postulaciones. También puede archivar una postulación con resultado final (`admisible`, `no_admisible` o `anulada`). Lo archivado deja la bandeja principal y pasa al Historial, ordenado por año, que se abre con el selector "Vigentes | Historial" dentro de cada sección. El postulante tiene el mismo selector en "Mis Postulaciones". Se puede desarchivar.
+- **Revisión medida:** el tiempo de revisión va desde que se abre la postulación (`en_revision`) hasta la decisión (admisible, no admisible o subsanación).
 
 ## Instalación local
 
@@ -201,6 +210,7 @@ En Docker se usa el `.env` de la raíz; sin Docker, `Backend/.env`. **Nunca se s
 | `VITE_API_URL` | Vacía en producción (mismo dominio). En desarrollo, sin definir usa `http://localhost:8000` |
 | `FRONTEND_BIND` | Puerto publicado (por defecto `80:80`) |
 | `BACKUP_PING_URL` | Opcional: aviso si falla el respaldo |
+| `DEMO_SIMULACIONES` | `False` por defecto. Con `True` se activa `POST /api/demo/vencer-subsanacion/`, que vence una subsanación en el momento para mostrarlo en una demo. **Nunca en producción** |
 
 Los secretos no deben contener `$`, porque Docker Compose lo interpreta. PostgreSQL y MinIO guardan sus credenciales al crear el volumen: cambiarlas después en el `.env` no basta.
 
@@ -296,10 +306,13 @@ La API usa tokens JWT: `Authorization: Bearer <token>`.
 |---|---|
 | `/api/health/` | Estado del servicio |
 | `/api/auth/` | Ingreso, registro, perfil, contraseñas e inspectores |
-| `/api/concursos/` | Concursos |
-| `/api/postulaciones/` | Consulta, envío, evaluación, subsanación, anulación e historial |
+| `/api/auth/inspectors/{id}/perfil/` y `/postulaciones/` | Perfil de un revisor: estadísticas, postulaciones que atendió (`?decision=`) y movimientos |
+| `/api/concursos/` | Concursos. `?archivado=true/false`; `POST {id}/archivar/` y `{id}/desarchivar/` |
+| `/api/postulaciones/` | Consulta, envío, evaluación, subsanación, anulación e historial. `?archivada=true` devuelve el Historial (con `anio`); `POST {id}/archivar/` y `{id}/desarchivar/` |
+| `/api/postulantes/` | Lista y ficha de cada postulante (Inspector Jefe) |
 | `/api/subvencion/form2a/` y `form2b/` | Formularios y sus archivos |
-| `/api/admin/stats/`, `/api/analytics/` | Estadísticas y exportación a CSV y Excel |
+| `/api/admin/stats/`, `/api/analytics/` | Estadísticas, analítica por postulante y por revisor (Inspector Jefe), y exportación a CSV y Excel |
+| `/api/demo/vencer-subsanacion/` | Solo con `DEMO_SIMULACIONES=True`: vence una subsanación al instante |
 
 Los errores de formulario vuelven por campo: `{"detail": "...", "campos": {"paso1.correo": "..."}}`. Una transición de estado inválida responde 409.
 

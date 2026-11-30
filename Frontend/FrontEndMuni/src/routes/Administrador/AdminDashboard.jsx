@@ -254,7 +254,9 @@ const AdminDashboard = () => {
   };
 
   const handleReviewPostulacion = (postulacionId) => {
-    navigate(`/admin/revisar-postulacion/${postulacionId}`);
+    navigate(`/admin/revisar-postulacion/${postulacionId}`, {
+      state: { volverState: { tab: "postulaciones", historial: verHistorial } },
+    });
   };
 
   const handleCreateInspector = () => {

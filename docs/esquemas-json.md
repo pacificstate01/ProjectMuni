@@ -35,6 +35,8 @@ Una versión publicada **no se edita**. Para cambiar la forma de los datos:
 3. Registra el paso en `esquemas.MIGRACIONES[('form2b', 1)] = funcion`; la función reescribe `pasoN_data` de v1 a v2 en el mismo objeto.
 4. Crea una migración de datos que recorra los formularios y llame a `esquemas.migrar_form(form, 1, 2)`.
 
+**Excepción: ampliar un catálogo.** Agregar valores a un `enum` sí se hace en la misma versión, porque todo lo ya guardado sigue siendo válido. Así se agregaron las entidades del decreto en `form2a_v1/paso1.json`. En cambio, **quitar** valores obliga a pasar a una versión nueva. Por eso las listas cerradas del F-2.A no quitan opciones del esquema: se exigen al enviar en `subvencion/reglas.py`. Esas listas son `BANCOS_CMF`, `ENTIDADES_DECRETO` y los cargos de la directiva. El valor antiguo "Otro" sigue siendo válido en el esquema para los borradores guardados, pero no se puede enviar.
+
 `migrar_form(form, 1, 1)` es el ejemplo de identidad. El test `test_migrar_form_mecanismo_de_versiones` muestra cómo se encadena un paso v1 → v2.
 
 ## Índices GIN

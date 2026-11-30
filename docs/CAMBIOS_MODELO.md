@@ -8,6 +8,7 @@ Para el equipo que revisa y despliega estos cambios. Describe el modelo **tal co
   - 114 tests en la suite (ver F.2).
   - `makemigrations --check` limpio.
   - Docker Compose levantado desde cero con una BD nueva, y flujo completo verificado de punta a punta en la Fase 8, antes de los ajustes de la prueba local (ver F.3).
+- **Actualizado el 2026-11-30 (PR #43):** las tablas A y C reflejan el modelo actual, con los campos de archivo y sin la anulación desde `requiere_subsanacion`. Los cambios posteriores al cierre están resumidos en la [sección J](#j-cambios-posteriores-pr-43).
 
 ---
 
@@ -61,6 +62,9 @@ En "Restricciones / notas", `blank` significa que el campo es opcional en formul
 | `creado_por` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=concursos_creados; blank |
 | `fecha_creacion` | DateTimeField | no |  | auto_now_add; blank |
 | `fecha_actualizacion` | DateTimeField | no |  | auto_now; blank |
+| `archivado` | BooleanField | no | False | índice. Migración 0019 |
+| `fecha_archivado` | DateTimeField | sí |  | blank |
+| `archivado_por` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=concursos_archivados; blank |
 - **CHECK** `concurso_cierre_despues_de_apertura`: `fecha_cierre >= fecha_apertura`.
   <sub>Django: `(AND: ('fecha_cierre__gte', F(fecha_apertura)))`</sub>
 
@@ -88,6 +92,9 @@ En "Restricciones / notas", `blank` significa que el campo es opcional en formul
 | `fecha_subsanacion` | DateTimeField | sí |  | blank |
 | `evaluado_por` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=postulaciones_evaluadas; blank |
 | `fecha_evaluacion` | DateTimeField | sí |  | blank |
+| `archivada` | BooleanField | no | False | índice. Migración 0020 |
+| `fecha_archivado` | DateTimeField | sí |  | blank |
+| `archivado_por` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL related_name=postulaciones_archivadas; blank |
 
 - **UNIQUE** (`concurso`, `usuario`) — `unique_together`
 - **CHECK** `postulacion_fecha_envio_segun_estado`: `borrador` ⇒ sin `fecha_envio`; `enviada`, `en_revision`, `requiere_subsanacion`, `admisible` y `no_admisible` ⇒ con `fecha_envio`; `anulada` puede tenerla o no.
@@ -235,8 +242,7 @@ La migración `backend/0012` convierte los valores antiguos y es reversible.
 | `en_revision` | `admisible` | `manual` | Revisor (`declarar_admisible`) | Registra `evaluado_por` y `fecha_evaluacion` |
 | `en_revision` | `no_admisible` | `manual` | Revisor (`declarar_no_admisible`) | Motivo obligatorio en la API |
 | `requiere_subsanacion` | `enviada` | `envio` | Postulante (reenvío) | Dentro de los 15 días; formularios desbloqueados vueltos a enviar |
-| `requiere_subsanacion` | `no_admisible` | `sistema_vencimiento` | `expire_subsanaciones` (scheduler, cada hora) | Plazo de 15 días vencido. Conserva al revisor que pidió la subsanación (o "Sistema"). |
-| `requiere_subsanacion` | `anulada` | `manual` | Inspector-Jefe | Motivo obligatorio |
+| `requiere_subsanacion` | `no_admisible` | `sistema_vencimiento` | `expire_subsanaciones` (scheduler, cada hora) | Plazo de 15 días vencido. Conserva al revisor que pidió la subsanación (o "Sistema"). Se muestra como "No admisible por plazo vencido" (`vencida_por_plazo`). |
 | `admisible`, `no_admisible`, `anulada` | — | — | — | Estados finales |
 
 **Errores de la máquina de estados → HTTP:**
@@ -425,7 +431,7 @@ La línea base en `main` era de 46 tests.
 | Método y ruta | Quién | Qué hace |
 |---|---|---|
 | `POST /api/postulaciones/iniciar/` `{concurso_id}` | Postulante | Crea la postulación en `borrador` (201), o devuelve la existente (200). El frontend ya no lo llama: la postulación se crea al guardar o enviar por primera vez un formulario. |
-| `POST /api/postulaciones/{id}/anular/` `{motivo}` | Inspector-Jefe | Anula desde `borrador`, `enviada` o `requiere_subsanacion`. |
+| `POST /api/postulaciones/{id}/anular/` `{motivo}` | Inspector-Jefe | Anula desde `borrador` o `enviada` (desde el PR #43 ya no desde `requiere_subsanacion`). |
 | `GET /api/postulaciones/{id}/historial/` | Revisor (cualquiera) / postulante (solo las suyas) | Historial de estados. |
 
 ### Endpoints que cambian
@@ -536,7 +542,41 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
    - Las subidas nuevas tienen nombre único; los archivos antiguos se siguen leyendo igual.
    - Puede haber archivos sin referencia de antes (en la base local de desarrollo había 167). Hay que correr `verificar_integridad` sin `--purgar` y revisar el reporte antes de purgar.
 8. **API para otros clientes.** Marcar un formulario como enviado exige reenviar todos los pasos en la misma petición, como hace el frontend. Un cliente que solo mande `estado=enviada` recibe 400 ("Falta este paso").
-9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra o durante una subsanación. Es una decisión tomada.
+9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra. Desde el PR #43 tampoco se anula durante una subsanación: si no se corrige, vence sola a los 15 días. Es una decisión tomada.
 10. **Rama `feature/preverificacion-ia`** (solo local). Se escribió sobre el modelo antiguo y tendrá conflictos con estos cambios al retomarla.
 11. **Concursos cerrados.** Nadie puede reabrirlos desde el panel ni por la API. Es una decisión tomada, también para el Inspector-Jefe. Una subsanación sí puede continuar en un concurso cancelado o finalizado.
 12. **Avisos del CI que no bloquean y ya existían:** la deprecación de Node 20 en las actions y los warnings de `react-hooks/exhaustive-deps` en el lint del frontend.
+
+---
+
+## J. Cambios posteriores (PR #43)
+
+**Modelo**
+- **Migraciones 0019 y 0020:** agregan `archivado`, `fecha_archivado` y `archivado_por` a `Concurso`, y `archivada`, `fecha_archivado` y `archivado_por` a `Postulacion`. Solo agregan campos con valores por defecto y no tocan datos.
+- `Postulacion.en_historial`: es verdadero si la postulación está archivada sola o junto con su concurso.
+- `Postulacion.vencida_por_plazo`: es verdadero si es `no_admisible` por origen `sistema_vencimiento`. La lista de la API lo anota con `Exists`, así que no agrega consultas.
+- `ANULABLES` = {`borrador`, `enviada`}. Se quitó la transición `requiere_subsanacion → anulada`.
+
+**Reglas de archivo**
+- **Concurso:** se archiva si está `finalizado` o `cancelado` y ninguna de sus postulaciones enviadas está sin resultado. Si no se puede, `error_archivar` dice por qué y `postulaciones_sin_resultado` cuántas faltan.
+- **Postulación:** se archiva sola solo si su estado es final. Una postulación archivada junto con su concurso se desarchiva desarchivando el concurso (409).
+- Archivar y desarchivar: solo Inspector Jefe y superadmin.
+
+**Endpoints nuevos**
+
+| Método y ruta | Quién | Qué hace |
+|---|---|---|
+| `POST /api/concursos/{id}/archivar/`, `/desarchivar/` | Inspector Jefe, superadmin | Archiva o desarchiva el concurso |
+| `GET /api/concursos/?archivado=true\|false` | Personal | Filtra por archivo |
+| `POST /api/postulaciones/{id}/archivar/`, `/desarchivar/` | Inspector Jefe, superadmin | Archiva o desarchiva una postulación con resultado final |
+| `GET /api/postulaciones/?archivada=true&anio=2026` | Personal / postulante (las suyas) | Historial por año; la respuesta agrega `anios` |
+| `GET /api/auth/inspectors/{id}/postulaciones/?decision=` | Inspector Jefe, superadmin | Postulaciones que atendió un revisor, filtradas por lo que hizo |
+| `POST /api/demo/vencer-subsanacion/` `{folio?}` | Inspector Jefe, superadmin | Solo con `DEMO_SIMULACIONES=True` (si no, 404): retrocede 16 días la subsanación, manteniendo el historial en orden, y corre `expire_subsanaciones` |
+
+**Otros**
+- El motivo del vencimiento es un texto en lenguaje normal: "No admisible por plazo vencido: no se enviaron las correcciones dentro de los 15 días…". Se guarda en el historial; `comentarios_admin` agrega además las correcciones que se habían pedido. El correo lleva el asunto "Postulación no admisible por plazo vencido".
+- `expire_subsanaciones` escribe su salida en español.
+- F-2.A: `entidad_decreto` es una lista cerrada (`ENTIDADES_DECRETO` en `subvencion/reglas.py`), validada al enviar.
+- Frontend:
+  - un solo sistema de botones (`.btn` con las variantes `-primario`, `-secundario`, `-peligro`, `-exito`, `-archivar`, `-continuar` y `-enlace`) y de pestañas (`.pestanas` y `.pestana`), en `src/index.css`;
+  - se quitó el CDN de Flowbite.
