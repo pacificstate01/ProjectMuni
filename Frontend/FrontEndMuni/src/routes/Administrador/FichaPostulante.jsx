@@ -51,7 +51,7 @@ const FichaPostulante = () => {
           <h1 className="text-2xl font-bold text-gray-800">Ficha del postulante</h1>
           <button
             onClick={() => navigate("/admin/dashboard", { state: { tab: "postulantes" } })}
-            className="px-4 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg text-sm font-medium shadow-sm"
+            className="btn btn-secundario"
           >
             ← Volver al Panel
           </button>
@@ -125,7 +125,7 @@ const FichaPostulante = () => {
                       {p.fecha_envio && (
                         <button
                           onClick={() => navigate(`/admin/revisar-postulacion/${p.id}`)}
-                          className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm"
+                          className="btn btn-secundario"
                         >
                           Ver revisión
                         </button>
@@ -156,7 +156,7 @@ const FichaPostulante = () => {
                       <div className="mt-4">
                         <button
                           onClick={() => setAbiertos((a) => ({ ...a, [p.id]: !a[p.id] }))}
-                          className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                          className="btn-enlace"
                         >
                           {abiertos[p.id] ? "Ocultar historial" : `Ver historial (${p.historial.length})`}
                         </button>

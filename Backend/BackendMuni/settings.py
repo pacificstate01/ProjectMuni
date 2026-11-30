@@ -34,6 +34,10 @@ if not SECRET_KEY:
 
 DEBUG = os.getenv('DJANGO_DEBUG', 'False') == 'True'
 
+# Demo tools (backend/demo.py), e.g. simulating that a subsanación expired. Off by default:
+# turn on only in a demo instance, never in production.
+DEMO_SIMULACIONES = os.getenv('DEMO_SIMULACIONES', 'False') == 'True'
+
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 

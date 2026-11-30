@@ -67,7 +67,7 @@ const RecuperarPassword = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-6 py-3 rounded-lg font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+              className="btn btn-primario btn-grande w-full mt-6"
             >
               {loading ? "Enviando..." : "Enviar enlace"}
             </button>

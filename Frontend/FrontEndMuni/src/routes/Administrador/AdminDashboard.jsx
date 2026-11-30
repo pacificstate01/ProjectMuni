@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import { ESTADOS, ANULABLES, etiquetaEstado, anularConMotivo } from "../../constants/estados";
+import { ESTADOS, ANULABLES, FINALES, etiquetaEstado, etiquetaPostulacion, anularConMotivo } from "../../constants/estados";
 import Swal from '../../utils/swal';
 import CampoFecha from "../../components/forms/CampoFecha";
 import TabPostulantes from "./TabPostulantes";
+import TabArchivo from "./TabArchivo";
 import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 const AdminDashboard = () => {
@@ -12,6 +13,8 @@ const AdminDashboard = () => {
   const location = useLocation();
   // Coming back from a page (e.g. a reviewer's profile) can reopen its tab
   const [activeTab, setActiveTab] = useState(location.state?.tab || "concursos");
+  // Concursos and Postulaciones show the current ones or their Historial (archived concursos)
+  const [verHistorial, setVerHistorial] = useState(Boolean(location.state?.historial));
   const [concursos, setConcursos] = useState([]);
   const [postulaciones, setPostulaciones] = useState([]);
   const [inspectors, setInspectors] = useState([]);
@@ -56,14 +59,14 @@ const AdminDashboard = () => {
 
   useEffect(() => {
     if (activeTab !== "postulaciones" || opcionesConcursos.length > 0) return;
-    adminAPI.getConcursos()
+    adminAPI.getConcursos({ archivado: "false" })
       .then((data) => setOpcionesConcursos(Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []))
       .catch(() => setOpcionesConcursos([]));
   }, [activeTab]);
 
   const cargarPostulaciones = async () => {
     const consulta = ++ultimaConsulta.current;
-    const params = { page: pagina };
+    const params = { page: pagina, archivada: "false" }; // archived ones are in the Historial view
     if (statusFilter !== 'all') params.estado = statusFilter;
     if (filtroConcurso) params.concurso = filtroConcurso;
     if (fechaDesde) params.fecha_desde = fechaDesde;
@@ -114,7 +117,7 @@ const AdminDashboard = () => {
       switch (activeTab) {
         case "concursos":
           try {
-            const concursosData = await adminAPI.getConcursos();
+            const concursosData = await adminAPI.getConcursos({ archivado: "false" });
             let data = [];
             if (concursosData?.results && Array.isArray(concursosData.results)) {
               data = concursosData.results;
@@ -148,6 +151,57 @@ const AdminDashboard = () => {
 
   const handleCrearConcurso = () => {
     navigate("/admin/crear-concurso");
+  };
+
+  const recargarConcursos = async () => {
+    try {
+      const data = await adminAPI.getConcursos({ archivado: "false" });
+      setConcursos(Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : []);
+    } catch {
+      // keeps the current list
+    }
+  };
+
+  // Moves a finished concurso, with its postulaciones, to the Historial
+  const handleArchivarConcurso = async (concurso) => {
+    const { isConfirmed } = await Swal.fire({
+      title: '¿Archivar concurso?',
+      html: `<p>"${concurso.nombre}" y sus postulaciones dejan de aparecer en Concursos y Postulaciones `
+        + `y pasan al <strong>Historial</strong> (año ${concurso.anio}), dentro de esas mismas secciones.</p>`
+        + '<p class="mt-2 text-sm text-gray-600">Se puede desarchivar después si fue un error.</p>',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, archivar',
+    });
+    if (!isConfirmed) return;
+    try {
+      await adminAPI.archivarConcurso(concurso.id);
+      setConcursos((lista) => lista.filter((c) => c.id !== concurso.id));
+      Swal.fire('Archivado', `El concurso quedó en el Historial ${concurso.anio}.`, 'success');
+    } catch (error) {
+      Swal.fire('No se pudo archivar', error.response?.data?.error || 'Intente nuevamente.', 'error');
+    }
+  };
+
+  // Moves a postulación with its final result to the Historial
+  const handleArchivarPostulacion = async (postulacion) => {
+    const { isConfirmed } = await Swal.fire({
+      title: '¿Archivar postulación?',
+      html: `<p>La postulación <strong>${postulacion.codigo_folio || ''}</strong> (${etiquetaEstado(postulacion.estado).toLowerCase()}) `
+        + 'deja de aparecer en las vigentes y pasa al <strong>Historial</strong>.</p>'
+        + '<p class="mt-2 text-sm text-gray-600">Se puede desarchivar después si fue un error.</p>',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonText: 'Sí, archivar',
+    });
+    if (!isConfirmed) return;
+    try {
+      await adminAPI.archivarPostulacion(postulacion.id);
+      Swal.fire('Archivada', 'La postulación pasó al Historial.', 'success');
+      cargarPostulaciones();
+    } catch (error) {
+      Swal.fire('No se pudo archivar', error.response?.data?.error || 'Intente nuevamente.', 'error');
+    }
   };
 
   const handleDeleteConcurso = async (concursoId) => {
@@ -191,6 +245,7 @@ const AdminDashboard = () => {
           c.id === concursoId ? { ...c, estado: 'finalizado', activo: false } : c
         ));
         Swal.fire('Finalizado', 'El concurso ha sido finalizado exitosamente.', 'success');
+        recargarConcursos();
       } catch (error) {
         console.error("Error closing concurso:", error);
         Swal.fire('Error', error.response?.data?.message || 'No se pudo cerrar el concurso.', 'error');
@@ -334,7 +389,7 @@ const AdminDashboard = () => {
               {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
               <button
                 onClick={() => navigate("/admin/analytics")}
-                className="px-4 py-2 bg-blue-600 text-white hover:bg-blue-700 rounded-lg text-sm font-medium transition-all shadow-sm flex items-center space-x-2 border border-transparent"
+                className="btn btn-primario flex items-center space-x-2"
               >
                 <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" /></svg>
                 <span>Panel Analítico</span>
@@ -342,30 +397,23 @@ const AdminDashboard = () => {
               )}
               <button
                 onClick={handleLogout}
-                className="px-4 py-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 hover:border-red-200 rounded text-sm font-medium transition-colors shadow-sm"
+                className="btn btn-secundario"
               >
                 Salir
               </button>
             </div>
           </div>
 
-          <div className="flex justify-center space-x-8 border-b border-gray-200 pb-4">
+          <div className="flex justify-center border-b border-gray-200 pb-4">
+            <div className="pestanas" role="tablist">
             <button
-              className={`font-medium pb-2 ${
-                activeTab === "concursos"
-                  ? "text-blue-600 border-b-2 border-blue-600"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
+              className={`pestana ${activeTab === "concursos" ? "pestana-activa" : ""}`}
               onClick={() => setActiveTab("concursos")}
             >
               Concursos
             </button>
             <button
-              className={`font-medium pb-2 ${
-                activeTab === "postulaciones"
-                  ? "text-blue-600 border-b-2 border-blue-600"
-                  : "text-gray-500 hover:text-gray-700"
-              }`}
+              className={`pestana ${activeTab === "postulaciones" ? "pestana-activa" : ""}`}
               onClick={() => setActiveTab("postulaciones")}
             >
               Postulaciones
@@ -373,11 +421,7 @@ const AdminDashboard = () => {
 
             {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
               <button
-                className={`font-medium pb-2 ${
-                  activeTab === "inspectors"
-                    ? "text-blue-600 border-b-2 border-blue-600"
-                    : "text-gray-500 hover:text-gray-700"
-                }`}
+                className={`pestana ${activeTab === "inspectors" ? "pestana-activa" : ""}`}
                 onClick={() => setActiveTab("inspectors")}
               >
                 Revisores
@@ -386,16 +430,13 @@ const AdminDashboard = () => {
 
             {(adminUser?.is_superuser || adminUser?.can_create_admins) && (
               <button
-                className={`font-medium pb-2 ${
-                  activeTab === "postulantes"
-                    ? "text-blue-600 border-b-2 border-blue-600"
-                    : "text-gray-500 hover:text-gray-700"
-                }`}
+                className={`pestana ${activeTab === "postulantes" ? "pestana-activa" : ""}`}
                 onClick={() => setActiveTab("postulantes")}
               >
                 Postulantes
               </button>
             )}
+            </div>
           </div>
         </div>
 
@@ -410,8 +451,50 @@ const AdminDashboard = () => {
             </div>
           ) : (
             <>
+              {/* Vigentes / Historial switch of the Concursos and Postulaciones sections */}
+              {(activeTab === "concursos" || activeTab === "postulaciones") && (
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6 pb-4 border-b border-gray-100">
+                  <p className="text-sm text-gray-600">
+                    {verHistorial
+                      ? (activeTab === "concursos"
+                        ? "Historial: concursos terminados y archivados, por año."
+                        : "Historial: postulaciones archivadas (una a una o con su concurso), por año.")
+                      : (activeTab === "concursos"
+                        ? "Concursos vigentes. Los terminados y archivados están en el Historial."
+                        : "Postulaciones vigentes. Las con resultado final se archivan con el botón Archivar y pasan al Historial.")}
+                  </p>
+                  <div className="pestanas self-start" role="tablist" aria-label="Vista">
+                    {[[false, "Vigentes"], [true, "Historial"]].map(([valor, texto]) => (
+                      <button
+                        key={texto}
+                        role="tab"
+                        aria-selected={verHistorial === valor}
+                        onClick={() => setVerHistorial(valor)}
+                        className={`pestana ${verHistorial === valor ? "pestana-activa" : ""}`}
+                      >
+                        {valor && (
+                          <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                          </svg>
+                        )}
+                        {texto}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {verHistorial && (activeTab === "concursos" || activeTab === "postulaciones") && (
+                <TabArchivo
+                  key={activeTab}
+                  adminUser={adminUser}
+                  modo={activeTab === "concursos" ? "concursos" : "postulaciones"}
+                  titulo={activeTab === "concursos" ? "Historial de concursos" : "Historial de postulaciones"}
+                />
+              )}
+
               {/* CONCURSOS TAB */}
-              {activeTab === "concursos" && (
+              {activeTab === "concursos" && !verHistorial && (
                 <div>
                   <ConcursosStats />
                   <div className="flex justify-between items-center mb-6">
@@ -420,7 +503,7 @@ const AdminDashboard = () => {
                     </h2>
                     <button
                       onClick={handleCrearConcurso}
-                      className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                      className="btn btn-primario"
                     >
                       Crear Concurso
                     </button>
@@ -444,6 +527,9 @@ const AdminDashboard = () => {
                       return filteredConcursos.map((concurso) => {
                         // Only grey out finalized or cancelled contests. Borrador stays active.
                         const isGreyedOut = concurso.estado === 'finalizado' || concurso.estado === 'cancelado';
+                        const puedeArchivar = adminUser?.is_superuser || adminUser?.can_create_admins;
+                        const listoParaArchivar = isGreyedOut && puedeArchivar && !concurso.error_archivar;
+                        const sinResultado = isGreyedOut ? concurso.postulaciones_sin_resultado || 0 : 0;
                         // 1. CHECK: Does it have postulations?
                         const hasPostulations =
                           concurso.total_postulaciones > 0;
@@ -452,7 +538,11 @@ const AdminDashboard = () => {
                           <div
                             key={concurso.id}
                             className={`border rounded-lg p-4 transition-all ${
-                              isGreyedOut
+                              listoParaArchivar
+                                ? "bg-amber-50/60 border-amber-300"
+                                : sinResultado > 0
+                                ? "bg-white border-orange-200"
+                                : isGreyedOut
                                 ? "bg-gray-100 border-gray-300 opacity-60"
                                 : "bg-white border-gray-200 hover:bg-blue-50 hover:border-blue-300"
                             }`}
@@ -470,6 +560,19 @@ const AdminDashboard = () => {
                                   {concurso.estado !== 'activo' && (
                                     <span className="ml-2 text-xs uppercase text-gray-500">
                                       ({concurso.estado})
+                                    </span>
+                                  )}
+                                  {listoParaArchivar && (
+                                    <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                                      Listo para archivar
+                                    </span>
+                                  )}
+                                  {sinResultado > 0 && (
+                                    <span
+                                      className="ml-2 inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-semibold text-orange-800"
+                                      title="Para archivar el concurso, estas postulaciones deben quedar admisibles, no admisibles o anuladas"
+                                    >
+                                      {sinResultado} {sinResultado === 1 ? "postulación sin resultado" : "postulaciones sin resultado"}
                                     </span>
                                   )}
                                 </h3>
@@ -515,7 +618,7 @@ const AdminDashboard = () => {
                                 {concurso.activo && (
                                   <button
                                     onClick={() => handleCloseConcurso(concurso.id)}
-                                    className="px-3 py-1 rounded text-sm text-white bg-amber-500 hover:bg-amber-600 transition-colors"
+                                    className="btn btn-secundario btn-chico"
                                     title="Finalizar concurso manualmente"
                                   >
                                     Finalizar
@@ -524,11 +627,7 @@ const AdminDashboard = () => {
                                 <button
                                   onClick={() => navigate(`/admin/editar-concurso/${concurso.id}`)}
                                   disabled={isGreyedOut}
-                                  className={`px-3 py-1 rounded text-sm transition-colors ${
-                                    isGreyedOut
-                                      ? "bg-gray-300 cursor-not-allowed text-gray-500"
-                                      : "text-white bg-blue-500 hover:bg-blue-600"
-                                  }`}
+                                  className="btn btn-secundario btn-chico"
                                   title={isGreyedOut ? `No se puede editar: el concurso está ${concurso.estado}` : "Editar concurso"}
                                 >
                                   Editar
@@ -545,16 +644,21 @@ const AdminDashboard = () => {
                                       ? "No se puede eliminar porque ya tiene postulaciones"
                                       : "Eliminar concurso"
                                   }
-                                  className={`px-3 py-1 rounded text-sm text-white transition-colors ${
-                                    hasPostulations
-                                      ? "bg-gray-300 cursor-not-allowed text-gray-500" // DISABLED STYLE
-                                      : isGreyedOut
-                                      ? "bg-gray-400 hover:bg-gray-500"
-                                      : "bg-red-500 hover:bg-red-600" // ENABLED STYLE
-                                  }`}
+                                  className="btn btn-peligro btn-chico"
                                 >
                                   Eliminar
                                 </button>
+                                )}
+                                {(adminUser?.is_superuser || adminUser?.can_create_admins) && isGreyedOut && (
+                                  <button
+                                    onClick={() => handleArchivarConcurso(concurso)}
+                                    disabled={Boolean(concurso.error_archivar)}
+                                    title={concurso.error_archivar || "Último paso: sale de los vigentes y pasa al Historial"}
+                                    className="btn btn-archivar"
+                                  >
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
+                                    Archivar
+                                  </button>
                                 )}
                               </div>
                             </div>
@@ -567,7 +671,7 @@ const AdminDashboard = () => {
               )}
 
               {/* POSTULACIONES TAB */}
-              {activeTab === "postulaciones" && (
+              {activeTab === "postulaciones" && !verHistorial && (
                 <div>
                   <h2 className="text-2xl font-bold text-gray-800 mb-4">
                     Postulaciones
@@ -651,7 +755,7 @@ const AdminDashboard = () => {
                       {hayFiltros ? " con los filtros aplicados" : ""}
                     </span>
                     {hayFiltros && (
-                      <button onClick={limpiarFiltros} className="text-blue-600 hover:text-blue-800 font-medium">
+                      <button onClick={limpiarFiltros} className="btn-enlace">
                         Limpiar filtros
                       </button>
                     )}
@@ -697,8 +801,9 @@ const AdminDashboard = () => {
                                       [ESTADOS.ANULADA]: "bg-gray-200 text-gray-700 line-through"
                                     }[postulacion.estado] || "bg-gray-100 text-gray-800"
                                   }`}
+                                  title={postulacion.vencida_por_plazo ? "Decisión automática del sistema: no se corrigió dentro de los 15 días" : undefined}
                                 >
-                                  {etiquetaEstado(postulacion.estado)}
+                                  {etiquetaPostulacion(postulacion)}
                                 </span>
                               </div>
                             </div>
@@ -709,7 +814,7 @@ const AdminDashboard = () => {
                                   onClick={async () => {
                                     if (await anularConMotivo(Swal, adminAPI, postulacion.id)) cargarPostulaciones();
                                   }}
-                                  className="bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-300 px-3 py-2 rounded text-sm"
+                                  className="btn btn-peligro"
                                   title="Solo el Inspector Jefe"
                                 >
                                   Anular
@@ -719,10 +824,23 @@ const AdminDashboard = () => {
                                 onClick={() =>
                                   handleReviewPostulacion(postulacion.id)
                                 }
-                                className="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded text-sm"
+                                className={`btn ${postulacion.estado === ESTADOS.EN_REVISION ? "btn-continuar" : "btn-primario"}`}
+                                title={postulacion.estado === ESTADOS.EN_REVISION
+                                  ? "Ya fue abierta: falta la decisión" : "Abrir la postulación"}
                               >
-                                Revisar
+                                {postulacion.estado === ESTADOS.EN_REVISION ? "Continuar revisión" : "Revisar"}
                               </button>
+                              {(adminUser?.is_superuser || adminUser?.can_create_admins) &&
+                                FINALES.includes(postulacion.estado) && (
+                                <button
+                                  onClick={() => handleArchivarPostulacion(postulacion)}
+                                  className="btn btn-archivar"
+                                  title="Último paso: pasa al Historial"
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" /></svg>
+                                  Archivar
+                                </button>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -735,7 +853,7 @@ const AdminDashboard = () => {
                       <button
                         onClick={() => setPagina((n) => Math.max(1, n - 1))}
                         disabled={pagina <= 1 || cargandoPostulaciones}
-                        className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="btn btn-secundario"
                       >
                         Anterior
                       </button>
@@ -743,7 +861,7 @@ const AdminDashboard = () => {
                       <button
                         onClick={() => setPagina((n) => Math.min(totalPaginas, n + 1))}
                         disabled={pagina >= totalPaginas || cargandoPostulaciones}
-                        className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="btn btn-secundario"
                       >
                         Siguiente
                       </button>
@@ -768,7 +886,7 @@ const AdminDashboard = () => {
                       {adminUser?.can_create_admins && (
                         <button
                           onClick={handleCreateInspector}
-                          className="bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-6 rounded-lg transition-colors"
+                          className="btn btn-primario"
                         >
                           Crear revisor
                         </button>
@@ -843,7 +961,7 @@ const AdminDashboard = () => {
                                 <div className="flex items-center gap-2">
                                   <button
                                     onClick={() => navigate(`/admin/revisores/${inspector.id}`)}
-                                    className="px-4 py-2 rounded text-sm font-medium border border-blue-300 text-blue-700 bg-white hover:bg-blue-50 transition-colors"
+                                    className="btn btn-secundario"
                                   >
                                     Ver perfil
                                   </button>
@@ -852,11 +970,7 @@ const AdminDashboard = () => {
                                       onClick={() =>
                                         handleToggleStatus(inspector.id)
                                       }
-                                      className={`px-4 py-2 rounded text-sm font-medium text-white transition-colors ${
-                                        inspector.is_active
-                                          ? "bg-orange-500 hover:bg-orange-600"
-                                          : "bg-green-500 hover:bg-green-600"
-                                      }`}
+                                      className={`btn ${inspector.is_active ? "btn-peligro" : "btn-primario"}`}
                                     >
                                       {inspector.is_active
                                         ? "Deshabilitar"

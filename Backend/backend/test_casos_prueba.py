@@ -378,7 +378,7 @@ class CP25_vencimiento_vs_reenvio(TransactionTestCase):
 
     def test_vencida_no_se_puede_reenviar(self):
         postulacion = self._en_subsanacion(dias_desde_solicitud=16)
-        self.assertIn('Declared no admisible 1', self._vencer())
+        self.assertIn('1 postulación declarada no admisible', self._vencer())
         self.assertEqual(self._reenviar(postulacion).status_code, 400)
         self.assertEqual(self.assertCoherente(postulacion), estados.NO_ADMISIBLE)
 
@@ -402,10 +402,10 @@ class CP25_vencimiento_vs_reenvio(TransactionTestCase):
                 vistos.add(final)
                 if final == estados.ENVIADA:
                     self.assertEqual(respuesta['r'].status_code, 200)
-                    self.assertIn('Declared no admisible 0', salida['s'])
+                    self.assertIn('0 postulaciones declaradas no admisible', salida['s'])
                 else:
                     self.assertEqual(respuesta['r'].status_code, 400)
-                    self.assertIn('Declared no admisible 1', salida['s'])
+                    self.assertIn('1 postulación declarada no admisible', salida['s'])
         self.assertTrue(vistos <= {estados.ENVIADA, estados.NO_ADMISIBLE})
 
 

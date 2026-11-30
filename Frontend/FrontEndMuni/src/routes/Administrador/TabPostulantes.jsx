@@ -108,7 +108,7 @@ const TabPostulantes = () => {
                   <td className="py-3">
                     <button
                       onClick={() => navigate(`/admin/postulantes/${p.id}`)}
-                      className="px-4 py-2 rounded text-sm font-medium border border-blue-300 text-blue-700 bg-white hover:bg-blue-50 whitespace-nowrap"
+                      className="btn btn-secundario whitespace-nowrap"
                     >
                       Ver ficha
                     </button>
@@ -125,7 +125,7 @@ const TabPostulantes = () => {
           <button
             onClick={() => setPagina((n) => Math.max(1, n - 1))}
             disabled={pagina <= 1 || cargando}
-            className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="btn btn-secundario"
           >
             Anterior
           </button>
@@ -133,7 +133,7 @@ const TabPostulantes = () => {
           <button
             onClick={() => setPagina((n) => Math.min(totalPaginas, n + 1))}
             disabled={pagina >= totalPaginas || cargando}
-            className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+            className="btn btn-secundario"
           >
             Siguiente
           </button>

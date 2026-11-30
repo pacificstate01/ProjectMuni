@@ -3,7 +3,7 @@ import { EstadoConcursoBadge } from "../../components/EstadoConcurso";
 import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
 import PlazoSubsanacion from "../../components/PlazoSubsanacion";
-import { ESTADOS, EDITABLES, PRESENTADOS, etiquetaEstado, estadoFormulario, esBorradorSinGuardar } from "../../constants/estados";
+import { ESTADOS, EDITABLES, PRESENTADOS, ETIQUETA_VENCIDA, etiquetaEstado, estadoFormulario, esBorradorSinGuardar } from "../../constants/estados";
 import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 // UI-only states for concursos without a postulación yet (not postulación states)
@@ -19,6 +19,12 @@ const ListaPostulaciones = () => {
 
   const [concursos, setConcursos] = useState([]);
   const [misPostulaciones, setMisPostulaciones] = useState([]);
+  // Postulaciones of archived concursos go to the "Historial" tab
+  const enHistorial = (p) => Boolean(p.en_historial || p.concurso_info?.archivado);
+  const vigentes = misPostulaciones.filter((p) => !enHistorial(p));
+  const historial = misPostulaciones.filter(enHistorial);
+  // Inside "Mis Postulaciones": the current ones or their Historial
+  const [verHistorial, setVerHistorial] = useState(false);
   const location = useLocation();
   const [activeTab, setActiveTab] = useState(location.state?.tab || "concursos");
   const [filteredConcursos, setFilteredConcursos] = useState([]);
@@ -125,7 +131,8 @@ const ListaPostulaciones = () => {
       postulacionesData.forEach((post) => {
         if (post.estado !== ESTADOS.BORRADOR && post.concurso) {
           // Store the ACTUAL status string (admisible, no_admisible, etc.)
-          statusMap[post.concurso.toString()] = post.estado;
+          // "vencida": no admisible because the subsanación deadline passed (system, not a reviewer)
+          statusMap[post.concurso.toString()] = post.vencida_por_plazo ? "vencida" : post.estado;
         }
       });
 
@@ -167,6 +174,8 @@ const ListaPostulaciones = () => {
               fecha_limite: p.fecha_limite_subsanacion,
               dias_restantes: p.dias_restantes_subsanacion,
               fecha_envio: p.fecha_envio,
+              en_historial: p.en_historial,
+              vencida_por_plazo: p.vencida_por_plazo,
             };
           });
         }
@@ -250,6 +259,7 @@ const ListaPostulaciones = () => {
           concurso_id: id,
           concurso_info: concursoInfo,
           estado: estado,
+          vencida_por_plazo: Boolean(postMeta?.vencida_por_plazo),
           form2a: formsForConcurso.form2a,
           form2b: formsForConcurso.form2b,
           form2a_count: formsForConcurso.form2a.length,
@@ -278,6 +288,7 @@ const ListaPostulaciones = () => {
           fecha_limite: postMeta?.fecha_limite || null,
           dias_restantes: postMeta?.dias_restantes,
           fecha_envio: postMeta?.fecha_envio || null,
+          en_historial: Boolean(postMeta?.en_historial),
         };
       });
 
@@ -364,7 +375,7 @@ const ListaPostulaciones = () => {
     return concursosConFormularios.includes(concursoId.toString());
   };
 
-  const StatusBadge = ({ estado }) => {
+  const StatusBadge = ({ estado, vencida = false }) => {
     const colores = {
       [ESTADOS.ENVIADA]: "bg-green-100 text-green-800",
       [ESTADOS.BORRADOR]: "bg-yellow-100 text-yellow-800",
@@ -379,7 +390,7 @@ const ListaPostulaciones = () => {
 
     const statusConfig = {
       color: colores[estado] || "bg-gray-100 text-gray-800",
-      text: textos[estado] || (colores[estado] ? etiquetaEstado(estado) : textos[NO_INICIADA]),
+      text: vencida ? ETIQUETA_VENCIDA : textos[estado] || (colores[estado] ? etiquetaEstado(estado) : textos[NO_INICIADA]),
     };
 
     return (
@@ -452,29 +463,21 @@ const ListaPostulaciones = () => {
           </div>
 
           <div className="flex justify-center mb-8">
-            <div className="inline-flex bg-gray-200/80 rounded-lg p-1.5 shadow-inner">
+            <div className="pestanas">
               <button
-                className={`px-6 py-2.5 rounded-md font-semibold text-sm transition-all duration-200 ${
-                  activeTab === "concursos"
-                    ? "bg-white text-blue-700 shadow-sm"
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-200/50"
-                }`}
+                className={`pestana ${activeTab === "concursos" ? "pestana-activa" : ""}`}
                 onClick={() => setActiveTab("concursos")}
               >
                 Concursos Abiertos
               </button>
               <button
-                className={`px-6 py-2.5 rounded-md font-semibold text-sm transition-all duration-200 ${
-                  activeTab === "postulaciones"
-                    ? "bg-white text-blue-700 shadow-sm"
-                    : "text-gray-600 hover:text-gray-900 hover:bg-gray-200/50"
-                }`}
+                className={`pestana ${activeTab === "postulaciones" ? "pestana-activa" : ""}`}
                 onClick={() => setActiveTab("postulaciones")}
               >
                 Mis Postulaciones
               </button>
               <button
-                className="px-6 py-2.5 rounded-md font-semibold text-sm text-gray-600 hover:text-gray-900 hover:bg-gray-200/50 transition-all duration-200 flex items-center gap-2"
+                className="pestana flex items-center gap-2"
                 onClick={handleNavigation("/menu")}
               >
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -559,7 +562,7 @@ const ListaPostulaciones = () => {
                 <p className="text-red-700">{error}</p>
                 <button
                   onClick={fetchConcursos}
-                  className="mt-2 text-sm text-red-600 hover:text-red-800 underline"
+                  className="btn-enlace mt-2"
                 >
                   Reintentar
                 </button>
@@ -578,7 +581,9 @@ const ListaPostulaciones = () => {
                   ) : (
                     paginatedConcursos.map((concurso) => {
                       const hasStarted = hasFormsStarted(concurso.id);
-                      const myStatus = completedConcursos[concurso.id.toString()];
+                      const marca = completedConcursos[concurso.id.toString()];
+                      const vencida = marca === "vencida";
+                      const myStatus = vencida ? ESTADOS.NO_ADMISIBLE : marca;
                       const isCompleted = Boolean(myStatus);
 
                       return (
@@ -597,7 +602,7 @@ const ListaPostulaciones = () => {
                                   myStatus === ESTADOS.ADMISIBLE ? (
                                     <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-green-100 text-green-800 uppercase tracking-wide">{etiquetaEstado(ESTADOS.ADMISIBLE)}</span>
                                   ) : myStatus === ESTADOS.NO_ADMISIBLE ? (
-                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-red-100 text-red-800 uppercase tracking-wide">{etiquetaEstado(ESTADOS.NO_ADMISIBLE)}</span>
+                                    <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-red-100 text-red-800 uppercase tracking-wide">{vencida ? ETIQUETA_VENCIDA : etiquetaEstado(ESTADOS.NO_ADMISIBLE)}</span>
                                   ) : (
                                     <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-bold bg-blue-100 text-blue-800 uppercase tracking-wide">En Revisión</span>
                                   )
@@ -634,16 +639,12 @@ const ListaPostulaciones = () => {
                             <div className="w-full">
                               {isCompleted ? (
                                 <span className="block w-full text-center bg-gray-50 text-gray-500 font-semibold py-2.5 rounded-lg border border-gray-200 text-sm cursor-default select-none capitalize">
-                                  {etiquetaEstado(myStatus)}
+                                  {vencida ? ETIQUETA_VENCIDA : etiquetaEstado(myStatus)}
                                 </span>
                               ) : (
                                 <button
                                   onClick={() => handlePostular(concurso.id)}
-                                  className={`block w-full text-center font-bold py-2.5 rounded-lg transition-all text-sm shadow-sm ${
-                                    hasStarted
-                                      ? "bg-yellow-500 hover:bg-yellow-600 text-white hover:shadow-md"
-                                      : "bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md"
-                                  }`}
+                                  className="btn btn-primario btn-grande block w-full text-center"
                                 >
                                   {hasStarted ? "Continuar Postulación" : "Comenzar Postulación"}
                                 </button>
@@ -674,14 +675,36 @@ const ListaPostulaciones = () => {
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-6 gap-4">
               <div>
                 <h2 className="text-2xl font-bold text-gray-800 mb-1">
-                  Mis Postulaciones
+                  Mis Postulaciones{verHistorial && <span className="text-gray-500 font-semibold"> · Historial</span>}
                 </h2>
                 <p className="text-gray-600 text-sm">
-                  Aquí puedes ver y gestionar todos los concursos en los que has iniciado formularios.
+                  {verHistorial
+                    ? "Postulaciones de concursos ya terminados y archivados por la municipalidad, por año. Puedes revisar su resultado y lo que enviaste."
+                    : "Aquí puedes ver y gestionar todos los concursos en los que has iniciado formularios."}
                 </p>
+                <div className="pestanas mt-3" role="tablist" aria-label="Vista de mis postulaciones">
+                  {[[false, "Vigentes", vigentes.length], [true, "Historial", historial.length]].map(([valor, texto, n]) => (
+                    <button
+                      key={texto}
+                      role="tab"
+                      aria-selected={verHistorial === valor}
+                      onClick={() => setVerHistorial(valor)}
+                      className={`pestana ${verHistorial === valor ? "pestana-activa" : ""}`}
+                    >
+                      {valor && (
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                        </svg>
+                      )}
+                      {texto}
+                      {!loading && <span className="text-xs font-normal text-gray-500">({n})</span>}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Folio Filter for Mis Postulaciones */}
+              {!verHistorial && (
               <div className="w-full md:w-72 relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                   <svg className="h-5 w-5 text-gray-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
@@ -696,9 +719,10 @@ const ListaPostulaciones = () => {
                   placeholder="Buscar por N° Folio..."
                 />
               </div>
+              )}
             </div>
 
-            {loading && (
+            {!verHistorial && loading && (
               <div className="text-center py-8">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
                 <p className="mt-4 text-gray-600">
@@ -712,21 +736,23 @@ const ListaPostulaciones = () => {
                 <p className="text-red-700">{error}</p>
                 <button
                   onClick={fetchMisPostulaciones}
-                  className="mt-2 text-sm text-red-600 hover:text-red-800 underline"
+                  className="btn-enlace mt-2"
                 >
                   Reintentar
                 </button>
               </div>
             )}
 
-            {!loading && !error && (
+            {!verHistorial && !loading && !error && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {misPostulaciones.length === 0 ? (
+                {vigentes.length === 0 ? (
                   <div className="col-span-full bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500 shadow-sm">
-                    No tienes formularios iniciados. Postula a un concurso para comenzar.
+                    {historial.length > 0
+                      ? "No tienes postulaciones vigentes. Las de concursos terminados están en el Historial."
+                      : "No tienes formularios iniciados. Postula a un concurso para comenzar."}
                   </div>
                 ) : (
-                  misPostulaciones
+                  vigentes
                     .filter(
                       (item) =>
                         postulacionFolioFilter.trim() === "" ||
@@ -763,7 +789,7 @@ const ListaPostulaciones = () => {
                               <span className="font-mono bg-gray-100 px-2.5 py-1 rounded-md text-xs font-bold text-gray-700 tracking-wider">
                                 {item.codigo_folio || "SIN FOLIO"}
                               </span>
-                              <StatusBadge estado={item.estado} />
+                              <StatusBadge estado={item.estado} vencida={item.vencida_por_plazo} />
                             </div>
 
                             <h3 className="text-lg font-bold text-gray-900 leading-tight mb-1 group-hover:text-blue-700 transition-colors">
@@ -818,11 +844,7 @@ const ListaPostulaciones = () => {
                             {EDITABLES.includes(item.estado) || item.estado === EN_PROCESO ? (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                className={`block w-full text-center font-bold py-2.5 rounded-lg transition-all text-sm shadow-sm ${
-                                  item.estado === ESTADOS.REQUIERE_SUBSANACION
-                                    ? "bg-yellow-500 hover:bg-orange-500 text-white hover:shadow-md"
-                                    : "bg-blue-600 hover:bg-blue-700 text-white hover:shadow-md"
-                                }`}
+                                className="btn btn-primario btn-grande block w-full text-center"
                               >
                                 {item.estado === ESTADOS.REQUIERE_SUBSANACION
                                   ? "Corregir Formularios"
@@ -833,14 +855,14 @@ const ListaPostulaciones = () => {
                             ) : PRESENTADOS.includes(item.estado) || item.estado === ESTADOS.ANULADA ? (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                className="block w-full text-center bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold py-2.5 rounded-lg border border-gray-200 transition-colors text-sm"
+                                className="btn btn-secundario btn-grande block w-full text-center"
                               >
                                 Ver Detalle
                               </button>
                             ) : (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
-                                className="block w-full text-center bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg transition-all shadow-sm hover:shadow-md text-sm"
+                                className="btn btn-primario btn-grande block w-full text-center"
                               >
                                 Comenzar
                               </button>
@@ -853,13 +875,13 @@ const ListaPostulaciones = () => {
               </div>
             )}
 
-            {!loading && !error && misPostulaciones.length > 0 && (
+            {!verHistorial && !loading && !error && vigentes.length > 0 && (
               <div className="mt-4 text-sm text-gray-600">
                 <div className="flex space-x-4">
                   <span>
                     Total:{" "}
                     <span className="font-semibold">
-                      {misPostulaciones.length}
+                      {vigentes.length}
                     </span>{" "}
                     concursos con formularios
                   </span>
@@ -867,7 +889,7 @@ const ListaPostulaciones = () => {
                     Enviados:{" "}
                     <span className="font-semibold text-green-600">
                       {
-                        misPostulaciones.filter((p) => p.estado === ESTADOS.ENVIADA)
+                        vigentes.filter((p) => p.estado === ESTADOS.ENVIADA)
                           .length
                       }
                     </span>
@@ -876,7 +898,7 @@ const ListaPostulaciones = () => {
                     Borradores:{" "}
                     <span className="font-semibold text-yellow-600">
                       {
-                        misPostulaciones.filter((p) => p.estado === ESTADOS.BORRADOR)
+                        vigentes.filter((p) => p.estado === ESTADOS.BORRADOR)
                           .length
                       }
                     </span>
@@ -887,18 +909,80 @@ const ListaPostulaciones = () => {
           </>
         )}
 
+        {activeTab === "postulaciones" && verHistorial && !error && (
+          <>
+            {loading ? (
+              <div className="text-center py-8">
+                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
+                <p className="mt-4 text-gray-600">Cargando tu historial...</p>
+              </div>
+            ) : historial.length === 0 ? (
+              <div className="bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500 shadow-sm">
+                Todavía no tienes postulaciones en el historial. Aquí aparecerán cuando la municipalidad archive un concurso terminado.
+              </div>
+            ) : (
+              [...new Set(historial.map((p) => p.concurso_info?.anio))]
+                .sort((a, b) => b - a)
+                .map((anio) => (
+                  <section key={anio} className="mb-8">
+                    <h3 className="text-lg font-bold text-gray-800 mb-3">{anio}</h3>
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+                      <table className="min-w-full text-sm">
+                        <thead>
+                          <tr className="text-left text-gray-500 border-b bg-gray-50">
+                            <th className="py-3 px-4 font-medium">Concurso</th>
+                            <th className="py-3 px-4 font-medium">Folio</th>
+                            <th className="py-3 px-4 font-medium">Resultado</th>
+                            <th className="py-3 px-4 font-medium">Enviada</th>
+                            <th className="py-3 px-4 font-medium"></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {historial
+                            .filter((item) => item.concurso_info?.anio === anio)
+                            .map((item) => (
+                              <tr key={item.concurso_id} className="border-b last:border-0 hover:bg-gray-50">
+                                <td className="py-3 px-4 font-medium text-gray-900">{item.concurso_info?.nombre}</td>
+                                <td className="py-3 px-4 font-mono text-xs">{item.codigo_folio || "—"}</td>
+                                <td className="py-3 px-4">
+                                  {item.estado === ESTADOS.BORRADOR ? (
+                                    <span className="text-xs text-gray-500">No enviada</span>
+                                  ) : (
+                                    <StatusBadge estado={item.estado} vencida={item.vencida_por_plazo} />
+                                  )}
+                                </td>
+                                <td className="py-3 px-4 whitespace-nowrap">{formatFechaHora(item.fecha_envio) || "—"}</td>
+                                <td className="py-3 px-4 text-right">
+                                  <button
+                                    onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                    className="btn btn-secundario whitespace-nowrap"
+                                  >
+                                    Ver detalle
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
+                ))
+            )}
+          </>
+        )}
+
         {activeTab === "concursos" && totalPages > 1 && (
           <div className="flex justify-center items-center space-x-2 mt-6">
             <button 
               onClick={() => setCurrentPage(1)}
               disabled={currentPage === 1}
-              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === 1 ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
+              className="btn btn-secundario btn-chico">
               Inicio
             </button>
             <button 
               onClick={() => setCurrentPage(prev => Math.max(prev - 1, 1))}
               disabled={currentPage === 1}
-              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === 1 ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
+              className="btn btn-secundario btn-chico">
               Anterior
             </button>
             <span className="text-sm text-gray-600 font-medium px-2">
@@ -907,13 +991,13 @@ const ListaPostulaciones = () => {
             <button 
               onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}
               disabled={currentPage === totalPages}
-              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === totalPages ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
+              className="btn btn-secundario btn-chico">
               Siguiente
             </button>
             <button 
               onClick={() => setCurrentPage(totalPages)}
               disabled={currentPage === totalPages}
-              className={`px-3 py-1 border border-gray-300 rounded text-sm ${currentPage === totalPages ? 'text-gray-400 bg-gray-100 cursor-not-allowed' : 'text-gray-600 hover:bg-gray-50'}`}>
+              className="btn btn-secundario btn-chico">
               Fin
             </button>
           </div>

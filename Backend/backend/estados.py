@@ -43,7 +43,8 @@ ENVIADOS = frozenset({ENVIADA, EN_REVISION, REQUIERE_SUBSANACION, ADMISIBLE, NO_
 # Sin salida en la máquina de estados
 FINALES = frozenset({ADMISIBLE, NO_ADMISIBLE, ANULADA})
 # Anular: solo Inspector-Jefe y con motivo obligatorio
-ANULABLES = frozenset({BORRADOR, ENVIADA, REQUIERE_SUBSANACION})
+# Not in requiere_subsanación: the applicant is correcting it and the review must end in a decision
+ANULABLES = frozenset({BORRADOR, ENVIADA})
 REQUIEREN_JEFE = frozenset({ANULADA})
 REQUIEREN_MOTIVO = frozenset({ANULADA})
 
@@ -73,7 +74,6 @@ TRANSICIONES = {
     REQUIERE_SUBSANACION: {
         ENVIADA: {ORIGEN_ENVIO},                        # reenvío con las correcciones
         NO_ADMISIBLE: {ORIGEN_SISTEMA_VENCIMIENTO},     # venció el plazo
-        ANULADA: {ORIGEN_MANUAL},
     },
     ADMISIBLE: {},
     NO_ADMISIBLE: {},

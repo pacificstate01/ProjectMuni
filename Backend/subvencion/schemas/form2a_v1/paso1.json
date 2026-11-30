@@ -25,7 +25,11 @@
         "Registro Civil",
         "IND",
         "Conadi",
-        "Otro"
+        "Otro",
+        "Municipalidad",
+        "Ministerio de Justicia",
+        "Ministerio de Economía",
+        "Dirección del Trabajo"
       ]
     },
     "entidad_decreto_otro": {

@@ -229,14 +229,14 @@ const CreateConcurso = () => {
                             <button
                                 type="button"
                                 onClick={() => navigate("/admin/dashboard")}
-                                className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm"
+                                className="btn btn-secundario btn-grande"
                                 disabled={loading}
                             >
                                 Cancelar
                             </button>
                             <button
                                 type="submit"
-                                className="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm disabled:opacity-50 flex items-center"
+                                className="btn btn-primario btn-grande flex items-center"
                                 disabled={loading}
                             >
                                 {loading ? (

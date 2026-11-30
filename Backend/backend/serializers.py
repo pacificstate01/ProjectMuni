@@ -9,7 +9,11 @@ class ConcursoSerializer(serializers.ModelSerializer):
     creado_por_nombre = serializers.SerializerMethodField()
     activo = serializers.BooleanField(read_only=True)
     total_postulaciones = serializers.SerializerMethodField()
-    
+    anio = serializers.IntegerField(read_only=True)
+    archivado_por_nombre = serializers.SerializerMethodField()
+    error_archivar = serializers.SerializerMethodField()
+    postulaciones_sin_resultado = serializers.SerializerMethodField()
+
     class Meta:
         model = Concurso
         fields = [
@@ -24,9 +28,16 @@ class ConcursoSerializer(serializers.ModelSerializer):
             'creado_por_nombre',
             'fecha_creacion',
             'activo',
-            'total_postulaciones'
+            'total_postulaciones',
+            'anio',
+            'archivado',
+            'fecha_archivado',
+            'archivado_por_nombre',
+            'error_archivar',
+            'postulaciones_sin_resultado',
         ]
-        read_only_fields = ['creado_por', 'fecha_creacion', 'fecha_actualizacion']
+        # Archiving goes only through the archivar / desarchivar actions
+        read_only_fields = ['creado_por', 'fecha_creacion', 'fecha_actualizacion', 'archivado', 'fecha_archivado']
     
     def validate(self, attrs):
         """Ensure fecha_cierre is after fecha_apertura (mirrors model clean())."""
@@ -43,6 +54,21 @@ class ConcursoSerializer(serializers.ModelSerializer):
         if hasattr(obj, '_total_postulaciones'):
             return obj._total_postulaciones
         return obj.postulaciones.count() if hasattr(obj, 'postulaciones') else 0
+
+    def get_archivado_por_nombre(self, obj):
+        u = obj.archivado_por
+        if not u:
+            return None
+        return ' '.join(filter(None, [u.primer_nombre, u.primer_apellido])) or u.email
+
+    def get_postulaciones_sin_resultado(self, obj):
+        """Submitted postulaciones still waiting for a decision (enviada, en revisión, subsanación)."""
+        pendientes = getattr(obj, '_pendientes', None)
+        return pendientes if pendientes is not None else obj.postulaciones_sin_resultado().count()
+
+    def get_error_archivar(self, obj):
+        # Uses the annotation of the list when present (one query for every concurso)
+        return obj.error_archivar(getattr(obj, '_pendientes', None))
 
     def get_creado_por_nombre(self, obj):
         if obj.creado_por:
@@ -61,6 +87,12 @@ class PostulacionSerializer(serializers.ModelSerializer):
     usuario_nombre = serializers.SerializerMethodField()
     concurso_nombre = serializers.CharField(source='concurso.nombre', read_only=True)
     concurso_estado = serializers.CharField(source='concurso.estado', read_only=True)
+    concurso_archivado = serializers.BooleanField(source='concurso.archivado', read_only=True)
+    concurso_anio = serializers.IntegerField(source='concurso.anio', read_only=True)
+    en_historial = serializers.BooleanField(read_only=True)
+    # No admisible because the subsanación deadline passed: decided by the system, not a reviewer
+    vencida_por_plazo = serializers.BooleanField(read_only=True)
+    archivado_por_nombre = serializers.SerializerMethodField()
 
     completa = serializers.BooleanField(read_only=True)
     puede_enviar = serializers.BooleanField(read_only=True)
@@ -100,6 +132,8 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'usuario_nombre',
             'concurso_nombre',
             'concurso_estado',
+            'concurso_archivado',
+            'concurso_anio',
 
             'completa',
             'puede_enviar',
@@ -113,13 +147,25 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'dias_restantes_subsanacion',
             'fecha_limite_subsanacion',
             'formularios_reabribles',
+            'archivada',
+            'fecha_archivado',
+            'archivado_por_nombre',
+            'en_historial',
+            'vencida_por_plazo',
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
             'estado', 'codigo_folio', 'rut_institucion', 'nombre_institucion', 'titulo_proyecto', 'monto_solicitado',
             'comentarios_admin', 'observaciones_campos', 'evaluado_por', 'fecha_evaluacion',
-            'fecha_subsanacion', 'dias_restantes_subsanacion', 'fecha_limite_subsanacion'
+            'fecha_subsanacion', 'dias_restantes_subsanacion', 'fecha_limite_subsanacion',
+            'archivada', 'fecha_archivado',
         ]
+
+    def get_archivado_por_nombre(self, obj):
+        u = obj.archivado_por
+        if not u:
+            return None
+        return ' '.join(filter(None, [u.primer_nombre, u.primer_apellido])) or u.email
 
     def get_formularios_reabribles(self, obj):
         """Completed forms the applicant can still reopen ("Editar"); only for the owner."""

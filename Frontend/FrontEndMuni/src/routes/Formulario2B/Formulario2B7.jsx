@@ -616,7 +616,7 @@ const handleServiciosChange = (value) => {
               <button
                 type="button"
                 onClick={() => removeFile(seccion, idx)}
-                className="text-red-500 hover:text-red-700 text-sm"
+                className="btn-enlace btn-enlace-peligro"
               >
                 Eliminar
               </button>
@@ -940,7 +940,7 @@ const handleServiciosChange = (value) => {
                                       onClick={() =>
                                         eliminarItem(categoriaIndex, itemIndex)
                                       }
-                                      className="text-red-500 hover:text-red-700 p-1 rounded disabled:text-gray-300 disabled:cursor-not-allowed"
+                                      className="btn-enlace btn-enlace-peligro"
                                       disabled={categoria.items.length === 1}
                                     >
                                       <svg
@@ -976,7 +976,7 @@ const handleServiciosChange = (value) => {
                                 <button
                                   type="button"
                                   onClick={() => agregarItem(categoriaIndex)}
-                                  className="text-primary-600 hover:text-primary-700 p-1 rounded"
+                                  className="btn-enlace"
                                 >
                                   <svg
                                     className="w-5 h-5"
@@ -1023,7 +1023,7 @@ const handleServiciosChange = (value) => {
                                     <button
                                       type="button"
                                       onClick={() => removeCotizacion(categoriaIndex, idx)}
-                                      className="text-red-500 hover:text-red-700 text-sm ml-2"
+                                      className="btn-enlace btn-enlace-peligro ml-2"
                                     >
                                       Eliminar
                                     </button>
@@ -1081,15 +1081,11 @@ const handleServiciosChange = (value) => {
     <h3 className="text-lg font-bold mb-5">
       ¿El proyecto contempla gasto en prestación de servicios (a honorarios)?<Obligatorio />
     </h3>
-    <Campo name="incluyeServiciosHonorarios" className="space-x-4">
+    <Campo name="incluyeServiciosHonorarios" className="pestanas">
       {/* SI Button */}
       <button
         onClick={() => handleServiciosChange(true)}
-        className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
-          incluyeServicios === true
-            ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50"
-            : "bg-green-500 text-white hover:bg-green-600"
-        }`}
+        className={`pestana ${incluyeServicios === true ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
         disabled={incluyeServicios === true}
       >
         Sí
@@ -1098,11 +1094,7 @@ const handleServiciosChange = (value) => {
       {/* NO Button */}
       <button
         onClick={() => handleServiciosChange(false)}
-        className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${
-          incluyeServicios === false
-            ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50"
-            : "bg-red-500 text-white hover:bg-red-600"
-        }`}
+        className={`pestana ${incluyeServicios === false ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
         disabled={incluyeServicios === false}
       >
         No

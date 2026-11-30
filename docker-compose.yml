@@ -27,6 +27,8 @@ x-backend-env: &backend-env
   EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
   EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@localhost}
+  # Demo tools (simulate an expired subsanación). Never True in production
+  DEMO_SIMULACIONES: ${DEMO_SIMULACIONES:-False}
   USE_MINIO: "True"
   MINIO_ENDPOINT: minio:9000
   MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}

@@ -5,14 +5,31 @@ import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
 const POR_PAGINA = 20;
 
+// Each card filters the "Postulaciones revisadas" table by what the reviewer did ("" = all of them)
 const TARJETAS = [
-  { key: "revisiones_iniciadas", label: "Revisiones iniciadas", color: "purple" },
-  { key: "admisibles", label: "Admisibles", color: "green" },
-  { key: "no_admisibles", label: "No admisibles", color: "red" },
-  { key: "subsanaciones_solicitadas", label: "Subsanaciones solicitadas", color: "orange" },
-  { key: "anuladas", label: "Anuladas", color: "gray" },
-  { key: "postulaciones_atendidas", label: "Postulaciones atendidas", color: "blue" },
+  { key: "postulaciones_atendidas", label: "Postulaciones atendidas", color: "blue", decision: "" },
+  { key: "revisiones_iniciadas", label: "Revisiones iniciadas", color: "purple", decision: "en_revision" },
+  { key: "admisibles", label: "Admisibles", color: "green", decision: "admisible" },
+  { key: "no_admisibles", label: "No admisibles", color: "red", decision: "no_admisible" },
+  { key: "subsanaciones_solicitadas", label: "Subsanaciones solicitadas", color: "orange", decision: "requiere_subsanacion" },
+  { key: "anuladas", label: "Anuladas", color: "gray", decision: "anulada" },
 ];
+const TITULO_FILTRO = {
+  "": "Todas las postulaciones que atendió",
+  en_revision: "Postulaciones cuya revisión inició",
+  admisible: "Postulaciones que declaró admisibles",
+  no_admisible: "Postulaciones que declaró no admisibles",
+  requiere_subsanacion: "Postulaciones a las que pidió subsanación",
+  anulada: "Postulaciones que anuló",
+};
+const COLOR_ESTADO = {
+  enviada: "bg-blue-100 text-blue-800",
+  en_revision: "bg-purple-100 text-purple-800",
+  requiere_subsanacion: "bg-orange-100 text-orange-800",
+  admisible: "bg-green-100 text-green-800",
+  no_admisible: "bg-red-100 text-red-800",
+  anulada: "bg-gray-200 text-gray-700",
+};
 
 // Literal classes so Tailwind keeps them
 const COLORES = {
@@ -31,6 +48,29 @@ const PerfilRevisor = () => {
   const [pagina, setPagina] = useState(1);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+  const [decision, setDecision] = useState("");
+  const [paginaRev, setPaginaRev] = useState(1);
+  const [revisadas, setRevisadas] = useState({ count: 0, results: [] });
+  const [cargandoRev, setCargandoRev] = useState(true);
+
+  // Postulaciones the reviewer worked on, filtered by the chosen card
+  useEffect(() => {
+    let vigente = true;
+    setCargandoRev(true);
+    adminAPI.getPostulacionesRevisor(id, { decision, page: paginaRev })
+      .then((res) => vigente && setRevisadas(res.data))
+      .catch(() => vigente && setRevisadas({ count: 0, results: [] }))
+      .finally(() => vigente && setCargandoRev(false));
+    return () => {
+      vigente = false;
+    };
+  }, [id, decision, paginaRev]);
+
+  const elegirTarjeta = (valor) => {
+    // Clicking the active card again shows them all
+    setDecision((actual) => (actual === valor ? "" : valor));
+    setPaginaRev(1);
+  };
 
   useEffect(() => {
     let vigente = true;
@@ -56,6 +96,7 @@ const PerfilRevisor = () => {
   const estadisticas = perfil?.estadisticas || {};
   const movimientos = perfil?.movimientos || { count: 0, results: [] };
   const totalPaginas = Math.max(1, Math.ceil(movimientos.count / POR_PAGINA));
+  const totalPaginasRev = Math.max(1, Math.ceil(revisadas.count / POR_PAGINA));
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
@@ -64,7 +105,7 @@ const PerfilRevisor = () => {
           <h1 className="text-2xl font-bold text-gray-800">Perfil del revisor</h1>
           <button
             onClick={() => navigate("/admin/dashboard", { state: { tab: "inspectors" } })}
-            className="px-4 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 rounded-lg text-sm font-medium shadow-sm"
+            className="btn btn-secundario"
           >
             ← Volver al Panel
           </button>
@@ -98,20 +139,111 @@ const PerfilRevisor = () => {
               </dl>
             </div>
 
-            {/* Statistics */}
+            {/* Statistics: each card filters the table below */}
+            <p className="text-xs text-gray-500 mb-2">Haz clic en una tarjeta para ver esas postulaciones.</p>
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
               {TARJETAS.map((t) => (
-                <div key={t.key} className={`border rounded-lg p-3 text-center shadow-sm ${COLORES[t.color]}`}>
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => elegirTarjeta(t.decision)}
+                  aria-pressed={decision === t.decision}
+                  className={`border rounded-lg p-3 text-center shadow-sm transition hover:shadow-md hover:-translate-y-0.5 ${COLORES[t.color]} ${
+                    decision === t.decision ? "ring-2 ring-offset-1 ring-current" : ""
+                  }`}
+                >
                   <div className="text-2xl font-bold leading-none mb-1">{estadisticas[t.key] ?? 0}</div>
                   <div className="text-xs font-semibold">{t.label}</div>
-                </div>
+                </button>
               ))}
+            </div>
+
+            {/* Postulaciones the reviewer worked on */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 className="text-lg font-semibold text-gray-800">
+                  Postulaciones revisadas <span className="text-sm font-normal text-gray-500">({revisadas.count})</span>
+                </h3>
+                <div className="flex items-center gap-3 text-sm text-gray-600">
+                  <span>{TITULO_FILTRO[decision]}</span>
+                  {decision && (
+                    <button type="button" onClick={() => elegirTarjeta("")} className="btn-enlace">
+                      Ver todas
+                    </button>
+                  )}
+                </div>
+              </div>
+              {revisadas.results.length === 0 ? (
+                <p className="text-center text-gray-500 py-6">
+                  {cargandoRev ? "Cargando..." : "No hay postulaciones con este filtro."}
+                </p>
+              ) : (
+                <div className={`overflow-x-auto transition-opacity ${cargandoRev ? "opacity-50" : ""}`}>
+                  <table className="min-w-full text-sm">
+                    <thead>
+                      <tr className="text-left text-gray-500 border-b">
+                        <th className="py-2 pr-4 font-medium">Folio</th>
+                        <th className="py-2 pr-4 font-medium">Postulante</th>
+                        <th className="py-2 pr-4 font-medium">Concurso</th>
+                        <th className="py-2 pr-4 font-medium">Lo que hizo</th>
+                        <th className="py-2 pr-4 font-medium">Estado actual</th>
+                        <th className="py-2 font-medium"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {revisadas.results.map((f) => (
+                        <tr key={f.postulacion_id} className="border-b last:border-0 align-top">
+                          <td className="py-2 pr-4 font-mono text-xs whitespace-nowrap">{f.folio || "—"}</td>
+                          <td className="py-2 pr-4">{f.postulante}</td>
+                          <td className="py-2 pr-4">{f.concurso}</td>
+                          <td className="py-2 pr-4">
+                            <div className="font-medium text-gray-800">{f.accion_label}</div>
+                            <div className="text-xs text-gray-500">{formatFechaHora(f.fecha_accion)}</div>
+                          </td>
+                          <td className="py-2 pr-4">
+                            <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO[f.estado_actual] || "bg-gray-100 text-gray-700"}`}>
+                              {f.estado_actual_label}
+                            </span>
+                          </td>
+                          <td className="py-2">
+                            <button
+                              onClick={() => navigate(`/admin/revisar-postulacion/${f.postulacion_id}`)}
+                              className="btn-enlace whitespace-nowrap"
+                            >
+                              Ver postulación
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {totalPaginasRev > 1 && (
+                <div className="flex items-center justify-center gap-4 mt-6">
+                  <button
+                    onClick={() => setPaginaRev((n) => Math.max(1, n - 1))}
+                    disabled={paginaRev <= 1 || cargandoRev}
+                    className="btn btn-secundario"
+                  >
+                    Anterior
+                  </button>
+                  <span className="text-sm text-gray-600">Página {paginaRev} de {totalPaginasRev}</span>
+                  <button
+                    onClick={() => setPaginaRev((n) => Math.min(totalPaginasRev, n + 1))}
+                    disabled={paginaRev >= totalPaginasRev || cargandoRev}
+                    className="btn btn-secundario"
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* State changes */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
-                Movimientos <span className="text-sm font-normal text-gray-500">({movimientos.count})</span>
+                Movimientos <span className="text-sm font-normal text-gray-500">({movimientos.count} cambios de estado)</span>
               </h3>
               {movimientos.results.length === 0 ? (
                 <p className="text-center text-gray-500 py-6">Este revisor todavía no tiene movimientos.</p>
@@ -141,7 +273,7 @@ const PerfilRevisor = () => {
                           <td className="py-2">
                             <button
                               onClick={() => navigate(`/admin/revisar-postulacion/${m.postulacion_id}`)}
-                              className="text-blue-600 hover:text-blue-800 font-medium whitespace-nowrap"
+                              className="btn-enlace whitespace-nowrap"
                             >
                               Ver postulación
                             </button>
@@ -158,7 +290,7 @@ const PerfilRevisor = () => {
                   <button
                     onClick={() => setPagina((n) => Math.max(1, n - 1))}
                     disabled={pagina <= 1 || cargando}
-                    className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="btn btn-secundario"
                   >
                     Anterior
                   </button>
@@ -166,7 +298,7 @@ const PerfilRevisor = () => {
                   <button
                     onClick={() => setPagina((n) => Math.min(totalPaginas, n + 1))}
                     disabled={pagina >= totalPaginas || cargando}
-                    className="px-4 py-2 border border-gray-300 rounded-md text-sm hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="btn btn-secundario"
                   >
                     Siguiente
                   </button>

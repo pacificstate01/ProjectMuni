@@ -16,8 +16,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         cutoff = timezone.now() - timedelta(days=Postulacion.DIAS_LIMITE_SUBSANACION)
-        motivo = (f'[SISTEMA] Declarada no admisible automáticamente por exceder el plazo de '
-                  f'{Postulacion.DIAS_LIMITE_SUBSANACION} días para subsanación.')
+        motivo = Postulacion.MOTIVO_VENCIMIENTO
 
         expired = Postulacion.objects.filter(
             estado=estados.REQUIERE_SUBSANACION,
@@ -26,7 +25,7 @@ class Command(BaseCommand):
         ).select_related('usuario')
 
         if not expired.exists():
-            self.stdout.write(self.style.SUCCESS('No expired subsanaciones found.'))
+            self.stdout.write(self.style.SUCCESS('No hay subsanaciones vencidas.'))
             return
 
         count = 0
@@ -40,6 +39,6 @@ class Command(BaseCommand):
                 # Re-submitted (or changed) since the query ran: nothing to expire
                 continue
             count += 1
-            self.stdout.write(f'  Expired: Postulación #{p.id} ({p.usuario.email})')
+            self.stdout.write(f'  Vencida: postulación {p.codigo_folio or p.id} ({p.usuario.email})')
 
-        self.stdout.write(self.style.SUCCESS(f'Declared no admisible {count} expired subsanaciones.'))
+        self.stdout.write(self.style.SUCCESS(f'{count} {"postulación declarada" if count == 1 else "postulaciones declaradas"} no admisible por plazo vencido.'))

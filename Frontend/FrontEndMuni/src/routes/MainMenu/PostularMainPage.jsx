@@ -204,7 +204,10 @@ const PostularMainPage = () => {
     }
   };
 
-  const bannerConfig = existingPostulacion ? getBannerConfig(existingPostulacion.estado) : null;
+  const vencida = Boolean(existingPostulacion?.vencida_por_plazo);
+  const bannerConfig = existingPostulacion
+    ? { ...getBannerConfig(existingPostulacion.estado), ...(vencida ? { title: '⏰ No admisible por plazo vencido' } : {}) }
+    : null;
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">
@@ -224,7 +227,7 @@ const PostularMainPage = () => {
           </div>
 
           <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-            <button onClick={handleGoBack} className="bg-gray-100 text-gray-700 hover:bg-gray-200 hover:text-gray-900 font-semibold py-2 px-4 rounded-lg flex items-center transition-colors mb-6 border border-gray-300 w-max shadow-sm text-sm">
+            <button onClick={handleGoBack} className="btn btn-secundario flex items-center mb-6 w-max">
               <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
               Volver a Postulaciones
             </button>
@@ -253,7 +256,9 @@ const PostularMainPage = () => {
                     {bannerConfig.title}
                 </h3>
                 <p className="text-sm">
-                    {existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION
+                    {vencida
+                        ? 'No enviaste las correcciones dentro de los 15 días de plazo, así que el sistema declaró tu postulación no admisible de forma automática. No fue una decisión de un revisor.'
+                        : existingPostulacion.estado === ESTADOS.REQUIERE_SUBSANACION
                         ? 'El revisor ha solicitado correcciones. Por favor edita los formularios desbloqueados y vuelve a enviar.'
                         : existingPostulacion.estado === ESTADOS.BORRADOR
                         ? 'Tienes una postulación en proceso. Completa ambos formularios para enviarla.'
@@ -268,7 +273,7 @@ const PostularMainPage = () => {
                 />
                 {[ESTADOS.REQUIERE_SUBSANACION, ESTADOS.NO_ADMISIBLE, ESTADOS.ANULADA].includes(existingPostulacion.estado) && existingPostulacion.comentarios_admin && (
                     <div className="mt-4 p-4 bg-white/60 rounded-lg text-left border border-black/10 inline-block w-full max-w-2xl">
-                        <p className="font-semibold text-sm mb-1 text-gray-900">Mensaje del revisor:</p>
+                        <p className="font-semibold text-sm mb-1 text-gray-900">{vencida ? "Detalle:" : "Mensaje del revisor:"}</p>
                         <p className="text-sm text-gray-800 whitespace-pre-wrap">{existingPostulacion.comentarios_admin}</p>
                     </div>
                 )}
@@ -280,7 +285,7 @@ const PostularMainPage = () => {
                                 Falta corregir y enviar: <strong>{faltaCorregir.join(" y ")}</strong>.
                             </p>
                         )}
-                        <button onClick={handleCrearPostulacionFinal} disabled={enviando || faltaCorregir.length > 0} className="disabled:opacity-50 disabled:cursor-not-allowed bg-yellow-600 hover:bg-yellow-700 text-white font-bold py-2 px-8 rounded-full shadow transition-transform hover:scale-105">
+                        <button onClick={handleCrearPostulacionFinal} disabled={enviando || faltaCorregir.length > 0} className="btn btn-primario btn-grande">
                             {enviando ? 'Enviando...' : 'Volver a Enviar Postulación'}
                         </button>
                     </div>
@@ -316,12 +321,12 @@ const PostularMainPage = () => {
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                           Completado
                       </div>
-                      <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="text-sm font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors">
+                      <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="btn-enlace flex items-center gap-1">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                         Revisar Respuestas
                       </button>
                       {puedeEditar("form2a") && (
-                        <button onClick={() => handleEditarFormulario("2A")} className="bg-white text-blue-700 hover:bg-blue-50 border border-blue-300 font-semibold text-sm py-2 px-4 rounded-lg flex items-center gap-2 transition-colors">
+                        <button onClick={() => handleEditarFormulario("2A")} className="btn btn-secundario flex items-center gap-2">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                           Editar
                         </button>
@@ -334,18 +339,18 @@ const PostularMainPage = () => {
                         {enSubsanacion ? "Requiere corrección" : "Borrador / Pendiente"}
                       </div>
                       {!isFormUnlocked(formsStatus.form2A.status) ? (
-                          <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2">
+                          <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2A`)} className="btn btn-secundario flex items-center gap-2">
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                             Ver Detalle
                           </button>
                       ) : (
-                          <button onClick={() => handleContinueDraft("2A", formsStatus.form2A.draftId)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-lg shadow-sm transition-colors">
+                          <button onClick={() => handleContinueDraft("2A", formsStatus.form2A.draftId)} className="btn btn-primario">
                             {enSubsanacion ? "Corregir" : "Continuar"}
                           </button>
                       )}
                     </div>
                   ) : (
-                    <button onClick={() => handleStartForm("2A")} disabled={globalLock} className={`font-bold py-2 px-8 rounded-lg shadow-sm transition-colors ${globalLock ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+                    <button onClick={() => handleStartForm("2A")} disabled={globalLock} className="btn btn-primario">
                       Comenzar F-2.A
                     </button>
                   )}
@@ -376,12 +381,12 @@ const PostularMainPage = () => {
                           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
                           Completado
                       </div>
-                      <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="text-sm font-semibold text-blue-600 hover:text-blue-800 flex items-center gap-1 transition-colors">
+                      <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="btn-enlace flex items-center gap-1">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                         Revisar Respuestas
                       </button>
                       {puedeEditar("form2b") && (
-                        <button onClick={() => handleEditarFormulario("2B")} className="bg-white text-blue-700 hover:bg-blue-50 border border-blue-300 font-semibold text-sm py-2 px-4 rounded-lg flex items-center gap-2 transition-colors">
+                        <button onClick={() => handleEditarFormulario("2B")} className="btn btn-secundario flex items-center gap-2">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
                           Editar
                         </button>
@@ -393,7 +398,7 @@ const PostularMainPage = () => {
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
                         Debes completar el Paso 1 primero
                       </div>
-                      <button disabled className="bg-gray-200 text-gray-400 font-bold py-2 px-6 rounded-lg cursor-not-allowed">Bloqueado</button>
+                      <button disabled className="btn btn-secundario">Bloqueado</button>
                     </div>
                   ) : formsStatus.form2B.hasDraft ? (
                     <div className="flex flex-col sm:flex-row sm:items-center gap-4">
@@ -402,18 +407,18 @@ const PostularMainPage = () => {
                         {enSubsanacion ? "Requiere corrección" : "Borrador / Pendiente"}
                       </div>
                       {!isFormUnlocked(formsStatus.form2B.status) ? (
-                          <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="bg-gray-100 text-gray-700 hover:bg-gray-200 border border-gray-300 font-bold py-2 px-6 rounded-lg transition-colors flex items-center gap-2">
+                          <button onClick={() => navigate(`/detalle-postulacion/${concursoId}?tab=2B`)} className="btn btn-secundario flex items-center gap-2">
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
                             Ver Detalle
                           </button>
                       ) : (
-                          <button onClick={() => handleContinueDraft("2B", formsStatus.form2B.draftId)} className="bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-2 px-6 rounded-lg shadow-sm transition-colors">
+                          <button onClick={() => handleContinueDraft("2B", formsStatus.form2B.draftId)} className="btn btn-primario">
                             {enSubsanacion ? "Corregir" : "Continuar"}
                           </button>
                       )}
                     </div>
                   ) : (
-                    <button onClick={() => handleStartForm("2B")} disabled={globalLock} className={`font-bold py-2 px-8 rounded-lg shadow-sm transition-colors ${globalLock ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-700 text-white'}`}>
+                    <button onClick={() => handleStartForm("2B")} disabled={globalLock} className="btn btn-primario">
                       Comenzar F-2.B
                     </button>
                   )}
@@ -438,7 +443,7 @@ const PostularMainPage = () => {
                 <button 
                   onClick={handleCrearPostulacionFinal} 
                   disabled={enviando} 
-                  className="bg-green-600 hover:bg-green-700 text-white text-lg font-bold py-4 px-12 rounded-full shadow-lg hover:shadow-xl transform hover:-translate-y-1 transition-all flex items-center gap-3"
+                  className="btn btn-primario btn-grande flex items-center gap-3"
                 >
                   {enviando ? "Enviando..." : (
                     <>

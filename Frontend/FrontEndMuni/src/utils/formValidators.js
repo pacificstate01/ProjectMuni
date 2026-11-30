@@ -1,5 +1,6 @@
 import { isValidEmail, isValidRut, isValidPhone } from "./formHelpers";
 import { esBancoValido } from "../constants/bancos";
+import { esEntidadValida } from "../constants/entidadesDecreto";
 
 // --- Validaciones Formulario 2A ---
 
@@ -21,8 +22,8 @@ export const validateForm2A = (allData) => {
     }
   });
 
-  if (paso1.entidad_decreto === 'Otro' && !paso1.entidad_decreto_otro?.trim()) {
-    errors.paso1 = "El Paso 1 está incompleto (Indique la entidad de decreto)";
+  if (paso1.entidad_decreto && !esEntidadValida(paso1.entidad_decreto)) {
+    errors.paso1 = "El Paso 1 tiene una entidad que otorga el decreto que ya no está en la lista: seleccione una";
   }
   if (paso1.correo && !isValidEmail(paso1.correo)) {
     errors.paso1 = "El Paso 1 tiene un correo inválido";

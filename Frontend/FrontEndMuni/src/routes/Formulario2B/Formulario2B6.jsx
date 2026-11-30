@@ -297,7 +297,7 @@ const Formulario2B6 = () => {
                         <button
                           type="button"
                           onClick={() => eliminarFila(index)}
-                          className="bg-red-500 hover:bg-red-600 text-white px-2 py-1 rounded text-sm disabled:bg-gray-300 disabled:cursor-not-allowed"
+                          className="btn btn-peligro btn-chico"
                           disabled={localFormData.resultados.length === 1}
                         >
                           Eliminar
@@ -314,7 +314,7 @@ const Formulario2B6 = () => {
               <button
                 type="button"
                 onClick={agregarFila}
-                className="bg-green-500 hover:bg-green-600 text-white font-medium py-2 px-4 rounded-md transition-colors"
+                className="btn btn-secundario"
               >
                 + Agregar otra fila
               </button>

@@ -348,14 +348,14 @@ const Form2ALayout = () => {
               <button
                 onClick={() => navigate(`/postulacionmenu/${concursoId}`)}
                 disabled={guardando}
-                className="px-4 py-2 bg-yellow-500 text-white rounded-md hover:bg-yellow-600 transition-colors text-lg font-bold"
+                className="btn btn-secundario"
               >
                 Volver
               </button>
               <button
                 onClick={handleGuardarBorrador}
                 disabled={guardando}
-                className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 transition-colors text-lg font-bold"
+                className="btn btn-primario"
               >
                 {enSubsanacion ? "Guardar sin enviar" : "Guardar Borrador"}
               </button>
@@ -413,7 +413,7 @@ const Form2ALayout = () => {
                   onClick={handleAtras}
                   disabled={guardando}
                   type="button"
-                  className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 flex items-center shadow-sm"
+                  className="btn btn-secundario btn-grande flex items-center"
                 >
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                   Atrás
@@ -427,7 +427,7 @@ const Form2ALayout = () => {
                   onClick={handleSiguiente}
                   disabled={guardando}
                   type="button"
-                  className="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm flex items-center"
+                  className="btn btn-primario btn-grande flex items-center"
                 >
                   {guardando ? "Guardando..." : "Siguiente"}
                   <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
@@ -440,7 +440,7 @@ const Form2ALayout = () => {
                   onClick={handleSubmitForm}
                   disabled={isSubmitting || guardando}
                   type="button"
-                  className="text-white bg-green-600 hover:bg-green-700 focus:ring-4 focus:outline-none focus:ring-green-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm flex items-center"
+                  className="btn btn-primario btn-grande flex items-center"
                 >
                   {isSubmitting ? (
                     <svg className="animate-spin -ml-1 mr-3 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>

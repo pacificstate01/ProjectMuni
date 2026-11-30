@@ -17,4 +17,6 @@ urlpatterns = [
     path('inspectors/list/', views.list_inspectors, name='list_inspectors'),
     path('inspectors/<int:inspector_id>/toggle-status/', views.toggle_inspector_status, name='toggle_inspector_status'),
     path('inspectors/<int:inspector_id>/perfil/', views.inspector_perfil, name='inspector_perfil'),
+    path('inspectors/<int:inspector_id>/postulaciones/', views.inspector_postulaciones,
+         name='inspector_postulaciones'),
 ]

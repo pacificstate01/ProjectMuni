@@ -105,7 +105,9 @@ def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estad
                 p.marcar_formulario(form_key, False)
         elif nuevo_estado in estados.RESUELTOS:
             if origen == estados.ORIGEN_SISTEMA_VENCIMIENTO:
-                p.comentarios_admin = f'{p.comentarios_admin}\n{motivo}'.strip()
+                # The system's reason first; then what the reviewer had asked to correct
+                pedido = (p.comentarios_admin or '').strip()
+                p.comentarios_admin = f'{motivo}\n\nCorrecciones que se habían pedido:\n{pedido}' if pedido else motivo
                 # The verdict keeps the reviewer who asked for the corrections
                 p.fecha_evaluacion = ahora
                 p.evaluado_por = p.evaluado_por or usuario_sistema()

@@ -284,7 +284,7 @@ const DetallePostulacion = () => {
                     </div>
                 </div>
                 
-                <button onClick={() => navigate(-1)} className="bg-white/10 hover:bg-white/20 border border-white/20 text-white py-2.5 px-5 rounded-xl flex items-center text-sm font-semibold transition-all mt-2 sm:mt-0">
+                <button onClick={() => navigate(-1)} className="btn btn-secundario flex items-center mt-2 sm:mt-0">
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M15 19l-7-7 7-7" /></svg>
                     Volver al Concurso
                 </button>
@@ -301,17 +301,17 @@ const DetallePostulacion = () => {
         )}
 
         {/* Pestañas (Selector) */}
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-2 mb-8 flex flex-col sm:flex-row gap-2">
+        <div className="pestanas flex w-full mb-8">
             <button 
               onClick={() => setActiveForm("2A")} 
-              className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-xl text-sm font-semibold transition-all ${activeForm === '2A' ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'}`}
+              className={`pestana flex-1 gap-3 py-3 ${activeForm === '2A' ? "pestana-activa" : ""}`}
             >
                 <div className={`${activeForm === '2A' ? 'bg-blue-200 text-blue-800' : 'bg-gray-100 text-gray-400'} w-8 h-8 rounded-full flex items-center justify-center transition-colors`}>1</div>
                 Respuestas F-2.A
             </button>
             <button 
               onClick={() => setActiveForm("2B")} 
-              className={`flex-1 flex items-center justify-center gap-3 py-4 rounded-xl text-sm font-semibold transition-all ${activeForm === '2B' ? 'bg-blue-50 text-blue-700 shadow-sm border border-blue-100' : 'text-gray-500 hover:bg-gray-50 hover:text-gray-700'}`}
+              className={`pestana flex-1 gap-3 py-3 ${activeForm === '2B' ? "pestana-activa" : ""}`}
             >
                 <div className={`${activeForm === '2B' ? 'bg-blue-200 text-blue-800' : 'bg-gray-100 text-gray-400'} w-8 h-8 rounded-full flex items-center justify-center transition-colors`}>2</div>
                 Respuestas F-2.B

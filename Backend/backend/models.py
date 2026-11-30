@@ -30,6 +30,12 @@ class Concurso(models.Model):
     fecha_cierre = models.DateTimeField(default=timezone.now)
     estado = models.CharField(max_length=20, choices=ESTADOS, default='borrador')
     creado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='concursos_creados')
+    # Archive: a finished concurso (and its postulaciones) leaves the main lists
+    # and is kept, by year, in the Archivo (see error_archivar)
+    archivado = models.BooleanField(default=False, db_index=True)
+    fecha_archivado = models.DateTimeField(null=True, blank=True)
+    archivado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='concursos_archivados')
     fecha_creacion = models.DateTimeField(auto_now_add=True)
     fecha_actualizacion = models.DateTimeField(auto_now=True)
     
@@ -63,6 +69,33 @@ class Concurso(models.Model):
     @property
     def total_postulaciones(self):
         return self.postulaciones.count()
+
+    @property
+    def anio(self):
+        """Year the concurso belongs to in the Archivo: the (local) year it opened."""
+        return timezone.localtime(self.fecha_apertura).year if self.fecha_apertura else None
+
+    def postulaciones_sin_resultado(self):
+        """Submitted postulaciones still waiting for the reviewer or for corrections."""
+        return self.postulaciones.filter(estado__in=estados.EN_EVALUACION | {estados.REQUIERE_SUBSANACION})
+
+    def error_archivar(self, pendientes=None):
+        """
+        Why the concurso can't be archived yet, or None. It must be closed
+        (finalizado / cancelado) and every submitted postulación must have its
+        result (admisible, no admisible or anulada). Drafts never sent don't block.
+        `pendientes` may come precomputed (an annotation of the list).
+        """
+        if self.archivado:
+            return 'El concurso ya está archivado.'
+        if self.estado not in self.ESTADOS_CERRADOS:
+            return 'Solo se puede archivar un concurso finalizado o cancelado.'
+        if pendientes is None:
+            pendientes = self.postulaciones_sin_resultado().count()
+        if pendientes:
+            return (f'Tiene {pendientes} {"postulación" if pendientes == 1 else "postulaciones"} sin resultado: '
+                    'deben quedar admisibles, no admisibles o anuladas antes de archivar.')
+        return None
 
 
 class BorradoNoPermitido(Exception):
@@ -154,8 +187,13 @@ class Postulacion(models.Model):
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name='postulaciones_evaluadas'
     )
     fecha_evaluacion = models.DateTimeField(null=True, blank=True)
-    
-    
+
+    # Archive of a single postulación with its final result (the whole concurso can be archived too)
+    archivada = models.BooleanField(default=False, db_index=True)
+    fecha_archivado = models.DateTimeField(null=True, blank=True)
+    archivado_por = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                      related_name='postulaciones_archivadas')
+
     objects = PostulacionQuerySet.as_manager()
 
     class Meta:
@@ -303,6 +341,41 @@ class Postulacion(models.Model):
             if creada:
                 registrar_creacion(postulacion, usuario)
         return postulacion, creada
+
+    # Reason recorded when the scheduled job declares it no admisible (expired subsanación)
+    MOTIVO_VENCIMIENTO = (
+        'No admisible por plazo vencido: no se enviaron las correcciones dentro de los '
+        '15 días que había para subsanar. La declaró automáticamente el sistema, no un revisor.'
+    )
+
+    @property
+    def vencida_por_plazo(self):
+        """No admisible because the subsanación deadline passed (the system decided, not a reviewer)."""
+        anotado = getattr(self, '_vencida_por_plazo', None)
+        if anotado is not None:
+            return anotado
+        return self.estado == estados.NO_ADMISIBLE and self.historial.filter(
+            estado_nuevo=estados.NO_ADMISIBLE, origen=estados.ORIGEN_SISTEMA_VENCIMIENTO).exists()
+
+    ETIQUETA_VENCIDA = 'No admisible por plazo vencido'
+
+    @property
+    def etiqueta_estado(self):
+        """State label; says when the system (not a reviewer) declared it no admisible."""
+        return self.ETIQUETA_VENCIDA if self.vencida_por_plazo else estados.ETIQUETAS.get(self.estado, self.estado)
+
+    @property
+    def en_historial(self):
+        """Archived by itself or together with its concurso: it's in the Historial, not among the current ones."""
+        return self.archivada or self.concurso.archivado
+
+    def error_archivar(self):
+        """Why this postulación can't be archived yet, or None. Only a final result can."""
+        if self.en_historial:
+            return 'La postulación ya está en el Historial.'
+        if self.estado not in estados.FINALES:
+            return 'Solo se archiva una postulación admisible, no admisible o anulada.'
+        return None
 
     def formulario(self, form_key):
         """The Form 2A / 2B of this postulación, or None if it wasn't started."""

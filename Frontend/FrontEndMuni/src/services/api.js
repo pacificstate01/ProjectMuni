@@ -130,6 +130,9 @@ export const adminAPI = {
   getPostulante: (id) => adminApi.get(`/postulantes/${id}/`),
   getPerfilRevisor: (inspectorId, page = 1) =>
     adminApi.get(`/auth/inspectors/${inspectorId}/perfil/`, { params: { page } }),
+  // Postulaciones a reviewer worked on; decision: admisible, no_admisible, requiere_subsanacion...
+  getPostulacionesRevisor: (inspectorId, { decision = "", page = 1 } = {}) =>
+    adminApi.get(`/auth/inspectors/${inspectorId}/postulaciones/`, { params: { page, ...(decision ? { decision } : {}) } }),
 
   // This matches the @api_view(['PATCH']) in your Django views
   toggleInspectorStatus: (inspectorId) =>
@@ -137,7 +140,13 @@ export const adminAPI = {
 
 
   // Concursos methods
-  getConcursos: () => adminApi.get("/concursos/").then((res) => res.data),
+  // ?archivado=false: main list; ?archivado=true: the Archivo
+  getConcursos: (params = {}) =>
+    adminApi.get(`/concursos/?${new URLSearchParams(params).toString()}`).then((res) => res.data),
+  archivarConcurso: (id) => adminApi.post(`/concursos/${id}/archivar/`).then((res) => res.data),
+  desarchivarConcurso: (id) => adminApi.post(`/concursos/${id}/desarchivar/`).then((res) => res.data),
+  archivarPostulacion: (id) => adminApi.post(`/postulaciones/${id}/archivar/`).then((res) => res.data),
+  desarchivarPostulacion: (id) => adminApi.post(`/postulaciones/${id}/desarchivar/`).then((res) => res.data),
   createConcurso: (concursoData) => adminApi.post("/concursos/", concursoData),
   updateConcurso: (id, concursoData) =>
     adminApi.patch(`/concursos/${id}/`, concursoData),
