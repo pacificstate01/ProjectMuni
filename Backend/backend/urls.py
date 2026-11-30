@@ -2,6 +2,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from .views import ConcursoViewSet, PostulacionViewSet, concursos_disponibles, admin_stats
 from .postulantes import lista_postulantes, detalle_postulante
+from .analitica_personas import analitica_postulantes, analitica_revisores
 from .analytics import (
     analytics_dashboard,
     postulaciones_por_concurso,
@@ -28,6 +29,8 @@ urlpatterns = [
     path('analytics/status/', status_distribution, name='analytics-status'),
     path('analytics/timeline/', timeline, name='analytics-timeline'),
     path('analytics/form-insights/', form_insights, name='analytics-form-insights'),
+    path('analytics/postulantes/', analitica_postulantes, name='analytics-postulantes'),
+    path('analytics/revisores/', analitica_revisores, name='analytics-revisores'),
     path('analytics/export/csv/', export_csv, name='analytics-export-csv'),
     path('analytics/export/excel/', export_excel, name='analytics-export-excel'),
 ]
