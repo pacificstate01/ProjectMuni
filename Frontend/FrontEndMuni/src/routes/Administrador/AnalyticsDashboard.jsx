@@ -9,6 +9,14 @@ import {
   Area, AreaChart,
 } from "recharts";
 import { formatFecha } from "../../utils/formHelpers";
+import AnaliticaPostulantes from "./analitica/AnaliticaPostulantes";
+import AnaliticaRevisores from "./analitica/AnaliticaRevisores";
+
+const VISTAS = [
+  { key: "general", label: "General" },
+  { key: "postulantes", label: "Postulantes" },
+  { key: "revisores", label: "Revisores" },
+];
 
 // Corporate / Municipal aligned modern palette
 const STATUS_COLORS = {
@@ -36,6 +44,10 @@ const AnalyticsDashboard = () => {
   const [filterFechaHasta, setFilterFechaHasta] = useState("");
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState(null);
+  const [vista, setVista] = useState("general");
+  // The analytics is only for the Inspector Jefe and the superadmin
+  const adminUser = JSON.parse(localStorage.getItem("admin_user") || "null");
+  const puedeVer = Boolean(adminUser?.is_superuser || adminUser?.can_create_admins);
 
   // Modal State
   const [modalState, setModalState] = useState({ open: false, title: '', estado: '' });
@@ -96,7 +108,7 @@ const AnalyticsDashboard = () => {
 
   // Add an effect to reload data when filters change
   useEffect(() => {
-    loadAllData();
+    if (puedeVer) loadAllData();
   }, [filterConcurso, filterYears, filterFechaDesde, filterFechaHasta]);
 
   const handleExportCSV = async () => {
@@ -169,6 +181,27 @@ const AnalyticsDashboard = () => {
   const availableYears = Array.from({ length: (currentYear + 2) - 2025 + 1 }, (_, i) => 2025 + i);
 
   const ESTADOS_OPCIONES = LISTA_ESTADOS.map((value) => ({ value, label: etiquetaEstado(value) }));
+
+  // Same filters for the three tabs
+  const filtros = {};
+  if (filterConcurso) filtros.concurso = filterConcurso;
+  if (filterYears.length > 0) filtros.years = filterYears.join(",");
+  if (filterFechaDesde) filtros.fecha_desde = filterFechaDesde;
+  if (filterFechaHasta) filtros.fecha_hasta = filterFechaHasta;
+
+  if (!puedeVer) {
+    return (
+      <div className="min-h-screen bg-gray-100 flex items-center justify-center p-6">
+        <div className="text-center max-w-sm bg-white border border-gray-200 rounded-xl p-8 shadow-sm">
+          <p className="text-gray-800 font-medium mb-1">Sin acceso a la analítica</p>
+          <p className="text-gray-500 text-sm mb-5">El Panel Analítico solo está disponible para el Inspector Jefe y el superadministrador.</p>
+          <button onClick={() => navigate("/admin/dashboard")} className="px-5 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded text-sm font-medium">
+            ← Volver al Panel
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -309,6 +342,27 @@ const AnalyticsDashboard = () => {
         </div>
 
 
+        {/* ── TABS: General | Postulantes | Revisores ── */}
+        <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 shadow-sm w-fit" role="tablist">
+          {VISTAS.map((v) => (
+            <button
+              key={v.key}
+              role="tab"
+              aria-selected={vista === v.key}
+              onClick={() => setVista(v.key)}
+              className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors ${
+                vista === v.key ? "bg-gray-800 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+
+        {vista === "postulantes" && <AnaliticaPostulantes params={filtros} />}
+        {vista === "revisores" && <AnaliticaRevisores params={filtros} />}
+
+        {vista === "general" && (<>
         {/* ── ROW 1: HERO DASHBOARD (Doughnut + KPIs) ── */}
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           
@@ -614,6 +668,7 @@ const AnalyticsDashboard = () => {
             </div>
           </div>
         )}
+        </>)}
       </div>
 
       {/* ── MODAL: DETALLE DE ESTADOS ── */}

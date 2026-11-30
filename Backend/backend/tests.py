@@ -1511,6 +1511,8 @@ class ColumnasPromovidasTestCase(TestCase):
             vecino = User.objects.create_user(username=f'vx{n}', email=f'vx{n}@example.com', password='x', rut=f'77{n}')
             postulacion, _ = Postulacion.iniciar(vecino, concurso)
             Postulacion.objects.filter(pk=postulacion.pk).update(fecha_creacion=fecha)
+        self.inspector.can_create_admins = True  # the analytics is only for the Inspector Jefe
+        self.inspector.save()
         self.client.force_authenticate(self.inspector)
         for filtros, esperado in (
             ({}, 3), ({'fecha_desde': '2099-01-01'}, 0), ({'fecha_hasta': '2025-03-10'}, 1),
@@ -1538,6 +1540,8 @@ class ColumnasPromovidasTestCase(TestCase):
         data = self.client.get('/api/postulaciones/', {'search': 'inexistente'}).data
         self.assertEqual(data.get('results', data), [])
 
+        self.inspector.can_create_admins = True  # the analytics is only for the Inspector Jefe
+        self.inspector.save()
         contenido = self.client.get('/api/analytics/export/csv/').content.decode('utf-8')
         filas = list(csv.DictReader(io.StringIO(contenido)))
         self.assertEqual(filas[0]['Institución'], 'Club Deportivo Arica')
@@ -2045,3 +2049,100 @@ class GestionPostulantesTestCase(TestCase):
                                               is_superuser=True)
         self.client.force_authenticate(superadmin)
         self.assertEqual(self.client.get('/api/postulantes/').status_code, 200)
+
+
+class AnaliticaPorPersonaTestCase(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        from backend.models import HistorialEstado
+        self.client = APIClient()
+        self.jefe = User.objects.create_user(username='jefe', email='jefe@example.com', password='x', rut='1',
+                                             is_inspector=True, can_create_admins=True)
+        self.rita = User.objects.create_user(username='rita', email='rita@example.com', password='x', rut='2',
+                                             is_inspector=True, primer_nombre='Rita', primer_apellido='Rojas')
+        self.raul = User.objects.create_user(username='raul', email='raul@example.com', password='x', rut='3',
+                                             is_inspector=True, primer_nombre='Raúl', primer_apellido='Ríos',
+                                             is_active=False)  # disabled: still counted
+        self.ana = User.objects.create_user(username='ana', email='ana@example.com', password='x',
+                                            primer_nombre='Ana', primer_apellido='Soto')
+        self.beto = User.objects.create_user(username='beto', email='beto@example.com', password='x',
+                                             primer_nombre='Beto', primer_apellido='Paz')
+        concursos = [Concurso.objects.create(nombre=f'C{i}', descripcion='d', estado='activo') for i in range(3)]
+        t0 = timezone.now() - timezone.timedelta(days=5)
+
+        def historia(p, *pasos):  # (from, to, who, hours after t0)
+            for de, a, quien, horas in pasos:
+                HistorialEstado.objects.create(postulacion=p, estado_anterior=de, estado_nuevo=a, usuario=quien,
+                                               fecha=t0 + timezone.timedelta(hours=horas))
+
+        E, R, S, A, N = estados.ENVIADA, estados.EN_REVISION, estados.REQUIERE_SUBSANACION, estados.ADMISIBLE, \
+            estados.NO_ADMISIBLE
+        # Ana: 2 admisibles (one after a subsanación) and 1 no admisible
+        p1 = crear_postulacion(self.ana, concursos[0], estado=A, fecha_envio=t0)[0]
+        historia(p1, (E, R, self.rita, 0), (R, S, self.rita, 2), (S, E, self.ana, 10), (E, R, self.rita, 20),
+                 (R, A, self.rita, 24))
+        p2 = crear_postulacion(self.ana, concursos[1], estado=A, fecha_envio=t0)[0]
+        historia(p2, (E, R, self.rita, 0), (R, A, self.rita, 6))
+        p3 = crear_postulacion(self.ana, concursos[2], estado=N, fecha_envio=t0)[0]
+        historia(p3, (E, R, self.raul, 0), (R, N, self.raul, 1))
+        # Beto: 1 no admisible and a draft
+        p4 = crear_postulacion(self.beto, concursos[0], estado=N, fecha_envio=t0)[0]
+        historia(p4, (E, R, self.raul, 0), (R, N, self.raul, 3))
+        crear_postulacion(self.beto, concursos[1])
+
+    def test_ranking_de_postulantes(self):
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get('/api/analytics/postulantes/').data
+        self.assertEqual((data['resumen']['postulantes'], data['resumen']['postulantes_con_envios']), (2, 2))
+        r = data['resumen']
+        self.assertEqual((r['admisibles'], r['no_admisibles'], r['subsanaciones']), (2, 2, 1))
+        d = data['destacados']
+        self.assertEqual((d['mas_admisibles']['nombre'], d['mas_admisibles']['admisibles']), ('Ana Soto', 2))
+        self.assertEqual(d['mas_subsanaciones']['nombre'], 'Ana Soto')
+        r = data['rankings']
+        self.assertEqual([f['nombre'] for f in r['mas_enviadas']], ['Ana Soto', 'Beto Paz'])
+        self.assertEqual([(f['nombre'], f['admisibles']) for f in r['mas_admisibles']], [('Ana Soto', 2)])
+        self.assertEqual([(f['nombre'], f['no_admisibles']) for f in r['mas_no_admisibles']],
+                         [('Ana Soto', 1), ('Beto Paz', 1)])
+        self.assertEqual([(f['nombre'], f['subsanaciones']) for f in r['mas_subsanaciones']], [('Ana Soto', 1)])
+        beto = next(f for f in data['postulantes'] if f['nombre'] == 'Beto Paz')
+        self.assertEqual((beto['total'], beto['enviadas'], beto['no_admisibles']), (2, 1, 1))
+        # The table puts the most admisibles first
+        self.assertEqual([f['nombre'] for f in data['postulantes']], ['Ana Soto', 'Beto Paz'])
+        # The filters apply: only concurso C0
+        concurso = Concurso.objects.get(nombre='C0')
+        data = self.client.get('/api/analytics/postulantes/', {'concurso': concurso.id}).data
+        self.assertEqual(sorted((f['nombre'], f['enviadas']) for f in data['postulantes']),
+                         [('Ana Soto', 1), ('Beto Paz', 1)])
+
+    def test_ranking_y_tiempos_de_revisores(self):
+        self.client.force_authenticate(self.jefe)
+        data = self.client.get('/api/analytics/revisores/').data
+        filas = {f['nombre']: f for f in data['revisores']}
+        rita, raul = filas['Rita Rojas'], filas['Raúl Ríos']
+        self.assertEqual((rita['admisibles'], rita['no_admisibles'], rita['subsanaciones'], rita['revisiones_iniciadas']),
+                         (2, 0, 1, 3))
+        self.assertEqual((raul['no_admisibles'], raul['tasa_rechazo'], raul['is_active']), (2, 100.0, False))
+        # Rita: 2 h (subsanación), 4 h (from the second review to admisible), 6 h -> average 4, median 4
+        self.assertEqual((rita['horas_promedio'], rita['horas_mediana'], rita['decisiones_medidas']), (4.0, 4.0, 3))
+        self.assertEqual(raul['horas_promedio'], 2.0)  # 1 h and 3 h
+        d = data['destacados']
+        self.assertEqual((d['mas_admite']['nombre'], d['mas_rechaza']['nombre'], d['mas_rapido']['nombre']),
+                         ('Rita Rojas', 'Raúl Ríos', 'Raúl Ríos'))
+        self.assertEqual(data['resumen']['decisiones'], 4)
+
+    def test_solo_inspector_jefe_y_superadmin(self):
+        rutas = ['/api/analytics/postulantes/', '/api/analytics/revisores/', '/api/analytics/dashboard/',
+                 '/api/analytics/export/csv/']
+        for quien in (self.rita, self.ana):
+            self.client.force_authenticate(quien)
+            for ruta in rutas:
+                with self.subTest(quien=quien.username, ruta=ruta):
+                    self.assertEqual(self.client.get(ruta).status_code, 403)
+        superadmin = User.objects.create_user(username='s', email='s@example.com', password='x', rut='9',
+                                              is_superuser=True)
+        for quien in (self.jefe, superadmin):
+            self.client.force_authenticate(quien)
+            for ruta in rutas:
+                with self.subTest(quien=quien.username, ruta=ruta):
+                    self.assertEqual(self.client.get(ruta).status_code, 200)

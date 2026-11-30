@@ -25,14 +25,12 @@ User = get_user_model()
 logger = logging.getLogger(__name__)
 
 
-def _is_admin(user):
-    """Check if user has admin/inspector privileges."""
-    return (
-        user.is_superuser
-        or user.is_staff
-        or user.is_inspector
-        or user.can_create_admins
-    )
+NO_AUTORIZADO = {'error': 'La analítica solo está disponible para el Inspector Jefe y el superadministrador.'}
+
+
+def _puede_ver_analitica(user):
+    """The analytics (and its exports) are only for the Inspector Jefe and the superadmin."""
+    return user.is_superuser or (user.is_inspector and user.can_create_admins)
 
 
 def _celda(value):
@@ -91,8 +89,8 @@ def analytics_dashboard(request):
     """
     Returns all KPIs in a single call for the analytics dashboard.
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     now = timezone.now()
     thirty_days_ago = now - timedelta(days=30)
@@ -164,8 +162,8 @@ def postulaciones_por_concurso(request):
     Returns postulacion counts grouped by concurso and status.
     Used for the stacked bar chart.
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     base_qs = _filter_postulaciones(Postulacion.objects.all(), request)
     concursos = base_qs.values('concurso__id', 'concurso__nombre').annotate(
@@ -204,8 +202,8 @@ def status_distribution(request):
     Returns overall status distribution across all postulaciones.
     Used for the donut/pie chart.
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     base_qs = _filter_postulaciones(Postulacion.objects.all(), request)
     distribution = base_qs.values('estado').annotate(
@@ -231,8 +229,8 @@ def timeline(request):
     Returns postulacion submissions grouped by month.
     Used for the line/area chart.
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     # Get submissions over time (by month) — limited to last 12 months
     twelve_months_ago = timezone.now() - timedelta(days=365)
@@ -268,8 +266,8 @@ def form_insights(request):
     - Account type distribution
     - Subsanación frequency by form type
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     # Top institutions: promoted column Postulacion.nombre_institucion (not the JSON)
     institutions_qs = (
@@ -359,8 +357,8 @@ def export_csv(request):
     Export postulaciones as a CSV file.
     Optional query params: ?concurso=ID&estados=A,B&years=2026&fecha_desde=YYYY-MM-DD&fecha_hasta=YYYY-MM-DD
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     # Same filters as the dashboard, so the file matches what is on screen
     queryset = _filter_postulaciones(Postulacion.objects.select_related('usuario', 'concurso'), request)
@@ -414,8 +412,8 @@ def export_excel(request):
     Export postulaciones as an Excel (XLSX) file with styled headers.
     Optional query params: ?concurso=ID&estados=A,B&years=2026&fecha_desde=YYYY-MM-DD&fecha_hasta=YYYY-MM-DD
     """
-    if not _is_admin(request.user):
-        return Response({'error': 'No autorizado'}, status=403)
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
 
     try:
         from openpyxl import Workbook
