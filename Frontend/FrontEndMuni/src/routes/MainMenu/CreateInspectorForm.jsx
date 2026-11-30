@@ -502,14 +502,14 @@ const CreateInspectorForm = () => {
                 type="button"
                 onClick={onCancel}
                 disabled={loading}
-                className="bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn btn-secundario btn-grande"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={loading}
-                className="text-white bg-blue-600 hover:bg-blue-700 focus:ring-4 focus:outline-none focus:ring-blue-300 font-semibold rounded-lg text-sm px-6 py-2.5 transition-colors duration-200 shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+                className="btn btn-primario btn-grande flex items-center"
               >
                 {loading ? (
                   <div className="flex items-center">

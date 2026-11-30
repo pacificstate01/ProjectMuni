@@ -298,6 +298,63 @@ def inspector_perfil(request, inspector_id):
     })
 
 
+# What a reviewer did with a postulación, as the cards of their profile filter it
+DECISIONES_REVISOR = ('en_revision', 'admisible', 'no_admisible', 'requiere_subsanacion', 'anulada')
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def inspector_postulaciones(request, inspector_id):
+    """
+    The postulaciones a reviewer worked on, the most recent first (?page=). With
+    ?decision=admisible (or en_revision, no_admisible, requiere_subsanacion,
+    anulada) only those where this reviewer made that change. Each row has what
+    the reviewer did last and the postulación's current state.
+    """
+    from django.db.models import Max
+    from rest_framework.pagination import PageNumberPagination
+    from backend import estados
+    from backend.models import HistorialEstado, Postulacion
+
+    if not (request.user.is_superuser or (request.user.is_inspector and request.user.can_create_admins)):
+        return Response({'error': 'No tiene permisos para ver el perfil de los revisores.'},
+                        status=status.HTTP_403_FORBIDDEN)
+    revisor = get_object_or_404(CustomUser, pk=inspector_id, is_inspector=True)
+    decision = request.query_params.get('decision') or ''
+    if decision and decision not in DECISIONES_REVISOR:
+        return Response({'error': 'Filtro no válido.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    cambios = HistorialEstado.objects.filter(usuario=revisor)
+    if decision:
+        cambios = cambios.filter(estado_nuevo=decision)
+    por_postulacion = list(cambios.order_by().values('postulacion').annotate(ultima=Max('fecha')).order_by('-ultima'))
+
+    paginador = PageNumberPagination()
+    paginador.page_size = 20
+    pagina = paginador.paginate_queryset(por_postulacion, request)
+    ids = [fila['postulacion'] for fila in pagina]
+    postulaciones = Postulacion.objects.select_related('usuario', 'concurso').in_bulk(ids)
+    ultimo_cambio = {}
+    for h in cambios.filter(postulacion_id__in=ids).order_by('fecha', 'id'):
+        ultimo_cambio[h.postulacion_id] = h  # the last one wins
+    filas = []
+    for pid in ids:
+        p, h = postulaciones[pid], ultimo_cambio[pid]
+        filas.append({
+            'postulacion_id': p.id,
+            'folio': p.codigo_folio,
+            'postulante': p.nombre_institucion or _nombre(p.usuario),
+            'concurso': p.concurso.nombre,
+            'accion': h.estado_nuevo,
+            'accion_label': estados.ETIQUETAS.get(h.estado_nuevo, h.estado_nuevo),
+            'fecha_accion': h.fecha,
+            'motivo': h.motivo,
+            'estado_actual': p.estado,
+            'estado_actual_label': p.etiqueta_estado,  # tells apart "no admisible por plazo vencido"
+        })
+    return paginador.get_paginated_response(filas)
+
+
 import logging
 logger = logging.getLogger(__name__)
 

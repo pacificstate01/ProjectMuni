@@ -1,6 +1,15 @@
 @import "tailwindcss";
 @import "flowbite/src/themes/default";
 
+/* Tailwind v4 compatibility (the app was built on Tailwind v3 defaults): borders are
+   light gray unless a color is given, and buttons show the hand cursor. */
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200, currentColor); }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--color-blue-600); }
+}
+
 :root {
   font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
@@ -16,30 +25,24 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
-}
+/* Base styles in the base layer, so Tailwind classes (text size, colors) always win over them */
+@layer base {
+  a {
+    font-weight: 500;
+    color: inherit;
+    text-decoration: inherit;
+  }
 
-a:hover {
-  color: #535bf2;
-}
+  body {
+    margin: 0;
+    min-width: 320px;
+    min-height: 100vh;
+  }
 
-body {
-  margin: 0;
-  min-width: 320px;
-  min-height: 100vh;
-}
-
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
-}
-
-button {
-  font-family: inherit;
-  cursor: pointer;
+  button {
+    font-family: inherit;
+    cursor: pointer;
+  }
 }
 
 .category-content {
@@ -73,4 +76,51 @@ select {
 .campo-bloqueado [class*="cursor-pointer"] {
   cursor: not-allowed !important;
   pointer-events: none;
+}
+
+/* ==========================================================================
+   Botones: un solo diseño en todo el sistema, cuatro tipos.
+     .btn .btn-primario    acción principal de la pantalla (azul)
+     .btn .btn-secundario  volver, ver, cancelar y acciones de apoyo (blanco con borde)
+     .btn .btn-peligro     eliminar, anular, rechazar (rojo)
+     .btn-enlace           acción pequeña dentro de un texto o una tarjeta (texto azul)
+   .btn-exito (verde) solo para "Declarar admisible". Tamaños: .btn-grande / .btn-chico.
+   Pestañas y selectores: .pestanas > .pestana (+ .pestana-activa la elegida).
+   ========================================================================== */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold leading-5
+      transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500
+      focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-grande { @apply px-6 py-2.5 text-base; }
+  .btn-chico { @apply px-3 py-1.5 text-xs; }
+  .btn-primario { @apply bg-blue-600 text-white shadow-sm hover:bg-blue-700 disabled:hover:bg-blue-600; }
+  .btn-secundario {
+    @apply border border-gray-300 bg-white text-gray-700 shadow-sm hover:bg-gray-50 hover:text-gray-900
+      disabled:hover:bg-white;
+  }
+  .btn-peligro { @apply bg-red-600 text-white shadow-sm hover:bg-red-700 disabled:hover:bg-red-600; }
+  .btn-exito { @apply bg-green-600 text-white shadow-sm hover:bg-green-700 disabled:hover:bg-green-600; }
+  /* A review already opened and not decided yet: continue it */
+  .btn-continuar { @apply bg-purple-600 text-white shadow-sm hover:bg-purple-700 disabled:hover:bg-purple-600; }
+  /* The last step of a finished concurso or postulación: archive it (stands out on purpose) */
+  .btn-archivar {
+    @apply bg-amber-500 text-white shadow-md ring-2 ring-amber-200 hover:bg-amber-600 hover:ring-amber-300
+      disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none disabled:ring-0;
+  }
+  .btn-enlace {
+    @apply inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:text-blue-900 hover:underline
+      disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline;
+  }
+
+  /* Small destructive action (remove a row or a file): still a link, in red */
+  .btn-enlace-peligro { @apply text-red-600 hover:text-red-800; }
+
+  .pestanas { @apply inline-flex flex-wrap items-center gap-1 rounded-lg bg-gray-100 p-1; }
+  .pestana {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-md px-4 py-1.5 text-sm font-semibold text-gray-600
+      transition-colors hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .pestana-activa { @apply bg-white text-blue-700 shadow-sm hover:text-blue-700; }
 }

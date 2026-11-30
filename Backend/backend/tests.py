@@ -1,7 +1,7 @@
 from django.test import TestCase, TransactionTestCase
 from django.utils import timezone
 from django.contrib.auth import get_user_model
-from backend.models import Concurso, Postulacion
+from backend.models import Concurso, HistorialEstado, Postulacion
 from backend import estados
 
 User = get_user_model()
@@ -907,6 +907,20 @@ class ReglasForm2ATestCase(TestCase):
             self.assertIn('bancos fiscalizados por la CMF',
                           ' '.join(errores_form2a(self._datos(paso1_data={'banco': antiguo}))), antiguo)
 
+    def test_entidad_que_otorga_la_personalidad_juridica(self):
+        from subvencion.esquemas import errores_paso
+        from subvencion.reglas import ENTIDADES_DECRETO, errores_form2a
+        self.assertEqual(len(ENTIDADES_DECRETO), 7)
+        for entidad in ('Municipalidad', 'Registro Civil', 'IND', 'Conadi', 'Ministerio de Justicia',
+                        'Ministerio de Economía', 'Dirección del Trabajo'):
+            self.assertEqual(errores_form2a(self._datos(paso1_data={'entidad_decreto': entidad})), [], entidad)
+            self.assertFalse(errores_paso('form2a', 'paso1', {'entidad_decreto': entidad}), entidad)
+        # "Otro" (with its free text) still loads in a saved draft, but the form can't be sent with it
+        antiguo = {'entidad_decreto': 'Otro', 'entidad_decreto_otro': 'Una entidad'}
+        self.assertFalse(errores_paso('form2a', 'paso1', antiguo))
+        self.assertIn('entidad que otorgó la personalidad jurídica',
+                      ' '.join(errores_form2a(self._datos(paso1_data=antiguo))))
+
     def test_directiva_con_presidente_tesorero_y_secretario(self):
         from subvencion.reglas import errores_form2a
         solo_presidente = self._datos(paso1_data={'directiva': _directiva()[:1]})
@@ -1185,7 +1199,6 @@ class MaquinaDeEstadosTestCase(TestCase):
             (e.REQUIERE_SUBSANACION, e.NO_ADMISIBLE, V),
             (e.BORRADOR, e.ANULADA, M),
             (e.ENVIADA, e.ANULADA, M),
-            (e.REQUIERE_SUBSANACION, e.ANULADA, M),
         }
         todos = [valor for valor, _ in e.ESTADOS_POSTULACION]
         origenes = [valor for valor, _ in e.ORIGENES]
@@ -1265,7 +1278,11 @@ class MaquinaDeEstadosTestCase(TestCase):
         fila = self.postulacion.historial.last()
         self.assertIsNone(fila.usuario)
         self.assertEqual(fila.origen, estados.ORIGEN_SISTEMA_VENCIMIENTO)
-        self.assertIn('[SISTEMA]', self.postulacion.comentarios_admin)
+        self.assertTrue(self.postulacion.comentarios_admin.startswith(Postulacion.MOTIVO_VENCIMIENTO))
+        self.assertTrue(self.postulacion.vencida_por_plazo)
+        self.client.force_authenticate(self.inspector)
+        r = self.client.get(f'/api/postulaciones/{self.postulacion.id}/')
+        self.assertTrue(r.data['vencida_por_plazo'])
 
     def test_iniciar_registra_la_creacion(self):
         nueva = Concurso.objects.create(
@@ -1998,6 +2015,22 @@ class PerfilRevisorTestCase(TestCase):
         self.assertEqual(movimientos['results'][0]['folio'], self.postulaciones[3].codigo_folio)
         self.assertEqual(movimientos['results'][0]['estado_nuevo_label'], 'No admisible')
 
+    def test_postulaciones_revisadas_con_filtro_por_decision(self):
+        url = f'/api/auth/inspectors/{self.revisor.id}/postulaciones/'
+        self.client.force_authenticate(self.jefe)
+        todas = self.client.get(url).data
+        # The 4 postulaciones this reviewer worked on (not the other reviewer's), the most recent first
+        self.assertEqual(todas['count'], 4)
+        self.assertEqual([f['postulacion_id'] for f in todas['results']], [p.id for p in self.postulaciones[3::-1]])
+        self.assertEqual((todas['results'][0]['accion_label'], todas['results'][0]['motivo']), ('No admisible', 'm3'))
+        admisibles = self.client.get(url, {'decision': 'admisible'}).data
+        self.assertEqual([f['postulacion_id'] for f in admisibles['results']], [self.postulaciones[2].id])
+        self.assertEqual(admisibles['results'][0]['estado_actual_label'], 'Enviada')
+        self.assertEqual(self.client.get(url, {'decision': 'anulada'}).data['count'], 0)
+        self.assertEqual(self.client.get(url, {'decision': 'otra'}).status_code, 400)
+        self.client.force_authenticate(self.otro)
+        self.assertEqual(self.client.get(url).status_code, 403)
+
     def test_un_revisor_deshabilitado_conserva_su_historial(self):
         self.revisor.is_active = False
         self.revisor.save()
@@ -2187,3 +2220,194 @@ class AnaliticaPorPersonaTestCase(TestCase):
             for ruta in rutas:
                 with self.subTest(quien=quien.username, ruta=ruta):
                     self.assertEqual(self.client.get(ruta).status_code, 200)
+
+
+class ArchivoConcursosTestCase(TestCase):
+    def setUp(self):
+        from datetime import datetime
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.jefe = User.objects.create_user(username='jefe', email='jefe@example.com', password='x', rut='1',
+                                             is_inspector=True, can_create_admins=True)
+        self.revisor = User.objects.create_user(username='rev', email='rev@example.com', password='x', rut='2',
+                                                is_inspector=True)
+        self.ana = User.objects.create_user(username='ana', email='ana@example.com', password='x')
+        self.beto = User.objects.create_user(username='beto', email='beto@example.com', password='x')
+        self.carla = User.objects.create_user(username='carla', email='carla@example.com', password='x')
+        apertura = timezone.make_aware(datetime(2025, 3, 1, 9, 0))
+        self.c2025 = Concurso.objects.create(nombre='Fondo 2025', descripcion='d', estado='finalizado',
+                                             fecha_apertura=apertura, fecha_cierre=apertura + timezone.timedelta(days=60))
+        self.c2026 = Concurso.objects.create(nombre='Fondo 2026', descripcion='d', estado='activo')
+        self.admisible = crear_postulacion(self.ana, self.c2025, estado=estados.ADMISIBLE)[0]
+        self.pendiente = crear_postulacion(self.beto, self.c2025, estado=estados.EN_REVISION)[0]
+        crear_postulacion(self.carla, self.c2025)  # a draft never sent: doesn't block
+        self.vigente = crear_postulacion(self.ana, self.c2026, estado=estados.ENVIADA)[0]
+
+    def _resolver_pendiente(self):
+        Postulacion.objects.filter(pk=self.pendiente.pk).update(
+            estado=estados.NO_ADMISIBLE, evaluado_por=self.revisor, fecha_evaluacion=timezone.now())
+
+    def _archivar(self, concurso, quien=None):
+        self.client.force_authenticate(quien or self.jefe)
+        return self.client.post(f'/api/concursos/{concurso.id}/archivar/')
+
+    def test_solo_se_archiva_un_concurso_terminado_y_con_todo_resuelto(self):
+        r = self._archivar(self.c2026)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('finalizado o cancelado', r.data['error'])
+        r = self._archivar(self.c2025)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('1 postulación sin resultado', r.data['error'])
+        lista = {c['id']: c for c in self.client.get('/api/concursos/').data['results']}
+        self.assertEqual(lista[self.c2025.id]['postulaciones_sin_resultado'], 1)
+        self._resolver_pendiente()
+        r = self._archivar(self.c2025)
+        self.assertEqual(r.status_code, 200)
+        self.c2025.refresh_from_db()
+        self.assertTrue(self.c2025.archivado)
+        self.assertEqual(self.c2025.archivado_por, self.jefe)
+        self.assertIsNotNone(self.c2025.fecha_archivado)
+        self.assertEqual((r.data['anio'], r.data['archivado']), (2025, True))
+        self.assertEqual(self._archivar(self.c2025).status_code, 409)  # already archived
+
+    def test_solo_el_jefe_archiva_y_desarchiva(self):
+        self._resolver_pendiente()
+        self.assertEqual(self._archivar(self.c2025, self.revisor).status_code, 403)
+        self.assertEqual(self._archivar(self.c2025).status_code, 200)
+        self.client.force_authenticate(self.revisor)
+        self.assertEqual(self.client.post(f'/api/concursos/{self.c2025.id}/desarchivar/').status_code, 403)
+        self.client.force_authenticate(self.jefe)
+        r = self.client.post(f'/api/concursos/{self.c2025.id}/desarchivar/')
+        self.assertEqual(r.status_code, 200)
+        self.c2025.refresh_from_db()
+        self.assertEqual((self.c2025.archivado, self.c2025.archivado_por, self.c2025.fecha_archivado),
+                         (False, None, None))
+        # Archiving can't be done by editing the concurso
+        self.client.patch(f'/api/concursos/{self.c2026.id}/', {'archivado': True}, format='json')
+        self.c2026.refresh_from_db()
+        self.assertFalse(self.c2026.archivado)
+
+    def test_bandeja_principal_y_archivo_por_anio(self):
+        self._resolver_pendiente()
+        self._archivar(self.c2025)
+        self.client.force_authenticate(self.revisor)
+        ids = lambda r: {x['id'] for x in r.data['results']}
+        self.assertEqual(ids(self.client.get('/api/concursos/', {'archivado': 'false'})), {self.c2026.id})
+        self.assertEqual(ids(self.client.get('/api/concursos/', {'archivado': 'true'})), {self.c2025.id})
+        self.assertEqual(ids(self.client.get('/api/postulaciones/', {'archivada': 'false'})), {self.vigente.id})
+        archivo = self.client.get('/api/postulaciones/', {'archivada': 'true', 'anio': 2025})
+        self.assertEqual(ids(archivo), {self.admisible.id, self.pendiente.id})
+        self.assertEqual(archivo.data['conteo_estados'], {estados.ADMISIBLE: 1, estados.NO_ADMISIBLE: 1})
+        self.assertEqual(ids(self.client.get('/api/postulaciones/', {'archivada': 'true', 'anio': 2024})), set())
+
+    def test_el_postulante_ve_sus_postulaciones_archivadas(self):
+        self._resolver_pendiente()
+        self._archivar(self.c2025)
+        self.client.force_authenticate(self.ana)
+        mias = {x['id']: x for x in self.client.get('/api/postulaciones/').data['results']}
+        self.assertEqual((mias[self.admisible.id]['concurso_archivado'], mias[self.admisible.id]['concurso_anio']),
+                         (True, 2025))
+        self.assertFalse(mias[self.vigente.id]['concurso_archivado'])
+        # And can still open the archived concurso to read what was sent
+        self.assertEqual(self.client.get(f'/api/concursos/{self.c2025.id}/').status_code, 200)
+
+    def test_archivar_una_postulacion_con_resultado_final(self):
+        lista = lambda **f: {x['id'] for x in self.client.get('/api/postulaciones/', f).data['results']}
+        resuelta = crear_postulacion(self.beto, self.c2026, estado=estados.ADMISIBLE)[0]
+        url = lambda p, accion='archivar': f'/api/postulaciones/{p.id}/{accion}/'
+        self.client.force_authenticate(self.revisor)
+        self.assertEqual(self.client.post(url(resuelta)).status_code, 403)
+        self.client.force_authenticate(self.jefe)
+        # Only a final result (admisible, no admisible, anulada) can be archived
+        r = self.client.post(url(self.vigente))
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('admisible, no admisible o anulada', r.data['error'])
+        r = self.client.post(url(resuelta))
+        self.assertEqual((r.status_code, r.data['archivada'], r.data['en_historial']), (200, True, True))
+        # Out of the current ones, into the Historial (with its concurso's year)
+        self.assertNotIn(resuelta.id, lista(archivada='false'))
+        historial = self.client.get('/api/postulaciones/', {'archivada': 'true'}).data
+        self.assertIn(resuelta.id, {x['id'] for x in historial['results']})
+        self.assertIn(self.c2026.anio, historial['anios'])
+        self.assertNotIn(resuelta.id, lista(archivada='true', concurso_archivado='true'))
+        self.assertEqual(self.client.post(url(resuelta)).status_code, 409)  # already archived
+        # The applicant sees it in their Historial too
+        self.client.force_authenticate(self.beto)
+        mias = {x['id']: x for x in self.client.get('/api/postulaciones/').data['results']}
+        self.assertTrue(mias[resuelta.id]['en_historial'])
+        # Back to the current ones
+        self.client.force_authenticate(self.jefe)
+        self.assertEqual(self.client.post(url(resuelta, 'desarchivar')).status_code, 200)
+        self.assertIn(resuelta.id, lista(archivada='false'))
+
+    def test_una_postulacion_archivada_con_su_concurso_se_desarchiva_con_el_concurso(self):
+        self._resolver_pendiente()
+        self._archivar(self.c2025)
+        r = self.client.post(f'/api/postulaciones/{self.admisible.id}/desarchivar/')
+        self.assertEqual(r.status_code, 409)
+        self.assertIn('desarchive el concurso', r.data['error'])
+
+
+class DemoVencerSubsanacionTestCase(TestCase):
+    """Demo tool: only exists with DEMO_SIMULACIONES=True and only for the Inspector Jefe / superadmin."""
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.client = APIClient()
+        self.jefe = User.objects.create_user(username='jefe', email='jefe@example.com', password='x', rut='1',
+                                             is_inspector=True, can_create_admins=True)
+        self.revisor = User.objects.create_user(username='rev', email='rev@example.com', password='x', rut='2',
+                                                is_inspector=True)
+        concurso = Concurso.objects.create(nombre='Fondo X', descripcion='d', estado='activo')
+        vecino = User.objects.create_user(username='v', email='v@example.com', password='x')
+        self.p = crear_postulacion(vecino, concurso, estado=estados.REQUIERE_SUBSANACION,
+                                   fecha_subsanacion=timezone.now() - timezone.timedelta(days=2))[0]
+        self.url = '/api/demo/vencer-subsanacion/'
+
+    def test_simulacion_mantiene_el_historial_en_orden(self):
+        from django.test import override_settings
+        from backend.demo import retroceder_subsanacion
+        ahora = timezone.now()
+        HistorialEstado.objects.filter(postulacion=self.p).delete()
+        Postulacion.objects.filter(pk=self.p.pk).update(fecha_creacion=ahora - timezone.timedelta(days=4),
+                                                        fecha_envio=ahora - timezone.timedelta(days=3))
+        for dias, anterior, nuevo in [(4, '', estados.BORRADOR), (3, estados.BORRADOR, estados.ENVIADA),
+                                      (2.5, estados.ENVIADA, estados.EN_REVISION),
+                                      (2, estados.EN_REVISION, estados.REQUIERE_SUBSANACION)]:
+            HistorialEstado.objects.create(postulacion=self.p, estado_anterior=anterior, estado_nuevo=nuevo,
+                                           fecha=ahora - timezone.timedelta(days=dias))
+        self.p.refresh_from_db()
+        retroceder_subsanacion(self.p)
+        filas = list(self.p.historial.order_by('id'))
+        self.assertEqual([h.fecha for h in filas], sorted(h.fecha for h in filas))
+        self.p.refresh_from_db()
+        self.assertLessEqual(self.p.fecha_limite_subsanacion, timezone.now())
+        self.assertLessEqual(self.p.fecha_creacion, self.p.fecha_envio)
+        with override_settings(DEMO_SIMULACIONES=True):
+            self.client.force_authenticate(self.jefe)
+            self.assertEqual(self.client.post(self.url).status_code, 200)
+        filas = list(self.p.historial.order_by('id'))
+        self.assertEqual([h.fecha for h in filas], sorted(h.fecha for h in filas))
+
+    def test_apagado_no_existe(self):
+        self.client.force_authenticate(self.jefe)
+        self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.estado, estados.REQUIERE_SUBSANACION)
+
+    def test_encendido_vence_la_subsanacion_con_el_proceso_automatico(self):
+        from django.test import override_settings
+        with override_settings(DEMO_SIMULACIONES=True):
+            self.client.force_authenticate(self.revisor)
+            self.assertEqual(self.client.post(self.url).status_code, 403)
+            self.client.force_authenticate(self.jefe)
+            r = self.client.post(self.url, {'folio': self.p.codigo_folio}, format='json')
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.data['estado'], 'No admisible')
+            self.assertIn('plazo vencido', r.data['motivo'])
+            self.assertIn('no un revisor', r.data['motivo'])
+            # Nothing left to expire
+            self.assertEqual(self.client.post(self.url).status_code, 404)
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.estado, estados.NO_ADMISIBLE)
+        self.assertEqual(self.p.historial.last().origen, estados.ORIGEN_SISTEMA_VENCIMIENTO)

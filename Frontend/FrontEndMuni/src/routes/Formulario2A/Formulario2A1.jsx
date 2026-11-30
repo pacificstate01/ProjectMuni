@@ -4,6 +4,7 @@ import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
 import CampoFecha from "../../components/forms/CampoFecha";
 import { BANCOS, BANCOS_ANTIGUOS, esBancoValido } from "../../constants/bancos";
+import { ENTIDADES_DECRETO, ENTIDADES_ANTIGUAS, esEntidadValida } from "../../constants/entidadesDecreto";
 import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, soloCodigo, soloCuenta, sinEspacios } from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 
@@ -151,7 +152,6 @@ const Formulario2A1 = () => {
   const FILTROS = {
     numero_decreto: soloCodigo,
     certificado_numero: soloCodigo,
-    entidad_decreto_otro: soloLetras,
     numero_cuenta: soloCuenta,
     correo: sinEspacios,
     correo_confirmacion: sinEspacios,
@@ -299,9 +299,9 @@ const Formulario2A1 = () => {
       }
     });
 
-    // Entidad decreto "Otro" validation
-    if (localFormData.entidad_decreto === 'Otro' && !localFormData.entidad_decreto_otro?.trim()) {
-      newErrors.entidad_decreto_otro = "Indique la entidad";
+    // Only the bodies that grant legal personality in Chile (a value saved before must be replaced)
+    if (localFormData.entidad_decreto && !esEntidadValida(localFormData.entidad_decreto)) {
+      newErrors.entidad_decreto = "Seleccione la entidad de la lista";
     }
 
     // Email validation
@@ -396,40 +396,31 @@ const Formulario2A1 = () => {
           <label className="block text-sm font-medium text-gray-700">
             2.1 Entidad que otorga el decreto:<Obligatorio />
           </label>
-          <div className="flex flex-wrap gap-4">
-            {["Registro Civil", "IND", "Conadi", "Otro"].map((opt) => (
-              <label key={opt} className="flex items-center space-x-2 cursor-pointer">
-                <input
-                  type="radio"
-                  name="entidad_decreto"
-                  checked={localFormData.entidad_decreto === opt}
-                  onChange={() => {
-                    handleInputChange("entidad_decreto", opt);
-                    if (opt !== "Otro") handleInputChange("entidad_decreto_otro", "");
-                  }}
-                  className="w-4 h-4 text-blue-600 focus:ring-blue-500"
-                />
-                <span className="text-sm text-gray-700">{opt === "Otro" ? "Otro (indique)" : opt}</span>
-              </label>
+          <select
+            value={localFormData.entidad_decreto || ""}
+            onChange={(e) => {
+              handleInputChange("entidad_decreto", e.target.value);
+              // The free text of the old "Otro" option no longer applies
+              handleInputChange("entidad_decreto_otro", "");
+            }}
+            className={`w-full max-w-3xl px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("entidad_decreto") ? "border-red-500" : "border-gray-300"
+              }`}
+            style={{ color: "#000" }}
+          >
+            <option value="" disabled>Seleccione la entidad que otorgó la personalidad jurídica</option>
+            {ENTIDADES_DECRETO.map((e) => (
+              <option key={e.valor} value={e.valor}>{e.nombre}</option>
             ))}
-          </div>
-          {localFormData.entidad_decreto === "Otro" && (
-            <input
-              type="text"
-              value={localFormData.entidad_decreto_otro}
-              onChange={(e) => handleInputChange("entidad_decreto_otro", e.target.value)}
-              placeholder="Indique la entidad..."
-              maxLength={150}
-              className={`mt-2 w-full max-w-sm px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("entidad_decreto_otro") ? "border-red-500" : "border-gray-300"
-                }`}
-              style={{ color: "#000" }}
-            />
-          )}
+            {/* A value saved before the list was closed: shown, not selectable */}
+            {ENTIDADES_ANTIGUAS[localFormData.entidad_decreto] && (
+              <option value={localFormData.entidad_decreto} disabled>
+                {ENTIDADES_ANTIGUAS[localFormData.entidad_decreto]}
+                {localFormData.entidad_decreto_otro ? `: ${localFormData.entidad_decreto_otro}` : ""}
+              </option>
+            )}
+          </select>
           {getError("entidad_decreto") && (
             <p className="text-red-500 text-xs mt-1">{getError("entidad_decreto")}</p>
-          )}
-          {getError("entidad_decreto_otro") && (
-            <p className="text-red-500 text-xs mt-1">{getError("entidad_decreto_otro")}</p>
           )}
         </Campo>
 
@@ -713,7 +704,7 @@ const Formulario2A1 = () => {
                           type="text"
                           value={row.cedula_body ?? (row.cedula ? row.cedula.split('-')[0] : "")}
                           onChange={(e) => updateRow(index, "cedula", e.target.value)}
-                          className={`w-full focus:outline-none bg-transparent ${index < 3 ? "bg-blue-50/30" : ""}`}
+                          className="w-full px-2 py-1 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                           placeholder="12.345.678"
                           maxLength={10}
                           style={{ color: "#000" }}
@@ -723,7 +714,7 @@ const Formulario2A1 = () => {
                           type="text"
                           value={row.cedula_dv ?? (row.cedula ? row.cedula.split('-')[1] || "" : "")}
                           readOnly
-                          className="w-12 focus:outline-none bg-gray-100 text-center font-bold text-sm rounded-md py-1"
+                          className="w-12 border border-gray-300 bg-gray-100 text-center font-bold text-sm rounded-md py-1 focus:outline-none"
                           style={{ color: "#000" }}
                         />
                       </div>
@@ -745,7 +736,7 @@ const Formulario2A1 = () => {
                         <button
                           type="button"
                           onClick={() => removeRow(index)}
-                          className="text-red-700 hover:text-white border border-red-700 hover:bg-red-800 focus:ring-4 focus:outline-none focus:ring-red-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center me-2 mb-2"
+                          className="btn btn-peligro btn-chico text-center mb-2"
                         >
                           Eliminar
                         </button>
@@ -760,7 +751,7 @@ const Formulario2A1 = () => {
           <button
             type="button"
             onClick={addRow}
-            className="text-green-700 hover:text-white border border-green-700 hover:bg-green-800 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5 text-center me-2 mb-2"
+            className="btn btn-secundario text-center mb-2"
           >
             Agregar Fila
           </button>

@@ -15,8 +15,8 @@ import { duracion, cantidad } from "./analitica/formato";
 
 const VISTAS = [
   { key: "general", label: "General" },
-  { key: "postulantes", label: "Postulantes" },
   { key: "revisores", label: "Revisores" },
+  { key: "postulantes", label: "Postulantes" },
 ];
 
 // Corporate / Municipal aligned modern palette
@@ -196,7 +196,7 @@ const AnalyticsDashboard = () => {
         <div className="text-center max-w-sm bg-white border border-gray-200 rounded-xl p-8 shadow-sm">
           <p className="text-gray-800 font-medium mb-1">Sin acceso a la analítica</p>
           <p className="text-gray-500 text-sm mb-5">El Panel Analítico solo está disponible para el Inspector Jefe y el superadministrador.</p>
-          <button onClick={() => navigate("/admin/dashboard")} className="px-5 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded text-sm font-medium">
+          <button onClick={() => navigate("/admin/dashboard")} className="btn btn-secundario">
             ← Volver al Panel
           </button>
         </div>
@@ -224,7 +224,7 @@ const AnalyticsDashboard = () => {
           </div>
           <p className="text-gray-800 font-medium mb-1">Error al cargar datos</p>
           <p className="text-gray-500 text-sm mb-5">{error}</p>
-          <button onClick={loadAllData} className="px-5 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded text-sm font-medium transition-colors">
+          <button onClick={loadAllData} className="btn btn-primario">
             Reintentar
           </button>
         </div>
@@ -266,13 +266,13 @@ const AnalyticsDashboard = () => {
             <div className="flex items-center space-x-3">
               <button 
                 onClick={() => navigate("/admin/dashboard")} 
-                className="px-4 py-2 bg-white border border-gray-300 text-gray-700 hover:bg-gray-50 hover:text-gray-900 rounded-lg text-sm font-medium transition-all shadow-sm"
+                className="btn btn-secundario"
               >
                 ← Volver al Panel
               </button>
               <button 
                 onClick={handleLogout} 
-                className="px-4 py-2 bg-white hover:bg-red-50 text-red-600 border border-gray-200 hover:border-red-200 rounded-lg text-sm font-medium transition-colors shadow-sm"
+                className="btn btn-secundario"
               >
                 Cerrar sesión
               </button>
@@ -292,11 +292,11 @@ const AnalyticsDashboard = () => {
             </div>
             <div className="flex gap-2">
                 <button onClick={handleExportCSV} disabled={exporting}
-                  className="px-4 py-2 bg-gray-800 hover:bg-gray-900 text-white rounded-md transition-colors text-sm font-medium disabled:opacity-50 flex items-center space-x-2">
+                  className="btn btn-secundario flex items-center space-x-2">
                   <span>{exporting ? "Generando..." : "Descargar CSV"}</span>
                 </button>
                 <button onClick={handleExportExcel} disabled={exporting}
-                  className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-md transition-colors text-sm font-medium disabled:opacity-50 flex items-center space-x-2">
+                  className="btn btn-secundario flex items-center space-x-2">
                   <span>{exporting ? "Generando..." : "Descargar Reporte Excel"}</span>
                 </button>
             </div>
@@ -305,12 +305,12 @@ const AnalyticsDashboard = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div>
               <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Años</label>
-              <div className="flex flex-wrap gap-2">
+              <div className="pestanas">
                  {availableYears.map(year => (
                     <button 
                       key={year} 
                       onClick={() => handleMultiSelectToggle(year, filterYears, setFilterYears)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-full transition-colors border ${filterYears.includes(year) ? 'bg-blue-50 border-blue-200 text-blue-700 shadow-sm' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50 hover:border-gray-300'}`}
+                      className={`pestana ${filterYears.includes(year) ? "pestana-activa" : ""}`}
                     >
                       {year}
                     </button>
@@ -344,16 +344,14 @@ const AnalyticsDashboard = () => {
 
 
         {/* ── TABS: General | Postulantes | Revisores ── */}
-        <div className="flex gap-1 bg-white border border-gray-200 rounded-xl p-1 shadow-sm w-fit" role="tablist">
+        <div className="pestanas" role="tablist">
           {VISTAS.map((v) => (
             <button
               key={v.key}
               role="tab"
               aria-selected={vista === v.key}
               onClick={() => setVista(v.key)}
-              className={`px-5 py-2 rounded-lg text-sm font-medium transition-colors ${
-                vista === v.key ? "bg-gray-800 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100"
-              }`}
+              className={`pestana ${vista === v.key ? "pestana-activa" : ""}`}
             >
               {v.label}
             </button>
@@ -715,7 +713,7 @@ const AnalyticsDashboard = () => {
                             <p className="text-xs text-gray-500 mt-0.5">{item.usuario_nombre}</p>
                           </td>
                           <td className="px-5 py-4 text-right">
-                            <button onClick={() => navigate(`/admin/evaluar/${item.id}`)} className="inline-flex items-center text-sky-600 hover:text-sky-800 font-semibold text-xs opacity-80 group-hover:opacity-100 transition-opacity">
+                            <button onClick={() => navigate(`/admin/evaluar/${item.id}`)} className="btn-enlace inline-flex items-center">
                               Ver Ficha <span className="ml-1">→</span>
                             </button>
                           </td>

@@ -45,7 +45,7 @@ const MainMenu = () => {
             <div className="flex items-center gap-4">
               <button
                 onClick={handleSalir}
-                className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg flex items-center transition-colors"
+                className="btn btn-secundario flex items-center"
               >
                 <span>Salir</span>
                 <span className="ml-2">×</span>

@@ -1,4 +1,3 @@
-import styles from "../css/login.module.css";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
@@ -187,16 +186,9 @@ const Login = () => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className={`w-full relative py-2.5 px-5 rounded-lg font-medium group overflow-hidden ${styles.gradientBorder} ${loading ? "opacity-50 cursor-not-allowed" : ""}`}
+                  className="btn btn-primario btn-grande w-full"
                 >
-                  {/* Gradient fill (hidden initially) */}
-                  <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10"></div>
-
-                  {/* Transparent background for theme compatibility */}
-                  <div className="absolute inset-0 bg-transparent rounded-lg group-hover:opacity-0 transition-opacity duration-300 z-20"></div>
-
-                  {/* Text */}
-                  <span className="relative text-gray-900 group-hover:text-white transition-colors duration-300 z-30">
+                  <span>
                     {loading ? "INICIANDO SESIÓN..." : "INGRESAR"}
                   </span>
                 </button>

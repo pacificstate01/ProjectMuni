@@ -95,7 +95,7 @@ const SmartFileInput = ({
           <button 
             type="button"
             onClick={handleRemoveNew}
-            className="text-red-500 hover:text-red-700 text-sm font-medium"
+            className="btn-enlace btn-enlace-peligro"
           >
             Cancelar
           </button>
@@ -124,7 +124,7 @@ const SmartFileInput = ({
           <button 
             type="button"
             onClick={handleTriggerClick}
-            className="ml-4 px-3 py-1 bg-white border border-gray-300 rounded text-sm text-gray-700 hover:bg-gray-50 shadow-sm"
+            className="btn btn-secundario btn-chico ml-4"
           >
             Cambiar
           </button>

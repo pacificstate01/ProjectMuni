@@ -110,12 +110,15 @@ def detalle_postulante(request, pk):
     datos = []
     for p in postulaciones:
         historial = list(p.historial.all())
+        vencida = p.estado == estados.NO_ADMISIBLE and any(
+            h.origen == estados.ORIGEN_SISTEMA_VENCIMIENTO for h in historial)
         datos.append({
             'id': p.id,
             'concurso': p.concurso.nombre,
             'folio': p.codigo_folio,
             'estado': p.estado,
-            'estado_label': estados.ETIQUETAS.get(p.estado, p.estado),
+            'estado_label': Postulacion.ETIQUETA_VENCIDA if vencida else estados.ETIQUETAS.get(p.estado, p.estado),
+            'vencida_por_plazo': vencida,
             'titulo_proyecto': p.titulo_proyecto,
             'nombre_institucion': p.nombre_institucion,
             'monto_solicitado': p.monto_solicitado,

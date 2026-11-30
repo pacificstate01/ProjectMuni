@@ -223,7 +223,7 @@ const Formulario2B2 = () => {
                       <button
                         type="button"
                         onClick={() => removeObjetivo(index)}
-                        className="text-red-600 hover:text-red-800 text-sm font-medium"
+                        className="btn-enlace btn-enlace-peligro"
                       >
                         Eliminar
                       </button>
@@ -250,7 +250,7 @@ const Formulario2B2 = () => {
               <button
                 type="button"
                 onClick={addObjetivo}
-                className="text-green-700 hover:text-white border border-green-700 hover:bg-green-800 focus:ring-4 focus:outline-none focus:ring-green-300 font-medium rounded-lg text-sm px-5 py-2.5"
+                className="btn btn-secundario"
               >
                 + Agregar Objetivo Específico
               </button>

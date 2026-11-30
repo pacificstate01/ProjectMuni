@@ -48,7 +48,7 @@ class ErrorBoundary extends React.Component {
             )}
             <button
               onClick={this.handleReload}
-              className="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors"
+              className="btn btn-primario btn-grande"
             >
               Volver al inicio
             </button>

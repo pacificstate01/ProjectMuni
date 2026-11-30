@@ -23,6 +23,13 @@ export const ETIQUETAS_ESTADO = Object.freeze({
   [ESTADOS.ANULADA]: "Anulada",
 });
 
+// No admisible porque venció el plazo de subsanación: lo declaró el sistema, no un revisor.
+export const ETIQUETA_VENCIDA = "No admisible por plazo vencido";
+
+/** Etiqueta del estado de una postulación (dice cuándo la rechazó el sistema por plazo). */
+export const etiquetaPostulacion = (p) =>
+  p?.vencida_por_plazo ? ETIQUETA_VENCIDA : ETIQUETAS_ESTADO[p?.estado] || p?.estado;
+
 /** Estados en orden de flujo, para filtros y leyendas. */
 export const LISTA_ESTADOS = Object.freeze([
   ESTADOS.BORRADOR,
@@ -47,7 +54,8 @@ export const RESUELTOS = Object.freeze([ESTADOS.ADMISIBLE, ESTADOS.NO_ADMISIBLE]
 // Sin salida en la máquina de estados
 export const FINALES = Object.freeze([ESTADOS.ADMISIBLE, ESTADOS.NO_ADMISIBLE, ESTADOS.ANULADA]);
 // Un Inspector-Jefe puede anular (con motivo) desde estos estados
-export const ANULABLES = Object.freeze([ESTADOS.BORRADOR, ESTADOS.ENVIADA, ESTADOS.REQUIERE_SUBSANACION]);
+// Not in requiere_subsanación: the applicant is correcting it and the review must end in a decision
+export const ANULABLES = Object.freeze([ESTADOS.BORRADOR, ESTADOS.ENVIADA]);
 // Entregadas por el postulante (ya no son borrador)
 export const PRESENTADOS = Object.freeze([
   ESTADOS.ENVIADA,

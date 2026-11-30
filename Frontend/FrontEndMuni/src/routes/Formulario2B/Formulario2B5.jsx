@@ -512,7 +512,7 @@ const Formulario2B5 = () => {
                           <button
                             type="button"
                             onClick={() => handleRemoveRow(index)}
-                            className="text-red-500 hover:text-red-700"
+                            className="btn-enlace btn-enlace-peligro"
                             title="Eliminar actividad"
                           >
                             <svg
@@ -539,7 +539,7 @@ const Formulario2B5 = () => {
                 <button
                   type="button"
                   onClick={handleAddRow}
-                  className="px-4 py-2 bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors text-sm font-medium flex items-center gap-1"
+                  className="btn btn-secundario flex items-center gap-1"
                 >
                   <svg
                     className="w-4 h-4"

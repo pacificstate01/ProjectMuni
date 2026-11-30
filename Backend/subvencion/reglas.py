@@ -11,6 +11,13 @@ from users.serializers import _validate_rut_dv
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 CERTIFICADO_MAX_DIAS = 180
 DOCUMENTOS_OBLIGATORIOS = [1, 2, 3, 4, 5, 8, 13, 14]
+# Bodies that grant the legal personality (F-2.A paso 1, 2.1). Same list as the
+# frontend's src/constants/entidadesDecreto.js. The schema still accepts "Otro"
+# so saved drafts load, but a form can't be sent with it.
+ENTIDADES_DECRETO = frozenset({
+    'Municipalidad', 'Registro Civil', 'Ministerio de Justicia', 'IND', 'Conadi',
+    'Ministerio de Economía', 'Dirección del Trabajo',
+})
 # Board members the F-2.A always asks for (the first three rows of its table)
 CARGOS_DIRECTIVA = ('Presidente', 'Tesorero', 'Secretario')
 
@@ -69,6 +76,8 @@ def errores_form2a(data, archivos_nuevos=()):
         errores.append('Paso 1: el correo electrónico no es válido.')
     if correo and correo != (paso1.get('correo_confirmacion') or '').strip():
         errores.append('Paso 1: los correos electrónicos no coinciden.')
+    if paso1.get('entidad_decreto') and paso1['entidad_decreto'] not in ENTIDADES_DECRETO:
+        errores.append('Paso 1: seleccione de la lista la entidad que otorgó la personalidad jurídica.')
     if paso1.get('banco') and paso1['banco'] not in BANCOS_CMF:
         errores.append('Paso 1: seleccione un banco de la lista (bancos fiscalizados por la CMF).')
     if paso1.get('telefono') and not telefono_valido(paso1['telefono']):

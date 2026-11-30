@@ -412,14 +412,11 @@ const Formulario2A5 = () => {
           <h3 className="text-lg font-bold mb-5">
             ¿Ha participado en programas anteriores?
           </h3>
-          <Campo name="haParticipado" className="space-x-4">
+          <Campo name="haParticipado" className="pestanas">
             {/* SI Button */}
             <button
               onClick={() => handleHaparticipadoChange(true)}
-              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${selectedOption === true
-                ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
-                : "bg-green-500 text-white hover:bg-yellow-600" // Not selected: normal
-                }`}
+              className={`pestana ${selectedOption === true ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
               disabled={selectedOption === true} // Disable if this is the selected one
             >
               Si
@@ -428,10 +425,7 @@ const Formulario2A5 = () => {
             {/* NO Button */}
             <button
               onClick={() => handleHaparticipadoChange(false)}
-              className={`px-4 py-2 rounded-md transition-colors text-lg font-bold ${selectedOption === false
-                ? "bg-gray-400 text-gray-700 cursor-not-allowed opacity-50" // Selected: grey + disabled look
-                : "bg-red-500 text-white hover:bg-blue-600" // Not selected: normal
-                }`}
+              className={`pestana ${selectedOption === false ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
               disabled={selectedOption === false} // Disable if this is the selected one
             >
               No
@@ -686,7 +680,7 @@ const Formulario2A5 = () => {
                         <button
                           type="button"
                           onClick={() => handleRemoveRow(index)}
-                          className="text-red-500 hover:text-red-700"
+                          className="btn-enlace btn-enlace-peligro"
                           title="Eliminar actividad"
                         >
                           <svg
@@ -714,7 +708,7 @@ const Formulario2A5 = () => {
             <button
               type="button"
               onClick={handleAddRow}
-              className="bg-green-500 text-white rounded-md hover:bg-green-600 transition-colors text-sm font-medium flex items-center gap-1 px-4 py-2"
+              className="btn btn-secundario flex items-center gap-1"
             >
               <svg
                 className="w-4 h-4"

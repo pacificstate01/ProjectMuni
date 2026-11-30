@@ -6,14 +6,14 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
 
 # Models & Serializers
 from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
-from .models import Concurso, Postulacion
+from .models import Concurso, HistorialEstado, Postulacion
 from .filtros import PostulacionFilter
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
@@ -115,10 +115,16 @@ class ConcursoViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         user = self.request.user
-        base = Concurso.objects.annotate(
-            _total_postulaciones=Count('postulaciones')
+        base = Concurso.objects.select_related('archivado_por').annotate(
+            _total_postulaciones=Count('postulaciones', distinct=True),
+            _pendientes=Count('postulaciones', distinct=True, filter=Q(
+                postulaciones__estado__in=estados.EN_EVALUACION | {estados.REQUIERE_SUBSANACION})),
         ).order_by('-fecha_creacion')
         if user.is_superuser or user.can_create_admins or getattr(user, 'is_inspector', False):
+            # ?archivado=true / false: the Archivo or the main list (both without the parameter)
+            archivado = self.request.query_params.get('archivado')
+            if archivado in ('true', 'false'):
+                base = base.filter(archivado=archivado == 'true')
             return base.all()
         if self.action == 'list':
             # Applicants browse only the concursos open to new postulaciones
@@ -126,6 +132,41 @@ class ConcursoViewSet(viewsets.ModelViewSet):
         # Detail: also the concursos the applicant already applied to, whatever their
         # state now (finalizado, cancelado...), so they can still read what they submitted
         return base.filter(Q(estado='activo') | Q(id__in=Postulacion.objects.filter(usuario=user).values('concurso_id')))
+
+    # --- ARCHIVE (Inspector Jefe / superadmin) ---
+    def _puede_archivar(self, user):
+        return user.is_superuser or getattr(user, 'can_create_admins', False)
+
+    @action(detail=True, methods=['post'])
+    def archivar(self, request, pk=None):
+        """Moves a finished concurso, with its postulaciones, to the Archivo."""
+        if not self._puede_archivar(request.user):
+            return Response({'error': 'Solo el Inspector Jefe puede archivar concursos.'}, status=403)
+        with transaction.atomic():
+            concurso = Concurso.objects.select_for_update().get(pk=self.get_object().pk)
+            error = concurso.error_archivar()
+            if error:
+                return Response({'error': error, 'message': error}, status=status.HTTP_409_CONFLICT)
+            concurso.archivado = True
+            concurso.fecha_archivado = timezone.now()
+            concurso.archivado_por = request.user
+            concurso.save(update_fields=['archivado', 'fecha_archivado', 'archivado_por', 'fecha_actualizacion'])
+        logger.info(f'Concurso {concurso.id} archivado por {request.user.email}')
+        return Response(self.get_serializer(self.get_queryset().get(pk=concurso.pk)).data)
+
+    @action(detail=True, methods=['post'])
+    def desarchivar(self, request, pk=None):
+        """Brings an archived concurso back to the main lists (e.g. archived by mistake)."""
+        if not self._puede_archivar(request.user):
+            return Response({'error': 'Solo el Inspector Jefe puede desarchivar concursos.'}, status=403)
+        concurso = self.get_object()
+        if not concurso.archivado:
+            return Response({'error': 'El concurso no está archivado.'}, status=status.HTTP_409_CONFLICT)
+        Concurso.objects.filter(pk=concurso.pk).update(archivado=False, fecha_archivado=None, archivado_por=None,
+                                                        fecha_actualizacion=timezone.now())
+        logger.info(f'Concurso {concurso.id} desarchivado por {request.user.email}')
+        return Response(self.get_serializer(self.get_queryset().get(pk=concurso.pk)).data)
+
 
 class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     # Read-only: postulaciones are created and changed only through the actions
@@ -139,7 +180,11 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
-        qs = Postulacion.objects.select_related('usuario', 'concurso', 'form2a', 'form2b')
+        qs = Postulacion.objects.select_related('usuario', 'concurso', 'form2a', 'form2b', 'archivado_por').annotate(
+            _vencida_por_plazo=Exists(HistorialEstado.objects.filter(
+                postulacion=OuterRef('pk'), estado_nuevo=estados.NO_ADMISIBLE,
+                origen=estados.ORIGEN_SISTEMA_VENCIMIENTO)),
+        )
 
         if user.is_superuser or user.can_create_admins or user.is_inspector:
             # The reviewer's list shows submitted postulaciones, most recently submitted
@@ -164,7 +209,51 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             base = PostulacionFilter(params, queryset=self.get_queryset(), request=request).qs
             base = filters.SearchFilter().filter_queryset(request, base, self)
             response.data['conteo_estados'] = dict(base.order_by().values_list('estado').annotate(total=Count('id')))
+            if params.get('archivada') == 'true':
+                # Years of the Historial (the year of the concurso), for its year selector
+                params.pop('anio', None)
+                anios = PostulacionFilter(params, queryset=self.get_queryset(), request=request).qs
+                response.data['anios'] = sorted(
+                    {a for a in anios.order_by().values_list('concurso__fecha_apertura__year', flat=True) if a},
+                    reverse=True)
         return response
+
+    # --- ACTIONS: ARCHIVE A POSTULACIÓN (Inspector Jefe / superadmin) ---
+    def _puede_archivar(self, user):
+        return user.is_superuser or getattr(user, 'can_create_admins', False)
+
+    @action(detail=True, methods=['post'])
+    def archivar(self, request, pk=None):
+        """Moves a postulación with its final result to the Historial."""
+        if not self._puede_archivar(request.user):
+            return Response({'error': 'Solo el Inspector Jefe puede archivar postulaciones.'}, status=403)
+        with transaction.atomic():
+            p = Postulacion.objects.select_for_update().select_related('concurso').get(pk=self.get_object().pk)
+            error = p.error_archivar()
+            if error:
+                return Response({'error': error}, status=status.HTTP_409_CONFLICT)
+            p.archivada = True
+            p.fecha_archivado = timezone.now()
+            p.archivado_por = request.user
+            p.save(update_fields=['archivada', 'fecha_archivado', 'archivado_por', 'fecha_actualizacion'])
+        logger.info(f'Postulacion {p.id} archivada por {request.user.email}')
+        return Response(self.get_serializer(p).data)
+
+    @action(detail=True, methods=['post'])
+    def desarchivar(self, request, pk=None):
+        """Brings an archived postulación back to the current ones (archived by mistake)."""
+        if not self._puede_archivar(request.user):
+            return Response({'error': 'Solo el Inspector Jefe puede desarchivar postulaciones.'}, status=403)
+        p = self.get_object()
+        if p.concurso.archivado:
+            return Response({'error': 'Se archivó junto con su concurso: desarchive el concurso.'},
+                            status=status.HTTP_409_CONFLICT)
+        if not p.archivada:
+            return Response({'error': 'La postulación no está archivada.'}, status=status.HTTP_409_CONFLICT)
+        Postulacion.objects.filter(pk=p.pk).update(archivada=False, fecha_archivado=None, archivado_por=None,
+                                                    fecha_actualizacion=timezone.now())
+        p.refresh_from_db()
+        return Response(self.get_serializer(p).data)
 
     # --- ACTION: START (the applicant picks a concurso) ---
     @action(detail=False, methods=['post'])

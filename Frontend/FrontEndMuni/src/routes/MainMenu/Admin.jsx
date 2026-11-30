@@ -153,7 +153,7 @@ const Admin = () => {
               <button
                 type="submit"
                 disabled={loading}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn btn-primario btn-grande"
               >
                 {loading ? 'ACCEDIENDO...' : 'Acceder al Panel'}
               </button>
@@ -161,7 +161,7 @@ const Admin = () => {
                 type="button"
                 onClick={handleCancel}
                 disabled={loading}
-                className="bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="btn btn-secundario btn-grande"
               >
                 Volver al Inicio
               </button>

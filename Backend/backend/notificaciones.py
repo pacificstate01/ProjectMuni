@@ -89,6 +89,14 @@ def resultado(postulacion):
             f"cumple los requisitos de presentación y continúa en el proceso de evaluación.\n\n"
             f"Esta declaración no significa que la subvención haya sido aprobada ni asignada."
         )
+    elif postulacion.vencida_por_plazo:
+        asunto = "Postulación no admisible por plazo vencido"
+        cuerpo = (
+            f"Su postulación al concurso \"{postulacion.concurso.nombre}\" fue declarada no admisible "
+            f"automáticamente por el sistema, porque no se enviaron las correcciones solicitadas dentro "
+            f"del plazo de {postulacion.DIAS_LIMITE_SUBSANACION} días.\n\n"
+            f"{postulacion.comentarios_admin}"
+        )
     else:
         asunto = "Postulación no admisible"
         cuerpo = (

@@ -3,6 +3,7 @@ from rest_framework.routers import DefaultRouter
 from .views import ConcursoViewSet, PostulacionViewSet, concursos_disponibles, admin_stats
 from .postulantes import lista_postulantes, detalle_postulante
 from .analitica_personas import analitica_postulantes, analitica_revisores
+from .demo import vencer_subsanacion
 from .analytics import (
     analytics_dashboard,
     postulaciones_por_concurso,
@@ -20,6 +21,7 @@ router.register(r'postulaciones', PostulacionViewSet, basename='postulacion')
 urlpatterns = [
     path('', include(router.urls)),
     path('concursos-disponibles/', concursos_disponibles, name='concursos-disponibles'),
+    path('demo/vencer-subsanacion/', vencer_subsanacion, name='demo-vencer-subsanacion'),
     path('admin/stats/', admin_stats, name='admin-stats'),
     path('postulantes/', lista_postulantes, name='postulantes'),
     path('postulantes/<int:pk>/', detalle_postulante, name='postulante-detalle'),

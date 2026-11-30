@@ -14,7 +14,7 @@ const SinPermiso = () => {
         <p className="text-gray-700 mb-6">No tienes permisos para acceder a esta página</p>
         <button 
           onClick={handleGoToLogin}
-          className="bg-blue-500 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded"
+          className="btn btn-primario"
         >
           Ir al Login
         </button>
