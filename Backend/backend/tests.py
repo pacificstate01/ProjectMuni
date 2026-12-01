@@ -716,6 +716,43 @@ class ReglasDeNegocioTestCase(TestCase):
         for form_key in Postulacion.FORM_KEYS:
             self.assertFalse(self.postulacion.formulario_editable(form_key))
 
+    def test_revision_bloqueada_para_otros_revisores(self):
+        """Only the reviewer who started the review (or the Inspector Jefe) can decide on it."""
+        self._submit()
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 200)
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x', rut='4',
+                                        is_inspector=True, primer_nombre='Otra', primer_apellido='Revisora')
+        jefe = User.objects.create_user(username='jefe', email='j@example.com', password='x', rut='5',
+                                        is_inspector=True, can_create_admins=True)
+        url = f'/api/postulaciones/{self.postulacion.id}'
+
+        # The list and the detail say who is reviewing it
+        self.client.force_authenticate(otro)
+        datos = self.client.get(f'{url}/').data
+        self.assertEqual(datos['revisor_en_curso_id'], self.inspector.id)
+        fila = self.client.get('/api/postulaciones/').data['results'][0]
+        self.assertEqual(fila['revisor_en_curso_id'], self.inspector.id)
+
+        # Another reviewer can't decide or ask for corrections
+        r = self.client.post(f'{url}/evaluate/', {'accion': estados.DECLARAR_ADMISIBLE}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.assertIn('está revisando', r.data['error'])
+        r = self.client.post(f'{url}/solicitar-correccion/', {
+            'observaciones': {'form2a': {'paso4': {'monto_total': ''}}}, 'comentarios': 'x'}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.postulacion.estado, estados.EN_REVISION)
+
+        # The Inspector Jefe is never blocked
+        self.client.force_authenticate(jefe)
+        r = self.client.post(f'{url}/evaluate/', {'accion': estados.DECLARAR_ADMISIBLE}, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIsNone(self.client.get(f'{url}/').data['revisor_en_curso_id'])
+
+    def test_revisor_que_inicio_puede_decidir(self):
+        self._submit()
+        self._evaluar(estados.INICIAR_REVISION)
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 200)
+
     def test_no_se_puede_postular_si_montos_no_coinciden(self):
         self.form2b.paso7_data = {**PASO7_2B_OK, 'presupuesto': [{'categoria': 'Materiales', 'items': [
             {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '4000', 'valorTotal': '40000'}]}]}

@@ -47,7 +47,7 @@ Los postulantes entran por `/` y el personal municipal por `/admin`, con su corr
 stateDiagram-v2
     [*] --> borrador
     borrador --> enviada: postulante envía
-    enviada --> en_revision: revisor abre
+    enviada --> en_revision: revisor abre un formulario
     en_revision --> requiere_subsanacion: pide corrección
     requiere_subsanacion --> enviada: postulante reenvía
     requiere_subsanacion --> no_admisible: vencen 15 días
@@ -59,7 +59,8 @@ stateDiagram-v2
 
 - Solo `backend/maquina_estados.py` cambia el estado, y cada cambio queda en `HistorialEstado`.
 - `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo, solo lo hace el Inspector Jefe y solo desde `borrador` o `enviada`.
-- Abrir una postulación `enviada` en el panel la pasa a `en_revision`. El panel muestra entonces "Continuar revisión" en vez de "Revisar".
+- Abrir una postulación `enviada` ("Revisar") no cambia su estado: pasa a `en_revision` cuando el revisor abre el F-2.A o el F-2.B. El panel muestra entonces "Continuar revisión" en vez de "Revisar".
+- **Una revisión, un revisor:** desde ese momento la postulación queda asignada a quien abrió el formulario. Los demás revisores la ven "Bloqueada" y la API rechaza sus decisiones (403). El Inspector Jefe y el superadmin nunca quedan bloqueados.
 - Si vencen los 15 días de subsanación sin reenvío, el servicio `scheduler` la declara `no_admisible`. Ese caso se muestra en todas las pantallas y en el correo como **"No admisible por plazo vencido"**, una decisión automática del sistema y no de un revisor. La API lo indica con el campo `vencida_por_plazo`.
 
 ### Reglas principales
@@ -77,7 +78,7 @@ stateDiagram-v2
 
   No hay opción "Otro". El backend valida estas reglas al enviar.
 - **Archivo e Historial:** el Inspector Jefe archiva los concursos `finalizado` o `cancelado` que no tengan postulaciones sin resultado. Junto con el concurso se archivan sus postulaciones. También puede archivar una postulación con resultado final (`admisible`, `no_admisible` o `anulada`). Lo archivado deja la bandeja principal y pasa al Historial, ordenado por año, que se abre con el selector "Vigentes | Historial" dentro de cada sección. El postulante tiene el mismo selector en "Mis Postulaciones". Se puede desarchivar.
-- **Revisión medida:** el tiempo de revisión va desde que se abre la postulación (`en_revision`) hasta la decisión (admisible, no admisible o subsanación).
+- **Revisión medida:** el tiempo de revisión va desde que se abre el primer formulario (`en_revision`) hasta la decisión (admisible, no admisible o subsanación).
 
 ## Instalación local
 

@@ -64,6 +64,26 @@ def es_inspector_jefe(usuario):
     return bool(usuario) and (usuario.is_superuser or getattr(usuario, 'can_create_admins', False))
 
 
+def nombre_usuario(usuario):
+    return (f'{usuario.primer_nombre or ""} {usuario.primer_apellido or ""}'.strip() or usuario.email) if usuario else ''
+
+
+def _verificar_revisor_en_curso(p, usuario):
+    """
+    A review belongs to the reviewer who started it (who opened F-2.A or F-2.B):
+    another reviewer can't decide on it, so nobody overwrites someone else's work.
+    The Inspector Jefe (and superadmin) is never blocked.
+    """
+    if es_inspector_jefe(usuario):
+        return
+    duenio_id = p.revisor_en_curso_id
+    if duenio_id and usuario is not None and duenio_id != usuario.pk:
+        duenio = p.revisor_en_curso
+        raise PermisoInsuficiente(
+            f'Esta postulación la está revisando {nombre_usuario(duenio)}. '
+            'Solo ese revisor o el Inspector Jefe pueden continuarla.')
+
+
 def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estados.ORIGEN_MANUAL,
                    observaciones=None, desbloquear=()):
     """
@@ -87,6 +107,8 @@ def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estad
         anterior = p.estado
         if not estados.puede_pasar(anterior, nuevo_estado, origen):
             raise TransicionInvalida(anterior, nuevo_estado)
+        if anterior == estados.EN_REVISION and origen == estados.ORIGEN_MANUAL:
+            _verificar_revisor_en_curso(p, usuario)
 
         ahora = timezone.now()
         es_reenvio = anterior == estados.REQUIERE_SUBSANACION and nuevo_estado == estados.ENVIADA

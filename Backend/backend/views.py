@@ -6,7 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.response import Response
 from django_filters.rest_framework import DjangoFilterBackend
 from django.db import transaction
-from django.db.models import Count, Exists, OuterRef, Q
+from django.db.models import Count, Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from django.shortcuts import get_object_or_404
@@ -184,6 +184,10 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             _vencida_por_plazo=Exists(HistorialEstado.objects.filter(
                 postulacion=OuterRef('pk'), estado_nuevo=estados.NO_ADMISIBLE,
                 origen=estados.ORIGEN_SISTEMA_VENCIMIENTO)),
+            # Who started the current review (the last change to 'en revisión')
+            _revisor_en_curso_id=Subquery(HistorialEstado.objects.filter(
+                postulacion=OuterRef('pk'), estado_nuevo=estados.EN_REVISION,
+            ).order_by('-fecha', '-id').values('usuario_id')[:1]),
         )
 
         if user.is_superuser or user.can_create_admins or user.is_inspector:

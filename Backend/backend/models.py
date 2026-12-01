@@ -357,6 +357,24 @@ class Postulacion(models.Model):
         return self.estado == estados.NO_ADMISIBLE and self.historial.filter(
             estado_nuevo=estados.NO_ADMISIBLE, origen=estados.ORIGEN_SISTEMA_VENCIMIENTO).exists()
 
+    @property
+    def revisor_en_curso_id(self):
+        """
+        While 'en revisión': the reviewer who started it (opened F-2.A or F-2.B).
+        Only that reviewer or the Inspector Jefe can continue it. None otherwise.
+        """
+        if self.estado != estados.EN_REVISION:
+            return None
+        if hasattr(self, '_revisor_en_curso_id'):
+            return self._revisor_en_curso_id
+        fila = self.historial.filter(estado_nuevo=estados.EN_REVISION).order_by('-fecha', '-id').first()
+        return fila.usuario_id if fila else None
+
+    @property
+    def revisor_en_curso(self):
+        uid = self.revisor_en_curso_id
+        return get_user_model().objects.filter(pk=uid).first() if uid else None
+
     ETIQUETA_VENCIDA = 'No admisible por plazo vencido'
 
     @property

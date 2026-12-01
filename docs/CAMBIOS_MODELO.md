@@ -238,9 +238,9 @@ La migración `backend/0012` convierte los valores antiguos y es reversible.
 | `borrador` | `anulada` | `manual` | Inspector-Jefe | Motivo obligatorio |
 | `enviada` | `en_revision` | `manual` | Revisor (`evaluate` → `iniciar_revision`) | — |
 | `enviada` | `anulada` | `manual` | Inspector-Jefe | Motivo obligatorio |
-| `en_revision` | `requiere_subsanacion` | `manual` | Revisor (`solicitar-correccion`) | Guarda `fecha_subsanacion`, observaciones por campo y desbloquea formularios |
-| `en_revision` | `admisible` | `manual` | Revisor (`declarar_admisible`) | Registra `evaluado_por` y `fecha_evaluacion` |
-| `en_revision` | `no_admisible` | `manual` | Revisor (`declarar_no_admisible`) | Motivo obligatorio en la API |
+| `en_revision` | `requiere_subsanacion` | `manual` | El revisor que inició la revisión o el Inspector Jefe (`solicitar-correccion`) | Guarda `fecha_subsanacion`, observaciones por campo y desbloquea formularios |
+| `en_revision` | `admisible` | `manual` | El revisor que inició la revisión o el Inspector Jefe (`declarar_admisible`) | Registra `evaluado_por` y `fecha_evaluacion` |
+| `en_revision` | `no_admisible` | `manual` | El revisor que inició la revisión o el Inspector Jefe (`declarar_no_admisible`) | Motivo obligatorio en la API |
 | `requiere_subsanacion` | `enviada` | `envio` | Postulante (reenvío) | Dentro de los 15 días; formularios desbloqueados vueltos a enviar |
 | `requiere_subsanacion` | `no_admisible` | `sistema_vencimiento` | `expire_subsanaciones` (scheduler, cada hora) | Plazo de 15 días vencido. Conserva al revisor que pidió la subsanación (o "Sistema"). Se muestra como "No admisible por plazo vencido" (`vencida_por_plazo`). |
 | `admisible`, `no_admisible`, `anulada` | — | — | — | Estados finales |
@@ -580,3 +580,12 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 - Frontend:
   - un solo sistema de botones (`.btn` con las variantes `-primario`, `-secundario`, `-peligro`, `-exito`, `-archivar`, `-continuar` y `-enlace`) y de pestañas (`.pestanas` y `.pestana`), en `src/index.css`;
   - se quitó el CDN de Flowbite.
+
+## K. Inicio y bloqueo de la revisión
+
+- La postulación pasa de `enviada` a `en_revision` cuando el revisor abre el F-2.A o el F-2.B, no al abrir la postulación. Así el tiempo de revisión se mide desde que de verdad empieza a revisar.
+- El revisor que inició la revisión queda asignado: es el `usuario` del último cambio a `en_revision` en `HistorialEstado`, así que no hay campo nuevo ni migración.
+  - La API lo entrega en `revisor_en_curso_id` y `revisor_en_curso_nombre`.
+  - Mientras siga `en_revision`, `cambiar_estado` rechaza con 403 las decisiones de cualquier otro revisor.
+  - El Inspector Jefe y el superadmin nunca quedan bloqueados.
+- Si el postulante reenvía tras una subsanación, la postulación vuelve a `enviada` y la toma quien abra primero un formulario.

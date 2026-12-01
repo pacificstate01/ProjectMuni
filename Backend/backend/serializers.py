@@ -1,6 +1,7 @@
 from rest_framework import serializers
 from .models import Concurso, Postulacion, HistorialEstado
 from . import estados
+from .maquina_estados import nombre_usuario
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -92,6 +93,9 @@ class PostulacionSerializer(serializers.ModelSerializer):
     en_historial = serializers.BooleanField(read_only=True)
     # No admisible because the subsanación deadline passed: decided by the system, not a reviewer
     vencida_por_plazo = serializers.BooleanField(read_only=True)
+    # While 'en revisión': the reviewer who started it (only they or the Inspector Jefe continue it)
+    revisor_en_curso_id = serializers.IntegerField(read_only=True)
+    revisor_en_curso_nombre = serializers.SerializerMethodField()
     archivado_por_nombre = serializers.SerializerMethodField()
 
     completa = serializers.BooleanField(read_only=True)
@@ -152,6 +156,8 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'archivado_por_nombre',
             'en_historial',
             'vencida_por_plazo',
+            'revisor_en_curso_id',
+            'revisor_en_curso_nombre',
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
@@ -182,6 +188,9 @@ class PostulacionSerializer(serializers.ModelSerializer):
         form = obj.formulario('form2b')
         return form.id if form else None
     
+    def get_revisor_en_curso_nombre(self, obj):
+        return nombre_usuario(obj.revisor_en_curso) or None
+
     def get_usuario_nombre(self, obj):
         if obj.usuario:
             nombre = obj.usuario.primer_nombre or ""
