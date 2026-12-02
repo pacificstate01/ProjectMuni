@@ -2113,6 +2113,52 @@ class PerfilRevisorTestCase(TestCase):
         self.client.force_authenticate(self.otro)
         self.assertEqual(self.client.get(url).status_code, 403)
 
+    def test_filtros_del_perfil(self):
+        from backend.models import HistorialEstado
+        url = f'/api/auth/inspectors/{self.revisor.id}/postulaciones/'
+        self.client.force_authenticate(self.jefe)
+        objetivo = self.postulaciones[2]
+        folio = objetivo.codigo_folio
+        self.assertEqual([f['postulacion_id'] for f in self.client.get(url, {'folio': folio[-4:]}).data['results']],
+                         [objetivo.id])
+        self.assertEqual(self.client.get(self.url, {'folio': folio}).data['movimientos']['count'], 1)
+        self.assertEqual(self.client.get(url, {'postulante': 'u2@example'}).data['count'], 1)
+        # Dates and years: an old change (two years ago) is found by its year or its date
+        viejo = timezone.now() - timezone.timedelta(days=730)
+        HistorialEstado.objects.filter(postulacion=self.postulaciones[0], usuario=self.revisor).update(fecha=viejo)
+        self.assertEqual([f['postulacion_id'] for f in self.client.get(url, {'anio': viejo.year}).data['results']],
+                         [self.postulaciones[0].id])
+        dia = timezone.localdate(viejo).isoformat()
+        self.assertEqual(self.client.get(url, {'fecha_desde': dia, 'fecha_hasta': dia}).data['count'], 1)
+        self.assertEqual(self.client.get(url, {'fecha_desde': timezone.localdate().isoformat()}).data['count'], 3)
+        otro_concurso = Concurso.objects.create(nombre='Otro', descripcion='d', estado='activo')
+        self.assertEqual(self.client.get(url, {'concurso': otro_concurso.id}).data['count'], 0)
+        self.assertEqual(self.client.get(url, {'concurso': objetivo.concurso_id, 'decision': 'admisible'}).data['count'], 1)
+        self.assertEqual(self.client.get(url, {'fecha_desde': '01-01-2025'}).status_code, 400)
+        opciones = self.client.get(self.url).data['opciones_filtro']
+        self.assertEqual(opciones['concursos'], [{'id': objetivo.concurso_id, 'nombre': 'Fondo X'}])
+        self.assertEqual(opciones['anios'], sorted({timezone.now().year, viejo.year}, reverse=True))
+
+    def test_tiempos_de_revision_del_revisor(self):
+        from backend.models import HistorialEstado
+        ahora = timezone.now()
+        p = self.postulaciones[2]  # decided admisible 30 minutes ago: started 40 minutes before
+        HistorialEstado.objects.create(postulacion=p, estado_anterior=estados.ENVIADA, estado_nuevo=estados.EN_REVISION,
+                                       usuario=self.revisor, fecha=ahora - timezone.timedelta(minutes=70))
+        # ...and no admisible 20 minutes ago, started 10 minutes before (the last and the fastest)
+        HistorialEstado.objects.create(postulacion=self.postulaciones[3], estado_anterior=estados.ENVIADA,
+                                       estado_nuevo=estados.EN_REVISION, usuario=self.revisor,
+                                       fecha=ahora - timezone.timedelta(minutes=30))
+        self.client.force_authenticate(self.jefe)
+        tiempos = self.client.get(self.url).data['tiempos']
+        self.assertEqual(tiempos['revisiones_medidas'], 2)
+        for clave, esperado in (('promedio_segundos', 1500), ('ultima_segundos', 600), ('mejor_segundos', 600)):
+            self.assertAlmostEqual(tiempos[clave], esperado, delta=2)  # setUp and this test call now() apart
+        self.assertIsNone(tiempos['promedio_ultimas_5_segundos'])  # needs more than 5 to compare
+        fila = next(f for f in self.client.get(f'/api/auth/inspectors/{self.revisor.id}/postulaciones/').data['results']
+                    if f['postulacion_id'] == p.id)
+        self.assertAlmostEqual(fila['tiempo_revision_segundos'], 2400, delta=2)
+
     def test_un_revisor_deshabilitado_conserva_su_historial(self):
         self.revisor.is_active = False
         self.revisor.save()

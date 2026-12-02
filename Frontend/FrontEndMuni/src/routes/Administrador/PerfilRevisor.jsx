@@ -1,9 +1,25 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
+import { formatFecha, formatFechaHora, formatDuracion } from "../../utils/formHelpers";
+import CampoFecha from "../../components/forms/CampoFecha";
 
 const POR_PAGINA = 20;
+
+// Search bar of the profile: applies to both tables (postulaciones and movimientos)
+const FILTROS_VACIOS = { folio: "", postulante: "", concurso: "", anio: "", fecha_desde: "", fecha_hasta: "" };
+const CLASE_CAMPO = "w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
+
+// Are the last 5 reviews faster than the earlier ones?
+const tendencia = (t) => {
+  if (!t.promedio_ultimas_5_segundos || !t.promedio_anteriores_segundos) {
+    return { texto: "Se calcula con más de 5 revisiones", clase: "text-gray-500" };
+  }
+  const cambio = Math.round(((t.promedio_ultimas_5_segundos - t.promedio_anteriores_segundos) / t.promedio_anteriores_segundos) * 100);
+  if (cambio <= -5) return { texto: `Mejorando: las últimas 5 tomaron ${-cambio}% menos`, clase: "text-green-700" };
+  if (cambio >= 5) return { texto: `Más lentas: las últimas 5 tomaron ${cambio}% más`, clase: "text-orange-700" };
+  return { texto: "Estable: similar a sus revisiones anteriores", clase: "text-gray-700" };
+};
 
 // Each card filters the "Postulaciones revisadas" table by what the reviewer did ("" = all of them)
 const TARJETAS = [
@@ -53,18 +69,39 @@ const PerfilRevisor = () => {
   const [revisadas, setRevisadas] = useState({ count: 0, results: [] });
   const [cargandoRev, setCargandoRev] = useState(true);
 
-  // Postulaciones the reviewer worked on, filtered by the chosen card
+  // What is typed in the search bar, and what is requested (text waits until typing stops)
+  const [filtros, setFiltros] = useState(FILTROS_VACIOS);
+  const [aplicados, setAplicados] = useState(FILTROS_VACIOS);
+  useEffect(() => {
+    const t = setTimeout(() => setAplicados(filtros), 400);
+    return () => clearTimeout(t);
+  }, [filtros]);
+  const claveFiltros = JSON.stringify(aplicados);
+  const hayFiltros = Object.values(filtros).some(Boolean);
+  const cambiarFiltro = (campo, valor) => {
+    setFiltros((f) => ({ ...f, [campo]: valor }));
+    setPagina(1);
+    setPaginaRev(1);
+  };
+  const limpiarFiltros = () => {
+    setFiltros(FILTROS_VACIOS);
+    setPagina(1);
+    setPaginaRev(1);
+  };
+
+  // Postulaciones the reviewer worked on, filtered by the chosen card and the search bar
   useEffect(() => {
     let vigente = true;
     setCargandoRev(true);
-    adminAPI.getPostulacionesRevisor(id, { decision, page: paginaRev })
+    const params = Object.fromEntries(Object.entries(JSON.parse(claveFiltros)).filter(([, v]) => v));
+    adminAPI.getPostulacionesRevisor(id, { decision, page: paginaRev, ...params })
       .then((res) => vigente && setRevisadas(res.data))
       .catch(() => vigente && setRevisadas({ count: 0, results: [] }))
       .finally(() => vigente && setCargandoRev(false));
     return () => {
       vigente = false;
     };
-  }, [id, decision, paginaRev]);
+  }, [id, decision, paginaRev, claveFiltros]);
 
   const elegirTarjeta = (valor) => {
     // Clicking the active card again shows them all
@@ -75,7 +112,8 @@ const PerfilRevisor = () => {
   useEffect(() => {
     let vigente = true;
     setCargando(true);
-    adminAPI.getPerfilRevisor(id, pagina)
+    const params = Object.fromEntries(Object.entries(JSON.parse(claveFiltros)).filter(([, v]) => v));
+    adminAPI.getPerfilRevisor(id, pagina, params)
       .then((res) => {
         if (!vigente) return;
         setPerfil(res.data);
@@ -90,10 +128,13 @@ const PerfilRevisor = () => {
     return () => {
       vigente = false;
     };
-  }, [id, pagina]);
+  }, [id, pagina, claveFiltros]);
 
   const cuenta = perfil?.cuenta;
   const estadisticas = perfil?.estadisticas || {};
+  const tiempos = perfil?.tiempos || {};
+  const opciones = perfil?.opciones_filtro || { concursos: [], anios: [] };
+  const tend = tendencia(tiempos);
   const movimientos = perfil?.movimientos || { count: 0, results: [] };
   const totalPaginas = Math.max(1, Math.ceil(movimientos.count / POR_PAGINA));
   const totalPaginasRev = Math.max(1, Math.ceil(revisadas.count / POR_PAGINA));
@@ -139,6 +180,36 @@ const PerfilRevisor = () => {
               </dl>
             </div>
 
+            {/* Review times: from "Iniciar revisión" to the decision */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+                <h3 className="text-lg font-semibold text-gray-800">Tiempos de revisión</h3>
+                <span className="text-xs text-gray-500">
+                  Desde «Iniciar revisión» hasta su decisión · {tiempos.revisiones_medidas ?? 0} revisiones medidas
+                </span>
+              </div>
+              {!tiempos.revisiones_medidas ? (
+                <p className="text-sm text-gray-500">Todavía no tiene revisiones terminadas para medir.</p>
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {[
+                    ["Promedio", tiempos.promedio_segundos],
+                    ["Última revisión", tiempos.ultima_segundos],
+                    ["Más rápida", tiempos.mejor_segundos],
+                  ].map(([etiqueta, segundos]) => (
+                    <div key={etiqueta} className="rounded-lg border border-purple-200 bg-purple-50 p-3 text-center">
+                      <div className="font-mono text-xl font-bold text-purple-800 tabular-nums">{formatDuracion(segundos)}</div>
+                      <div className="text-xs font-semibold text-purple-700 mt-1">{etiqueta}</div>
+                    </div>
+                  ))}
+                  <div className="rounded-lg border border-gray-200 bg-gray-50 p-3 flex flex-col items-center justify-center text-center">
+                    <div className={`text-sm font-semibold ${tend.clase}`}>{tend.texto}</div>
+                    <div className="text-xs text-gray-500 mt-1">Tendencia</div>
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* Statistics: each card filters the table below */}
             <p className="text-xs text-gray-500 mb-2">Haz clic en una tarjeta para ver esas postulaciones.</p>
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
@@ -158,6 +229,55 @@ const PerfilRevisor = () => {
               ))}
             </div>
 
+            {/* Search bar: for both tables */}
+            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <h3 className="text-lg font-semibold text-gray-800">Buscar en su historial</h3>
+                {hayFiltros && (
+                  <button type="button" onClick={limpiarFiltros} className="btn-enlace text-sm">Limpiar filtros</button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Folio</label>
+                  <input type="text" value={filtros.folio} onChange={(e) => cambiarFiltro("folio", e.target.value)}
+                    placeholder="Ej: PO2605" className={CLASE_CAMPO} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Postulante</label>
+                  <input type="text" value={filtros.postulante} onChange={(e) => cambiarFiltro("postulante", e.target.value)}
+                    placeholder="Institución, nombre, RUT o correo" className={CLASE_CAMPO} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Concurso</label>
+                  <select value={filtros.concurso} onChange={(e) => cambiarFiltro("concurso", e.target.value)} className={CLASE_CAMPO}>
+                    <option value="">Todos</option>
+                    {opciones.concursos.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Año</label>
+                  <select value={filtros.anio} onChange={(e) => cambiarFiltro("anio", e.target.value)} className={CLASE_CAMPO}>
+                    <option value="">Todos</option>
+                    {opciones.anios.map((a) => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Desde</label>
+                  <CampoFecha value={filtros.fecha_desde} onChange={(v) => cambiarFiltro("fecha_desde", v || "")}
+                    max={filtros.fecha_hasta || undefined} ariaLabel="Desde" inputClassName={CLASE_CAMPO} />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Hasta</label>
+                  <CampoFecha value={filtros.fecha_hasta} onChange={(v) => cambiarFiltro("fecha_hasta", v || "")}
+                    min={filtros.fecha_desde || undefined} ariaLabel="Hasta" inputClassName={CLASE_CAMPO} />
+                </div>
+              </div>
+              <p className="text-xs text-gray-500 mt-2">
+                Las fechas y el año son los de su acción (cuándo revisó o decidió). Se aplican a las postulaciones y a los movimientos.
+              </p>
+            </div>
+
             {/* Postulaciones the reviewer worked on */}
             <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -175,7 +295,7 @@ const PerfilRevisor = () => {
               </div>
               {revisadas.results.length === 0 ? (
                 <p className="text-center text-gray-500 py-6">
-                  {cargandoRev ? "Cargando..." : "No hay postulaciones con este filtro."}
+                  {cargandoRev ? "Cargando..." : "No hay postulaciones con estos filtros."}
                 </p>
               ) : (
                 <div className={`overflow-x-auto transition-opacity ${cargandoRev ? "opacity-50" : ""}`}>
@@ -186,6 +306,7 @@ const PerfilRevisor = () => {
                         <th className="py-2 pr-4 font-medium">Postulante</th>
                         <th className="py-2 pr-4 font-medium">Concurso</th>
                         <th className="py-2 pr-4 font-medium">Lo que hizo</th>
+                        <th className="py-2 pr-4 font-medium whitespace-nowrap">Tiempo de revisión</th>
                         <th className="py-2 pr-4 font-medium">Estado actual</th>
                         <th className="py-2 font-medium"></th>
                       </tr>
@@ -199,6 +320,9 @@ const PerfilRevisor = () => {
                           <td className="py-2 pr-4">
                             <div className="font-medium text-gray-800">{f.accion_label}</div>
                             <div className="text-xs text-gray-500">{formatFechaHora(f.fecha_accion)}</div>
+                          </td>
+                          <td className="py-2 pr-4 font-mono text-xs tabular-nums whitespace-nowrap">
+                            {f.tiempo_revision_segundos != null ? formatDuracion(f.tiempo_revision_segundos) : "—"}
                           </td>
                           <td className="py-2 pr-4">
                             <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${COLOR_ESTADO[f.estado_actual] || "bg-gray-100 text-gray-700"}`}>
@@ -246,7 +370,9 @@ const PerfilRevisor = () => {
                 Movimientos <span className="text-sm font-normal text-gray-500">({movimientos.count} cambios de estado)</span>
               </h3>
               {movimientos.results.length === 0 ? (
-                <p className="text-center text-gray-500 py-6">Este revisor todavía no tiene movimientos.</p>
+                <p className="text-center text-gray-500 py-6">
+                  {hayFiltros ? "No hay movimientos con estos filtros." : "Este revisor todavía no tiene movimientos."}
+                </p>
               ) : (
                 <div className={`overflow-x-auto transition-opacity ${cargando ? "opacity-50" : ""}`}>
                   <table className="min-w-full text-sm">

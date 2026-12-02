@@ -37,9 +37,10 @@ def _puede_ver_analitica(user):
 DECISIONES_REVISION = (estados.ADMISIBLE, estados.NO_ADMISIBLE, estados.REQUIERE_SUBSANACION)
 
 
-def tiempos_de_revision(postulaciones):
+def revisiones_medidas(postulaciones):
     """
-    Yields (usuario_id, horas) for every reviewer decision on `postulaciones`.
+    Yields one dict per measured review of `postulaciones`: postulacion_id,
+    usuario_id (who decided), inicio, fin and segundos.
 
     The clock starts when the reviewer presses "Iniciar revisión" (it goes to
     "en revisión", recorded in the history) and stops at the decision:
@@ -56,7 +57,15 @@ def tiempos_de_revision(postulaciones):
         if estado_nuevo == estados.EN_REVISION:
             inicio[postulacion_id] = fecha
         elif estado_nuevo in DECISIONES_REVISION and postulacion_id in inicio:
-            yield usuario_id, (fecha - inicio.pop(postulacion_id)).total_seconds() / 3600
+            empezo = inicio.pop(postulacion_id)
+            yield {'postulacion_id': postulacion_id, 'usuario_id': usuario_id, 'inicio': empezo, 'fin': fecha,
+                   'segundos': (fecha - empezo).total_seconds()}
+
+
+def tiempos_de_revision(postulaciones):
+    """Yields (usuario_id, horas) for every reviewer decision on `postulaciones` (see revisiones_medidas)."""
+    for r in revisiones_medidas(postulaciones):
+        yield r['usuario_id'], r['segundos'] / 3600
 
 
 def _celda(value):

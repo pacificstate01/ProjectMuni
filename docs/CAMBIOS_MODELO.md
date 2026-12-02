@@ -591,3 +591,13 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
   - Mientras siga `en_revision`, `cambiar_estado` rechaza con 403 las decisiones de cualquier otro revisor.
   - El Inspector Jefe y el superadmin nunca quedan bloqueados.
 - Si el postulante reenvía tras una subsanación, la postulación vuelve a `enviada` y la toma quien presione primero "Iniciar revisión"; esa segunda revisión se mide por separado.
+
+## L. Perfil del revisor: filtros y tiempos de revisión
+
+- Las listas del perfil (postulaciones que atendió y movimientos) se filtran en el servidor, para encontrar una postulación de años atrás aunque el revisor tenga cientos:
+  - `?folio=` (parte del folio) y `?postulante=` (institución, nombre, RUT o correo);
+  - `?concurso=` (id) y `?anio=`;
+  - `?fecha_desde=` y `?fecha_hasta=` (AAAA-MM-DD; días locales de la acción del revisor). Una fecha mal escrita responde 400.
+  - Se combinan con `?decision=` (las tarjetas). El perfil entrega en `opciones_filtro` los concursos y años en que trabajó, para los selectores.
+- `tiempos` del perfil: revisiones medidas, promedio, última, más rápida, y el promedio de las últimas 5 contra las anteriores (la tendencia: "Mejorando", "Estable" o "Más lentas"). Cada fila de postulaciones trae `tiempo_revision_segundos` (su última revisión de esa postulación).
+- El tiempo de una revisión va de "Iniciar revisión" a la decisión y se cuenta para quien decide. `backend/analytics.revisiones_medidas` lo calcula para el perfil y para el panel analítico.
