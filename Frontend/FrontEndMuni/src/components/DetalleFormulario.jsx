@@ -5,6 +5,7 @@
  */
 import React from "react";
 import { BANCOS, BANCOS_ANTIGUOS } from "../constants/bancos";
+import { formatTelefono } from "../utils/formHelpers";
 import { DOCUMENTOS_2A, etiquetaCampo, campoOculto, camposVisibles, ordenarColumnas } from "../constants/camposFormularios";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
@@ -27,6 +28,7 @@ const formatTexto = (campo, v) => {
   if (typeof v === "boolean") return v ? "Sí" : "No";
   const s = String(v);
   if (CAMPOS_MONTO.has(campo)) return formatMonto(s);
+  if (campo === "telefono") return formatTelefono(s);
   if (campo === "banco") return BANCOS.find((b) => b.codigo === s)?.nombre || BANCOS_ANTIGUOS[s] || s;
   let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
   if (m) return `${m[3]}-${m[2]}-${m[1]}`;
@@ -60,7 +62,7 @@ const EnlaceArchivo = ({ url }) => {
 const NoIndicado = () => <span className="text-gray-400 italic">No indicado</span>;
 
 // Short values that must not wrap (a year or a date split in two lines is unreadable)
-const ANGOSTAS = new Set(["year", "cantidad", "nivelExito", "amount", "delivery_date", "submission_date",
+const ANGOSTAS = new Set(["telefono", "year", "cantidad", "nivelExito", "amount", "delivery_date", "submission_date",
   "precioUnitario", "valorTotal"]);
 
 // List of rows (directiva, actividades, presupuesto...) as a small table

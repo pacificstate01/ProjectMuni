@@ -36,33 +36,31 @@ export const formatRut = (value) => {
 };
 
 /**
- * The 9 national digits of a Chilean phone (without the +56 country code).
- * Accepts "+56 9 1234 5678", "56912345678", "912345678", "(+56)432380004"...
+ * The 8 digits after "+56 9" of a Chilean mobile, which is what is stored.
+ * Accepts what the applicant types or pastes: "12345678", "1234 5678",
+ * "912345678", "+56 9 1234 5678"... Returns at most 8 digits.
  */
-export const phoneNationalDigits = (value) => {
-  const raw = String(value ?? '').trim();
-  let digits = raw.replace(/[^0-9]/g, '');
-  if (raw.replace(/[\s()]/g, '').startsWith('+56') || (digits.startsWith('56') && digits.length > 9)) {
-    digits = digits.slice(2);
-  }
-  return digits.slice(0, 9);
+export const celular = (value) => {
+  let d = String(value ?? '').replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('569')) d = d.slice(3);
+  else if (d.length === 9 && d.startsWith('9')) d = d.slice(1);
+  return d.slice(0, 8);
 };
 
+/** "12345678" -> "1234 5678" (what the field shows after its fixed "+56 9") */
+export const agruparCelular = (digitos) => (digitos.length > 4 ? `${digitos.slice(0, 4)} ${digitos.slice(4)}` : digitos);
+
 /**
- * Format a Chilean phone number as the user types, always with the +56 prefix:
- *   mobile          +56 9 1234 5678
- *   Santiago fixed  +56 2 2345 6789
- *   regional fixed  +56 58 220 1234   (2-digit area code)
- * @param {string} value - Raw input value
- * @returns {string} Formatted phone string ('' when there are no digits)
+ * A stored phone as people read it: "+56 9 1234 5678". Values that aren't a
+ * mobile (old landlines) are shown as they were saved.
  */
-export const formatPhone = (value) => {
-  const n = phoneNationalDigits(value);
-  if (!n) return '';
-  const groups = (n[0] === '9' || n[0] === '2')
-    ? [n.slice(0, 1), n.slice(1, 5), n.slice(5, 9)]
-    : [n.slice(0, 2), n.slice(2, 5), n.slice(5, 9)];
-  return ['+56', ...groups.filter(Boolean)].join(' ');
+export const formatTelefono = (value) =>
+  isValidPhone(value) ? `+56 9 ${agruparCelular(celular(value))}` : String(value ?? '');
+
+/** A valid mobile: its 8 digits after +56 9 (also accepts the old "+56 9 1234 5678") */
+export const isValidPhone = (phone) => {
+  const d = String(phone ?? '').replace(/\D/g, '');
+  return /^\d{8}$/.test(d) || /^9\d{8}$/.test(d) || /^569\d{8}$/.test(d);
 };
 
 /**
@@ -83,17 +81,7 @@ export const isValidRut = (rut) => {
   return /^\d{1,2}\.\d{3}\.\d{3}-[0-9kK]$/.test(rut);
 };
 
-/**
- * Validate a Chilean phone: +56 followed by 9 digits (mobile starts with 9,
- * landlines with their area code 2-7).
- * @param {string} phone
- * @returns {boolean}
- */
-export const isValidPhone = (phone) => {
-  return /^[2-79]\d{8}$/.test(phoneNationalDigits(phone));
-};
-
-export const PHONE_ERROR = "Ingrese un teléfono chileno válido: +56 9 1234 5678 (celular) o +56 58 220 1234 (fijo)";
+export const PHONE_ERROR = "Ingrese un celular válido: los 8 dígitos después de +56 9";
 
 /**
  * Calculate the Chilean RUT verification digit using the módulo 11 algorithm.

@@ -40,16 +40,41 @@ def rut_valido(rut):
     return bool(cuerpo) and len(dv) == 1 and _validate_rut_dv(cuerpo, dv)
 
 
+def celular(value):
+    """
+    The 8 digits after "+56 9" of a Chilean mobile, which is what is stored, or
+    None if `value` isn't one. Accepts '12345678', '912345678', '56912345678'
+    and '+56 9 1234 5678'. Only mobiles: landlines are not accepted.
+    """
+    digits = re.sub(r'[^0-9]', '', str(value or ''))
+    if len(digits) == 11 and digits.startswith('569'):
+        digits = digits[3:]
+    elif len(digits) == 9 and digits.startswith('9'):
+        digits = digits[1:]
+    return digits if re.fullmatch(r'\d{8}', digits) else None
+
+
 def telefono_valido(value):
+    return celular(value) is not None
+
+
+def normalizar_telefonos_form2a(data):
     """
-    Chilean phone: +56 followed by 9 digits; mobiles start with 9 and landlines
-    with their area code (2-7). Accepts '+56 9 1234 5678', '56912345678' or '912345678'.
+    Leaves the F-2.A phones (institución, directiva, representante) as their 8
+    digits, whatever format they were sent in. Values that aren't a mobile are
+    left as they are, so validation reports them.
     """
-    raw = str(value or '').strip()
-    digits = re.sub(r'[^0-9]', '', raw)
-    if re.sub(r'[\s()]', '', raw).startswith('+56') or (digits.startswith('56') and len(digits) > 9):
-        digits = digits[2:]
-    return bool(re.fullmatch(r'[2-79]\d{8}', digits))
+    def normalizar(fila):
+        if isinstance(fila, dict) and fila.get('telefono'):
+            fila['telefono'] = celular(fila['telefono']) or fila['telefono']
+
+    paso1 = data.get('paso1_data')
+    normalizar(paso1)
+    if isinstance(paso1, dict) and isinstance(paso1.get('directiva'), list):
+        for miembro in paso1['directiva']:
+            normalizar(miembro)
+    normalizar(data.get('paso2_data'))
+    return data
 
 
 def _monto(value):
@@ -81,7 +106,7 @@ def errores_form2a(data, archivos_nuevos=()):
     if paso1.get('banco') and paso1['banco'] not in BANCOS_CMF:
         errores.append('Paso 1: seleccione un banco de la lista (bancos fiscalizados por la CMF).')
     if paso1.get('telefono') and not telefono_valido(paso1['telefono']):
-        errores.append('Paso 1: el teléfono de la institución no es válido (formato +56 9 1234 5678).')
+        errores.append('Paso 1: el teléfono de la institución no es válido (debe ser un celular: +56 9 y 8 dígitos).')
     directiva = paso1.get('directiva') if isinstance(paso1.get('directiva'), list) else []
     miembros = [m for m in directiva if isinstance(m, dict)]
     faltan = [
@@ -93,7 +118,7 @@ def errores_form2a(data, archivos_nuevos=()):
         errores.append(f'Paso 1: la directiva debe incluir Presidente, Tesorero y Secretario con nombre y cédula '
                        f'(falta: {", ".join(faltan)}).')
     if any(isinstance(m, dict) and m.get('telefono') and not telefono_valido(m['telefono']) for m in directiva):
-        errores.append('Paso 1: hay un teléfono de la directiva que no es válido (formato +56 9 1234 5678).')
+        errores.append('Paso 1: hay un teléfono de la directiva que no es válido (debe ser un celular: +56 9 y 8 dígitos).')
     fecha = paso1.get('certificado_fecha')
     if fecha:
         try:
@@ -106,7 +131,7 @@ def errores_form2a(data, archivos_nuevos=()):
     if paso2.get('rut') and not rut_valido(paso2['rut']):
         errores.append('Paso 2: el RUT del representante legal no es válido.')
     if paso2.get('telefono') and not telefono_valido(paso2['telefono']):
-        errores.append('Paso 2: el teléfono del representante legal no es válido (formato +56 9 1234 5678).')
+        errores.append('Paso 2: el teléfono del representante legal no es válido (debe ser un celular: +56 9 y 8 dígitos).')
     if (paso2.get('correo') or '').strip() != (paso2.get('correo_confirmacion') or '').strip():
         errores.append('Paso 2: los correos electrónicos no coinciden.')
     if not paso2.get('documento_representacion') and 'documento_representacion' not in archivos_nuevos:

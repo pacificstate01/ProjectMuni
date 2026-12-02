@@ -877,7 +877,7 @@ class NotificacionesYExportacionTestCase(TestCase):
         self.assertEqual(_celda(42), 42)
 
 
-def _directiva(telefono='+56 9 1111 1111'):
+def _directiva(telefono='11111111'):
     return [{'cargo': cargo, 'nombre': nombre, 'cedula': cedula, 'telefono': telefono} for cargo, nombre, cedula in (
         ('Presidente', 'Ana', '11.111.111-1'), ('Tesorero', 'Beto', '12.345.678-5'),
         ('Secretario', 'Caro', '9.876.543-3'))]
@@ -912,22 +912,24 @@ class ReglasForm2ATestCase(TestCase):
             ({'paso6_data': {'doc13': ''}}, 'doc13'),
             ({'paso1_data': {'telefono': '+5 1234'}}, 'teléfono de la institución'),
             ({'paso1_data': {'directiva': [{'telefono': '12345'}]}}, 'teléfono de la directiva'),
-            ({'paso2_data': {'telefono': '+56 1 2345 6789'}}, 'teléfono del representante'),
+            ({'paso2_data': {'telefono': '+56 58 220 1234'}}, 'teléfono del representante'),  # landlines: no
         ]
         for cambios, esperado in casos:
             errores = ' '.join(errores_form2a(self._datos(**cambios)))
             self.assertIn(esperado, errores, cambios)
 
-    def test_telefonos_chilenos_validos(self):
-        from subvencion.reglas import telefono_valido, errores_form2a
-        for ok in ('+56 9 1234 5678', '+56912345678', '56912345678', '912345678', '+56 2 2345 6789',
-                   '+56 58 220 1234', '(+56)432380004'):
-            self.assertTrue(telefono_valido(ok), ok)
-        for malo in ('', '1234', '+56 9 1234 567', '+56 1 2345 6789', '+1 555 123 4567'):
+    def test_telefonos_celulares_de_8_digitos(self):
+        from subvencion.reglas import celular, telefono_valido, errores_form2a, normalizar_telefonos_form2a
+        for valor in ('12345678', '912345678', '56912345678', '+56912345678', '+56 9 1234 5678', '1234 5678'):
+            self.assertEqual(celular(valor), '12345678', valor)
+        for malo in ('', '1234', '+56 9 1234 567', '+56 58 220 1234', '+56 2 2345 6789', '+1 555 123 4567'):
             self.assertFalse(telefono_valido(malo), malo)
-        datos = self._datos(paso1_data={'telefono': '+56 9 1234 5678',
-                                        'directiva': _directiva('+56 58 220 1234')},
-                            paso2_data={'telefono': '+56 9 8765 4321'})
+        datos = normalizar_telefonos_form2a(self._datos(
+            paso1_data={'telefono': '12345678', 'directiva': _directiva('+56 9 8765 4321')},
+            paso2_data={'telefono': '987654321'}))
+        self.assertEqual(datos['paso1_data']['telefono'], '12345678')
+        self.assertEqual({m['telefono'] for m in datos['paso1_data']['directiva']}, {'87654321'})
+        self.assertEqual(datos['paso2_data']['telefono'], '87654321')
         self.assertEqual(errores_form2a(datos), [])
 
     def test_solo_bancos_fiscalizados_por_la_cmf(self):
@@ -1096,6 +1098,20 @@ class FormulariosLigadosAPostulacionTestCase(TestCase):
         })
         postulacion.form2a.refresh_from_db()
         self.assertEqual(postulacion.form2a.paso1_data, {'institucion': 'Y'})
+
+    def test_telefonos_se_guardan_como_8_digitos(self):
+        import json
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post('/api/subvencion/form2a/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR,
+            'paso1_data': json.dumps({'telefono': '+56 9 1234 5678', 'directiva': [{'cargo': 'Presidente', 'telefono': '987654321'}]}),
+            'paso2_data': json.dumps({'telefono': '1122 3344'}),
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        form = Postulacion.objects.get(usuario=self.vecino, concurso=self.concurso).form2a
+        self.assertEqual(form.paso1_data['telefono'], '12345678')
+        self.assertEqual(form.paso1_data['directiva'][0]['telefono'], '87654321')
+        self.assertEqual(form.paso2_data['telefono'], '11223344')
 
     def test_formulario_completado_queda_bloqueado(self):
         postulacion, form2a, _ = crear_postulacion(self.vecino, self.concurso, completados=False, form2b=False)
@@ -1416,15 +1432,15 @@ FORM2A_COMPLETO = {
         'concurso_id': '1', 'institucion': 'Junta de Vecinos Las Palmas', 'numero_decreto': '123',
         'entidad_decreto': 'Registro Civil', 'entidad_decreto_otro': '', 'fecha_decreto': '2020-01-01',
         'rut_body': '76.354.771', 'rut_dv': 'K', 'rut': '76.354.771-K', 'domicilio': 'Calle 1',
-        'telefono': '+56 9 1234 5678', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
+        'telefono': '12345678', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
         'banco': 'BE', 'banco_otro': '', 'tipo_cuenta': 'Corriente', 'numero_cuenta': '123456',
         'objetivos': 'Objetivos', 'certificado_numero': '55', 'certificado_fecha': '2026-11-01',
         'certificado_institucion': 'Registro Civil',
         'directiva': [{'cargo': 'Presidente', 'nombre': 'Ana', 'cedula': '11.111.111-1', 'cedula_body': '11.111.111',
-                       'cedula_dv': '1', 'telefono': '+56 9 1111 1111'}] + _directiva()[1:],
+                       'cedula_dv': '1', 'telefono': '11111111'}] + _directiva()[1:],
     },
     'paso2_data': {'concurso_id': 1, 'nombre': 'Ana', 'rut_body': '12.345.678', 'rut_dv': '5', 'rut': '12.345.678-5',
-                   'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '+56 9 1234 5678', 'correo': 'r@b.cl',
+                   'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '12345678', 'correo': 'r@b.cl',
                    'correo_confirmacion': 'r@b.cl', 'documento_representacion': 'uploads/x.pdf'},
     'paso3_data': {'areas_destino': ['Educación y Cultura'], 'colaboracion_municipal': 'Texto'},
     'paso4_data': {'monto_total': '50.000', 'numero_cuotas': '1', 'plazo_maximo': '10 días hábiles antes de la siguiente cuota.',

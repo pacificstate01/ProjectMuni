@@ -39,7 +39,7 @@ def _miembro(cargo, nombre, cuerpo, telefono):
 def form2a(institucion, monto, banco=None, tipo_cuenta=None):
     rut, rut_body, rut_dv = _rut(random.randint(70_000_000, 79_999_999))
     rut_rep, rut_rep_body, rut_rep_dv = _rut(11_111_111)
-    telefono = f'+56 9 {random.randint(1000, 9999)} {random.randint(1000, 9999)}'
+    telefono = str(random.randint(10_000_000, 99_999_999))  # the 8 digits after +56 9
     correo = f'contacto@{institucion.lower().replace(" ", "")[:15]}.cl'
     return {
         'paso1_data': {

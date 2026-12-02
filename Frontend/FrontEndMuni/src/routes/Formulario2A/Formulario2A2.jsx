@@ -2,8 +2,9 @@ import { useOutletContext } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
+import CampoTelefono from "../../components/forms/CampoTelefono";
 import { FormInput, FormSection, Campo } from "../../components/forms";
-import { formatPhone, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, sinEspacios, sanitizeText } from "../../utils/formHelpers";
+import { isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, sinEspacios, sanitizeText } from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 
 const Formulario2A2 = () => {
@@ -77,11 +78,10 @@ const Formulario2A2 = () => {
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
   };
 
-  // Format Phone as user types
-  const handlePhoneChange = (e) => {
-    const formatted = formatPhone(e.target.value);
-    setLocalFormData(prev => ({ ...prev, telefono: formatted }));
-    updateStepFormData('form2A', 'paso2', 'telefono', formatted);
+  // Phone: the 8 digits after +56 9
+  const handlePhoneChange = (digitos) => {
+    setLocalFormData(prev => ({ ...prev, telefono: digitos }));
+    updateStepFormData('form2A', 'paso2', 'telefono', digitos);
     if (errors.telefono) setErrors(prev => ({ ...prev, telefono: '' }));
   };
 
@@ -237,13 +237,11 @@ const Formulario2A2 = () => {
               className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-gray-600 cursor-not-allowed"
             />
           </div>
-          <FormInput
-            label="6. Teléfono:"
+          <CampoTelefono
+            label="6. Teléfono (celular):"
             name="telefono"
-            value={formatPhone(localFormData.telefono || "")}
+            value={localFormData.telefono || ""}
             onChange={handlePhoneChange}
-            placeholder="+56 9 1234 5678"
-            maxLength={16}
             error={getError("telefono")}
             required
           />
