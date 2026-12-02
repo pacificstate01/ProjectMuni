@@ -3,6 +3,7 @@ from .models import Concurso, Postulacion, HistorialEstado
 from . import estados
 from .maquina_estados import nombre_usuario
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 
 User = get_user_model()
 
@@ -96,6 +97,10 @@ class PostulacionSerializer(serializers.ModelSerializer):
     # While 'en revisión': the reviewer who started it (only they or the Inspector Jefe continue it)
     revisor_en_curso_id = serializers.IntegerField(read_only=True)
     revisor_en_curso_nombre = serializers.SerializerMethodField()
+    # Review clock: when "Iniciar revisión" was pressed and the seconds elapsed since
+    # (counted by the server, so the reviewer's computer clock doesn't matter)
+    revision_iniciada_en = serializers.DateTimeField(read_only=True)
+    revision_segundos = serializers.SerializerMethodField()
     archivado_por_nombre = serializers.SerializerMethodField()
 
     completa = serializers.BooleanField(read_only=True)
@@ -158,6 +163,8 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'vencida_por_plazo',
             'revisor_en_curso_id',
             'revisor_en_curso_nombre',
+            'revision_iniciada_en',
+            'revision_segundos',
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
@@ -190,6 +197,10 @@ class PostulacionSerializer(serializers.ModelSerializer):
     
     def get_revisor_en_curso_nombre(self, obj):
         return nombre_usuario(obj.revisor_en_curso) or None
+
+    def get_revision_segundos(self, obj):
+        inicio = obj.revision_iniciada_en
+        return max(0, int((timezone.now() - inicio).total_seconds())) if inicio else None
 
     def get_usuario_nombre(self, obj):
         if obj.usuario:

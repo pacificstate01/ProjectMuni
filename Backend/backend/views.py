@@ -188,6 +188,10 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             _revisor_en_curso_id=Subquery(HistorialEstado.objects.filter(
                 postulacion=OuterRef('pk'), estado_nuevo=estados.EN_REVISION,
             ).order_by('-fecha', '-id').values('usuario_id')[:1]),
+            # ...and when (the review clock runs from there)
+            _revision_iniciada_en=Subquery(HistorialEstado.objects.filter(
+                postulacion=OuterRef('pk'), estado_nuevo=estados.EN_REVISION,
+            ).order_by('-fecha', '-id').values('fecha')[:1]),
         )
 
         if user.is_superuser or user.can_create_admins or user.is_inspector:

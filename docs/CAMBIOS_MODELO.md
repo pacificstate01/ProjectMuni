@@ -542,7 +542,7 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
    - Las subidas nuevas tienen nombre único; los archivos antiguos se siguen leyendo igual.
    - Puede haber archivos sin referencia de antes (en la base local de desarrollo había 167). Hay que correr `verificar_integridad` sin `--purgar` y revisar el reporte antes de purgar.
 8. **API para otros clientes.** Marcar un formulario como enviado exige reenviar todos los pasos en la misma petición, como hace el frontend. Un cliente que solo mande `estado=enviada` recibe 400 ("Falta este paso").
-9. **Anulación.** No está permitida desde `en_revision`, y abrir una postulación `enviada` en el panel la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra. Desde el PR #43 tampoco se anula durante una subsanación: si no se corrige, vence sola a los 15 días. Es una decisión tomada.
+9. **Anulación.** No está permitida desde `en_revision`, y presionar "Iniciar revisión" en una postulación `enviada` la pasa a `en_revision`. En la práctica, el Inspector-Jefe solo puede anular antes de que alguien la abra. Desde el PR #43 tampoco se anula durante una subsanación: si no se corrige, vence sola a los 15 días. Es una decisión tomada.
 10. **Rama `feature/preverificacion-ia`** (solo local). Se escribió sobre el modelo antiguo y tendrá conflictos con estos cambios al retomarla.
 11. **Concursos cerrados.** Nadie puede reabrirlos desde el panel ni por la API. Es una decisión tomada, también para el Inspector-Jefe. Una subsanación sí puede continuar en un concurso cancelado o finalizado.
 12. **Avisos del CI que no bloquean y ya existían:** la deprecación de Node 20 en las actions y los warnings de `react-hooks/exhaustive-deps` en el lint del frontend.
@@ -583,9 +583,11 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 
 ## K. Inicio y bloqueo de la revisión
 
-- La postulación pasa de `enviada` a `en_revision` cuando el revisor abre el F-2.A o el F-2.B, no al abrir la postulación. Así el tiempo de revisión se mide desde que de verdad empieza a revisar.
+- La postulación pasa de `enviada` a `en_revision` cuando el revisor presiona "Iniciar revisión" y confirma el aviso del cronómetro, no al abrir la postulación. Así el tiempo de revisión se mide desde que de verdad empieza a revisar.
+- Antes de iniciarla, un revisor no puede leer los formularios: `GET /api/subvencion/form2a|form2b/{id}/` responde 403 ("Inicia la revisión…") mientras la postulación está `enviada`. El Inspector Jefe y el superadmin sí pueden.
+- Cronómetro: la API entrega `revision_iniciada_en` (fecha del último cambio a `en_revision`) y `revision_segundos` (segundos transcurridos, calculados por el servidor), ambos `null` fuera de `en_revision`. El frontend cuenta desde ahí, así que la hora del computador del revisor no influye.
 - El revisor que inició la revisión queda asignado: es el `usuario` del último cambio a `en_revision` en `HistorialEstado`, así que no hay campo nuevo ni migración.
   - La API lo entrega en `revisor_en_curso_id` y `revisor_en_curso_nombre`.
   - Mientras siga `en_revision`, `cambiar_estado` rechaza con 403 las decisiones de cualquier otro revisor.
   - El Inspector Jefe y el superadmin nunca quedan bloqueados.
-- Si el postulante reenvía tras una subsanación, la postulación vuelve a `enviada` y la toma quien abra primero un formulario.
+- Si el postulante reenvía tras una subsanación, la postulación vuelve a `enviada` y la toma quien presione primero "Iniciar revisión"; esa segunda revisión se mide por separado.

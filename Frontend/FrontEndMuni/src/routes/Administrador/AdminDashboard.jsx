@@ -8,6 +8,15 @@ import TabPostulantes from "./TabPostulantes";
 import TabArchivo from "./TabArchivo";
 import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
+// How long a review has been running, for the list: "15 min", "2 h 05 min", "3 d 4 h"
+const tiempoTranscurrido = (segundos) => {
+  const min = Math.floor(segundos / 60);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ${String(min % 60).padStart(2, "0")} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+};
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -817,6 +826,11 @@ const AdminDashboard = () => {
                                     {postulacion.revisor_en_curso_id === adminUser?.id
                                       ? "La estás revisando tú"
                                       : `La revisa: ${postulacion.revisor_en_curso_nombre}`}
+                                    {postulacion.revision_segundos != null && (
+                                      <span className="block text-purple-600" title="Tiempo desde que se inició la revisión">
+                                        ⏱ {tiempoTranscurrido(postulacion.revision_segundos)}
+                                      </span>
+                                    )}
                                   </span>
                                 )}
                               </div>

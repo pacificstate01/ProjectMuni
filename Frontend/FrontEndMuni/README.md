@@ -16,7 +16,7 @@ npm run build
 | `src/routes/MainMenu/` | Portal del postulante: concursos abiertos, Mis Postulaciones (Vigentes e Historial) y cuenta |
 | `src/routes/Formulario2A/`, `Formulario2B/` | Formularios F-2.A y F-2.B, por pasos |
 | `src/routes/Administrador/` | Panel municipal: concursos, postulaciones, revisión, Historial (`TabArchivo.jsx`), revisores, postulantes y analítica |
-| `src/components/` | Componentes compartidos (campos de fecha y archivo, marcas de obligatorio, plazo de subsanación y `DetalleFormulario.jsx`, la vista de las respuestas de un formulario que usan el postulante y el revisor) |
+| `src/components/` | Componentes compartidos (campos de fecha, celular y archivo, marcas de obligatorio, `CronometroRevision.jsx` (el cronómetro de la revisión), plazo de subsanación y `DetalleFormulario.jsx`, la vista de las respuestas de un formulario que usan el postulante y el revisor) |
 | `src/constants/` | Estados, espejo de `Backend/backend/estados.py`; listas cerradas (bancos CMF, entidades del decreto); y `camposFormularios.js`, con los nombres de pasos y campos del F-2.A y el F-2.B |
 | `src/services/api.js` | Todas las llamadas a la API |
 

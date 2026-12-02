@@ -47,7 +47,7 @@ Los postulantes entran por `/` y el personal municipal por `/admin`, con su corr
 stateDiagram-v2
     [*] --> borrador
     borrador --> enviada: postulante envía
-    enviada --> en_revision: revisor abre un formulario
+    enviada --> en_revision: revisor presiona "Iniciar revisión"
     en_revision --> requiere_subsanacion: pide corrección
     requiere_subsanacion --> enviada: postulante reenvía
     requiere_subsanacion --> no_admisible: vencen 15 días
@@ -59,8 +59,8 @@ stateDiagram-v2
 
 - Solo `backend/maquina_estados.py` cambia el estado, y cada cambio queda en `HistorialEstado`.
 - `admisible`, `no_admisible` y `anulada` son finales. Anular requiere un motivo, solo lo hace el Inspector Jefe y solo desde `borrador` o `enviada`.
-- Abrir una postulación `enviada` ("Revisar") no cambia su estado: pasa a `en_revision` cuando el revisor abre el F-2.A o el F-2.B. El panel muestra entonces "Continuar revisión" en vez de "Revisar".
-- **Una revisión, un revisor:** desde ese momento la postulación queda asignada a quien abrió el formulario. Los demás revisores la ven "Bloqueada" y la API rechaza sus decisiones (403). El Inspector Jefe y el superadmin nunca quedan bloqueados.
+- Abrir una postulación `enviada` ("Revisar") no cambia su estado ni muestra sus formularios. El revisor presiona **"Iniciar revisión"** y confirma un aviso: desde ahí corre un **cronómetro** que no se detiene hasta la decisión, siempre visible arriba de la pantalla (también con un formulario abierto, y aunque se recargue la página). Recién entonces se habilitan el F-2.A y el F-2.B. El panel muestra "Continuar revisión" y cuánto tiempo lleva cada revisión.
+- **Una revisión, un revisor:** desde ese momento la postulación queda asignada a quien la inició. Los demás revisores la ven "Bloqueada" y la API rechaza sus decisiones (403). El Inspector Jefe y el superadmin nunca quedan bloqueados.
 - Si vencen los 15 días de subsanación sin reenvío, el servicio `scheduler` la declara `no_admisible`. Ese caso se muestra en todas las pantallas y en el correo como **"No admisible por plazo vencido"**, una decisión automática del sistema y no de un revisor. La API lo indica con el campo `vencida_por_plazo`.
 
 ### Reglas principales
@@ -78,7 +78,7 @@ stateDiagram-v2
 
   No hay opción "Otro". El backend valida estas reglas al enviar.
 - **Archivo e Historial:** el Inspector Jefe archiva los concursos `finalizado` o `cancelado` que no tengan postulaciones sin resultado. Junto con el concurso se archivan sus postulaciones. También puede archivar una postulación con resultado final (`admisible`, `no_admisible` o `anulada`). Lo archivado deja la bandeja principal y pasa al Historial, ordenado por año, que se abre con el selector "Vigentes | Historial" dentro de cada sección. El postulante tiene el mismo selector en "Mis Postulaciones". Se puede desarchivar.
-- **Revisión medida:** el tiempo de revisión va desde que se abre el primer formulario (`en_revision`) hasta la decisión (admisible, no admisible o subsanación).
+- **Revisión medida:** el tiempo de revisión va desde "Iniciar revisión" (`en_revision`) hasta la decisión (admisible, no admisible o subsanación). Al decidir, el revisor ve cuánto tardó.
 
 ## Instalación local
 

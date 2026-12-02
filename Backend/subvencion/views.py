@@ -10,6 +10,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from .models import Form2ASubmission, Form2BSubmission
 from .serializers import Form2ASubmissionSerializer, Form2BSubmissionSerializer
+from backend import estados
 from . import subsanacion, archivos
 
 # --- Upload rules ---
@@ -97,6 +98,11 @@ class BaseFormViewSet(viewsets.ModelViewSet):
     def check_object_permissions(self, request, obj):
         super().check_object_permissions(request, obj)
         if request.method in ('GET', 'HEAD', 'OPTIONS'):
+            # A reviewer reads the forms only after pressing "Iniciar revisión" (the
+            # review clock starts there). The Inspector Jefe and the superadmin can always.
+            if (obj.postulacion.usuario_id != request.user.id and obj.postulacion.estado == estados.ENVIADA
+                    and not (request.user.is_superuser or getattr(request.user, 'can_create_admins', False))):
+                raise PermissionDenied('Inicia la revisión para ver los formularios de esta postulación.')
             return
         if obj.postulacion.usuario_id != request.user.id:
             raise PermissionDenied('No tiene permisos para modificar este formulario.')

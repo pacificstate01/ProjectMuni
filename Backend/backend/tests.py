@@ -753,6 +753,35 @@ class ReglasDeNegocioTestCase(TestCase):
         self._evaluar(estados.INICIAR_REVISION)
         self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 200)
 
+    def test_formularios_y_cronometro_desde_iniciar_revision(self):
+        """A reviewer opens the forms only after "Iniciar revisión"; the clock counts from there."""
+        self._submit()
+        url_form = f'/api/subvencion/form2a/{self.form2a.id}/'
+        self.client.force_authenticate(self.inspector)
+        r = self.client.get(url_form)
+        self.assertEqual(r.status_code, 403)
+        self.assertIn('Inicia la revisión', str(r.data))
+        datos = self.client.get(f'/api/postulaciones/{self.postulacion.id}/').data
+        self.assertIsNone(datos['revision_iniciada_en'])
+        self.assertIsNone(datos['revision_segundos'])
+
+        # The Inspector Jefe can look without starting it
+        jefe = User.objects.create_user(username='jefe2', email='j2@example.com', password='x', rut='6',
+                                        is_inspector=True, can_create_admins=True)
+        self.client.force_authenticate(jefe)
+        self.assertEqual(self.client.get(url_form).status_code, 200)
+
+        self.client.force_authenticate(self.inspector)
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 200)
+        self.assertEqual(self.client.get(url_form).status_code, 200)
+        HistorialEstado.objects.filter(postulacion=self.postulacion, estado_nuevo=estados.EN_REVISION).update(
+            fecha=timezone.now() - timezone.timedelta(minutes=5))
+        datos = self.client.get(f'/api/postulaciones/{self.postulacion.id}/').data
+        self.assertIsNotNone(datos['revision_iniciada_en'])
+        self.assertGreaterEqual(datos['revision_segundos'], 300)
+        fila = self.client.get('/api/postulaciones/').data['results'][0]
+        self.assertGreaterEqual(fila['revision_segundos'], 300)
+
     def test_no_se_puede_postular_si_montos_no_coinciden(self):
         self.form2b.paso7_data = {**PASO7_2B_OK, 'presupuesto': [{'categoria': 'Materiales', 'items': [
             {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '4000', 'valorTotal': '40000'}]}]}

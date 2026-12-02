@@ -41,10 +41,10 @@ def tiempos_de_revision(postulaciones):
     """
     Yields (usuario_id, horas) for every reviewer decision on `postulaciones`.
 
-    The clock starts when the reviewer opens the postulación to review it (it
-    goes to "en revisión", recorded in the history) and stops at the decision:
+    The clock starts when the reviewer presses "Iniciar revisión" (it goes to
+    "en revisión", recorded in the history) and stops at the decision:
     admisible, no admisible or subsanación. A postulación re-sent after a
-    subsanación is opened again and that second review is measured on its own.
+    subsanación is started again and that second review is measured on its own.
     """
     cambios = (
         HistorialEstado.objects.filter(postulacion__in=postulaciones)

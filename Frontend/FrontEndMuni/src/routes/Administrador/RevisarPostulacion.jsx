@@ -4,7 +4,8 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Swal from '../../utils/swal';
 import { adminAPI } from '../../services/api';
 import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
-import { formatFechaHora } from "../../utils/formHelpers";
+import { formatFechaHora, formatDuracion } from "../../utils/formHelpers";
+import CronometroRevision from "../../components/CronometroRevision";
 import { CamposPaso, Valor } from "../../components/DetalleFormulario";
 import { tituloPaso, etiquetaCampo } from "../../constants/camposFormularios";
 
@@ -51,6 +52,9 @@ const RevisarPostulacion = () => {
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || 'null');
   const esJefe = Boolean(adminUser?.is_superuser || adminUser?.can_create_admins);
   const [loading, setLoading] = useState(true);
+  // Review clock: when the review started, in this computer's time (null if not started)
+  const [inicioRevisionMs, setInicioRevisionMs] = useState(null);
+  const tiempoRevision = () => (inicioRevisionMs ? `\n\nTiempo de revisión: ${formatDuracion((Date.now() - inicioRevisionMs) / 1000)}` : "");
   
   // DECISION MODAL STATES
   const [decisionModalConfig, setDecisionModalConfig] = useState({ isOpen: false, accion: null });
@@ -149,13 +153,16 @@ const RevisarPostulacion = () => {
 
   const loadData = async () => {
     try {
-      // Opening the postulación doesn't start the review: opening F-2.A or F-2.B does
+      // Opening the postulación doesn't start the review: the "Iniciar revisión" button does
       const response = await adminAPI.getPostulacion(id);
       setPostulacion(response.data);
+      const segundos = response.data.revision_segundos;
+      setInicioRevisionMs(segundos == null ? null : Date.now() - segundos * 1000);
       cargarHistorial();
 
       // Re-review after a subsanación: load the forms to compare old vs new values
-      const enRevisionActual = EN_EVALUACION.includes(response.data.estado);
+      // (only once the review started: before that the forms stay closed)
+      const enRevisionActual = response.data.estado === ESTADOS.EN_REVISION;
       const observadas = enRevisionActual ? response.data.observaciones_campos || {} : {};
       const loaders = {
           form2a: () => adminAPI.getForm2ADetail(response.data.form2a_id),
@@ -178,32 +185,36 @@ const RevisarPostulacion = () => {
   const cargarHistorial = () =>
     adminAPI.getHistorial(id).then((r) => setHistorial(r.data || [])).catch(() => setHistorial([]));
 
-  // The first form opened starts the review: the review time counts from here and
-  // the postulación is assigned to this reviewer (blocked for the others).
+  // "Iniciar revisión": after confirming, the review clock starts and the postulación
+  // is assigned to this reviewer (blocked for the others). Only then the forms open.
   const iniciarRevision = async () => {
+    const { isConfirmed } = await Swal.fire({
+      title: "¿Iniciar la revisión?",
+      html: `<p>Al comenzar empezará a correr un <b>cronómetro</b> que mide tu tiempo de revisión de esta postulación.</p>
+             <p class="mt-3">Una vez iniciado <b>no se detiene</b> hasta que tomes una decisión: admisible, no admisible o solicitar subsanación.</p>
+             <p class="mt-3">¿Estás seguro de que quieres revisarla ahora?</p>`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Sí, iniciar revisión",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#7e22ce",
+      reverseButtons: true,
+      focusCancel: true,
+    });
+    if (!isConfirmed) return;
     try {
       await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.INICIAR_REVISION });
-      setPostulacion(prev => ({
-        ...prev,
-        estado: ESTADOS.EN_REVISION,
-        revisor_en_curso_id: adminUser?.id,
-        revisor_en_curso_nombre: [adminUser?.primer_nombre, adminUser?.primer_apellido].filter(Boolean).join(" ") || adminUser?.email,
-      }));
-      cargarHistorial();
-      return true;
     } catch (error) {
-      // Another reviewer opened it first: reload to show who has it
+      // Another reviewer started it first: the reload shows who has it
       await Swal.fire("No se pudo iniciar la revisión",
         error.response?.data?.error || "Otra persona ya comenzó a revisar esta postulación.", "warning");
-      loadData();
-      return false;
     }
+    loadData();
   };
 
   // FETCH FORM DETAILS — uses adminAPI so the admin token is sent
   const handleViewForm = async (formType) => {
-    if (bloqueada) return;
-    if (postulacion.estado === ESTADOS.ENVIADA && !(await iniciarRevision())) return;
+    if (bloqueada || postulacion.estado === ESTADOS.ENVIADA) return;
     setModalOpen(true);
     setLoadingForm(true);
     setModalForm(formType === "2A" ? "form2a" : "form2b");
@@ -262,7 +273,7 @@ const RevisarPostulacion = () => {
         try {
             Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
             await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.DECLARAR_ADMISIBLE, comentarios: "" });
-            await Swal.fire('Admisible', 'La postulación fue declarada admisible.', 'success');
+            await Swal.fire({ title: 'Admisible', text: `La postulación fue declarada admisible.${tiempoRevision()}`, icon: 'success' });
             volverAlPanel(); 
         } catch (error) {
             console.error(`Error al declarar admisible:`, error);
@@ -328,11 +339,11 @@ const RevisarPostulacion = () => {
 
           setDecisionModalConfig({ isOpen: false, accion: null });
           
-          await Swal.fire(
-              isNoAdmisible ? 'No admisible' : 'Solicitud Enviada', 
-              isNoAdmisible ? 'La postulación fue declarada no admisible.' : 'El usuario ha sido notificado y los formularios desbloqueados.', 
-              'success'
-          );
+          await Swal.fire({
+              title: isNoAdmisible ? 'No admisible' : 'Solicitud Enviada',
+              text: (isNoAdmisible ? 'La postulación fue declarada no admisible.' : 'El usuario ha sido notificado y los formularios desbloqueados.') + tiempoRevision(),
+              icon: 'success',
+          });
 
 
           volverAlPanel();
@@ -448,11 +459,40 @@ const RevisarPostulacion = () => {
      )
   };
 
+  // "Revisar formulario F-2.A / F-2.B": explicit once the review (and its clock) started.
+  // Before "Iniciar revisión" it is disabled; once decided it only shows the answers.
+  const botonFormulario = (form) => {
+    const nombre = form === "2A" ? "F-2.A" : "F-2.B";
+    const revisando = postulacion.estado === ESTADOS.EN_REVISION;
+    const deshabilitado = bloqueada || postulacion.estado === ESTADOS.ENVIADA;
+    return (
+      <button
+        onClick={() => handleViewForm(form)}
+        disabled={deshabilitado}
+        title={bloqueada ? "Bloqueada: la está revisando otra persona"
+          : postulacion.estado === ESTADOS.ENVIADA ? "Primero presiona «Iniciar revisión»" : undefined}
+        className={`btn ${revisando && !deshabilitado ? "btn-primario" : "btn-secundario"} flex items-center gap-2`}
+      >
+        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+        {revisando || postulacion.estado === ESTADOS.ENVIADA ? `Revisar formulario ${nombre}` : `Ver formulario ${nombre}`}
+      </button>
+    );
+  };
+
   if (loading) return <div className="p-8 text-center">Cargando datos...</div>;
   if (!postulacion) return <div className="p-8 text-center">Postulación no encontrada</div>;
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8 relative">
+      {postulacion.estado === ESTADOS.EN_REVISION && inicioRevisionMs && (
+        <CronometroRevision
+          inicioMs={inicioRevisionMs}
+          revisor={postulacion.revisor_en_curso_nombre}
+          esPropio={postulacion.revisor_en_curso_id === adminUser?.id}
+        />
+      )}
       
       {/* Header */}
       <div className="max-w-4xl mx-auto mb-6 flex justify-between items-center">
@@ -486,6 +526,23 @@ const RevisarPostulacion = () => {
           </div>
         </div>
 
+        {/* START THE REVIEW */}
+        {postulacion.estado === ESTADOS.ENVIADA && (
+            <div className="bg-white shadow rounded-lg p-6 border-l-4 border-purple-600 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-lg font-bold text-gray-900">La revisión aún no comienza</h2>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Al iniciarla empieza a correr el cronómetro de revisión y la postulación queda asignada a ti.
+                        Los formularios se habilitan desde ese momento.
+                    </p>
+                </div>
+                <button onClick={iniciarRevision} className="btn btn-primario btn-grande shrink-0 flex items-center justify-center gap-2">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    Iniciar revisión
+                </button>
+            </div>
+        )}
+
         {/* FORMS */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Form 2A */}
@@ -496,14 +553,7 @@ const RevisarPostulacion = () => {
                     <span className={`px-2 py-1 rounded text-xs ${postulacion.form2a_completado ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                         {postulacion.form2a_completado ? "Completado" : "Pendiente"}
                     </span>
-                    <button 
-                        onClick={() => handleViewForm("2A")}
-                        disabled={bloqueada}
-                        title={bloqueada ? "Bloqueada: la está revisando otra persona" : postulacion.estado === ESTADOS.ENVIADA ? "Al abrirlo comienza la revisión" : undefined}
-                        className="btn-enlace disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
-                    >
-                        Ver Detalles
-                    </button>
+                    {botonFormulario("2A")}
                 </div>
             </div>
 
@@ -515,14 +565,7 @@ const RevisarPostulacion = () => {
                       <span className={`px-2 py-1 rounded text-xs ${postulacion.form2b_completado ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                         {postulacion.form2b_completado ? "Completado" : "Pendiente"}
                     </span>
-                    <button 
-                          onClick={() => handleViewForm("2B")}
-                          disabled={bloqueada}
-                          title={bloqueada ? "Bloqueada: la está revisando otra persona" : postulacion.estado === ESTADOS.ENVIADA ? "Al abrirlo comienza la revisión" : undefined}
-                          className="btn-enlace disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed"
-                    >
-                        Ver Detalles
-                    </button>
+                    {botonFormulario("2B")}
                 </div>
             </div>
         </div>
@@ -728,12 +771,12 @@ const RevisarPostulacion = () => {
                 </div>
 
             ) : postulacion.estado === ESTADOS.ENVIADA ? (
-                /* SCENARIO 3a: NOT STARTED — the review starts when a form is opened */
+                /* SCENARIO 3a: NOT STARTED — the "Iniciar revisión" button starts it */
                 <div className="bg-blue-50 border-l-4 border-blue-400 p-4 rounded-r">
                     <h3 className="text-sm font-medium text-blue-800">La revisión aún no comienza</h3>
                     <p className="mt-2 text-sm text-blue-700">
-                        Abre el Formulario 2A o el 2B ("Ver Detalles") para comenzar. Desde ese momento se mide el tiempo
-                        de revisión y la postulación queda asignada a ti: los demás revisores ya no podrán continuarla.
+                        Presiona «Iniciar revisión» (arriba) para comenzar. Desde ese momento corre el cronómetro de
+                        revisión y la postulación queda asignada a ti: los demás revisores ya no podrán continuarla.
                     </p>
                 </div>
 
@@ -781,7 +824,7 @@ const RevisarPostulacion = () => {
 
       {/* --- FORM DETAILS MODAL --- */}
       {modalOpen && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 pt-16 overflow-y-auto">
               <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col">
                   <div className="flex justify-between items-center p-4 border-b">
                       <h3 className="text-xl font-bold text-gray-800">{modalTitle}</h3>
@@ -803,7 +846,7 @@ const RevisarPostulacion = () => {
 
       {/* --- UNIFIED DECISION MODAL --- */}
       {decisionModalConfig.isOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 pt-16 z-50 overflow-y-auto">
             <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh]">
                 
                 {/* Header */}

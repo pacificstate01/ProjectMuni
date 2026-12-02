@@ -178,3 +178,14 @@ export const isoLocal = (fecha = new Date()) =>
 /** Concurso dates: it opens at 00:00:00 of the chosen day and closes at 23:59:59, in local time. */
 export const inicioDelDia = (iso) => new Date(`${iso}T00:00:00`).toISOString();
 export const finDelDia = (iso) => new Date(`${iso}T23:59:59`).toISOString();
+
+/**
+ * Seconds as a clock: 75 -> "00:01:15"; 90061 -> "25:01:01" (hours keep growing).
+ * @param {number} segundos
+ * @returns {string}
+ */
+export const formatDuracion = (segundos) => {
+  const s = Math.max(0, Math.floor(segundos || 0));
+  const dos = (n) => String(n).padStart(2, '0');
+  return `${dos(Math.floor(s / 3600))}:${dos(Math.floor((s % 3600) / 60))}:${dos(s % 60)}`;
+};
