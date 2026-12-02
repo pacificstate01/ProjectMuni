@@ -9,6 +9,7 @@ urlpatterns = [
     path('password-reset/confirm/', views.password_reset_confirm, name='password_reset_confirm'),
     path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
     path('register/', views.register_user, name='register'),
+    path('register/disponibilidad/', views.disponibilidad_registro, name='disponibilidad_registro'),
     path('user/me/', views.get_current_user, name='get_current_user'),
     path('user/update/', views.update_user_profile, name='update_user'),
     path('user/change-password/', views.change_password, name='change_password'),

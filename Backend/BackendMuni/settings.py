@@ -91,6 +91,7 @@ REST_FRAMEWORK = {
         'user': '1000/minute',
         'login': '10/minute',          # login and registration, per IP
         'password_reset': '5/hour',    # password recovery emails, per IP
+        'disponibilidad': '30/minute', # sign-up form: is this email / RUT free? per IP
     },
     # Requests arrive through the frontend's nginx: take the client IP from X-Forwarded-For
     'NUM_PROXIES': 1,

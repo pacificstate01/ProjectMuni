@@ -102,13 +102,15 @@ const Login = () => {
           </div>
         </div>
 
-        <div className="md:flex">
-          {/* Left Panel - Login Form */}
-          <div className="md:w-1/2 p-8">
+        <div className="md:flex md:items-stretch bg-gradient-to-b from-blue-100 to-blue-200">
+          {/* Left Panel - Login Form: one large window, aligned with the top of the first
+              card and the bottom of the banner of the right panel */}
+          <div className="md:w-1/2 p-8 md:pr-4 flex">
+            <div className="w-full bg-white rounded-lg shadow-md border border-gray-100 p-6 flex flex-col">
             <h2 className="text-2xl font-bold text-gray-800 mb-2">
               Bienvenido(a) al Sistema de Subvenciones Municipales
             </h2>
-            <p className="text-gray-600 mb-6">
+            <p className="text-gray-600 mb-5">
               Ingresa con tus datos, si aún no tienes cuenta{" "}
               <a
                 onClick={handleNavigation("/registro")}
@@ -118,7 +120,7 @@ const Login = () => {
               </a>
             </p>
 
-            <div className="bg-gray-50 p-6 rounded-lg mb-6 transition-colors">
+            <div className="bg-gray-50 p-6 rounded-lg mb-5 transition-colors">
               <h3 className="text-lg font-semibold text-gray-800 mb-4">
                 INGRESA TUS DATOS PARA INICIAR SESIÓN
               </h3>
@@ -195,7 +197,7 @@ const Login = () => {
               </form>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-auto">
               <div className="bg-gray-50 p-4 rounded-lg text-center transition-colors hover:bg-gray-100">
                 <p className="text-gray-700 mb-2">
                   Si aún no has creado tu cuenta
@@ -219,10 +221,11 @@ const Login = () => {
                 </a>
               </div>
             </div>
+            </div>
           </div>
 
           {/* Right Panel - Information */}
-          <div className="md:w-1/2 bg-gradient-to-b from-blue-100 to-blue-200 p-8 transition-colors">
+          <div className="md:w-1/2 p-8 pt-0 md:pt-8 md:pl-4 flex flex-col justify-between gap-6">
             <div className="bg-white p-6 rounded-lg shadow-md transition-transform hover:-translate-y-1">
               <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
                 <svg
@@ -241,7 +244,7 @@ const Login = () => {
                 </svg>
                 Postulaciones 2026
               </h3>
-              <ul className="list-disc pl-5 space-y-2 text-gray-700 mb-6">
+              <ul className="list-disc pl-5 space-y-2 text-gray-700">
                 <li>Paso 1: Marca RUT según corresponda.</li>
                 <li>Paso 2: Ingresa Rut y contraseña.</li>
                 <li>Paso 3: Completa o actualiza tu perfil.</li>
@@ -252,7 +255,7 @@ const Login = () => {
               </ul>
             </div>
 
-            <div className="mt-8 bg-white p-6 rounded-lg shadow-md transition-transform hover:-translate-y-1">
+            <div className="bg-white p-6 rounded-lg shadow-md transition-transform hover:-translate-y-1">
               <h3 className="text-xl font-bold text-gray-800 mb-4 flex items-center">
                 <svg
                   className="w-6 h-6 mr-2 text-blue-600"
@@ -283,7 +286,7 @@ const Login = () => {
                 </p>
               </div>
             </div>
-            <div className="bg-blue-700 p-4 mt-4 rounded-lg text-center">
+            <div className="bg-blue-700 p-4 rounded-lg text-center">
               <div className="flex justify-center div2">
                 <img
                   src="/images/Untitled.png"

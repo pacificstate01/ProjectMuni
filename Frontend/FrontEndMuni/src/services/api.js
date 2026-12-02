@@ -195,6 +195,8 @@ export const adminAPI = {
 export const authAPI = {
   login: (credentials) => api.post("/auth/token/", credentials),
   register: (userData) => api.post("/auth/register/", userData),
+  // While signing up: { email: {disponible, mensaje}, rut: {...}, passport: {...} }
+  disponibilidadRegistro: (params) => api.get("/auth/register/disponibilidad/", { params }),
   getUserInfo: () => api.get("/auth/user/me/"),
   refreshToken: (refresh) => api.post("/auth/token/refresh/", { refresh }),
   updateProfile: (userData) => api.put("/auth/user/update/", userData),
