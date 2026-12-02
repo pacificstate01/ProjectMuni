@@ -44,3 +44,6 @@ class CustomUser(AbstractUser):
 
     class Meta:
         db_table = 'custom_user'
+        # How Django names it in its own messages ("Ya existe usuario con este ...")
+        verbose_name = 'usuario'
+        verbose_name_plural = 'usuarios'

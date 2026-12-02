@@ -307,6 +307,7 @@ La API usa tokens JWT: `Authorization: Bearer <token>`.
 |---|---|
 | `/api/health/` | Estado del servicio |
 | `/api/auth/` | Ingreso, registro, perfil, contraseñas e inspectores |
+| `/api/auth/register/disponibilidad/` | Mientras se llena el registro: si el correo, RUT o pasaporte ya tienen cuenta (`?email=`, `?rut=&dv=`, `?passport=`; 30 consultas por minuto por IP) |
 | `/api/auth/inspectors/{id}/perfil/` y `/postulaciones/` | Perfil de un revisor: estadísticas, tiempos de revisión (promedio, última, más rápida y tendencia), postulaciones que atendió con su tiempo (`?decision=`) y movimientos. Filtros para ambas listas: `?folio=`, `?postulante=`, `?concurso=`, `?anio=`, `?fecha_desde=` y `?fecha_hasta=` (fechas de su acción) |
 | `/api/concursos/` | Concursos. `?archivado=true/false`; `POST {id}/archivar/` y `{id}/desarchivar/` |
 | `/api/postulaciones/` | Consulta, envío, evaluación, subsanación, anulación e historial. `?archivada=true` devuelve el Historial (con `anio`); `POST {id}/archivar/` y `{id}/desarchivar/` |

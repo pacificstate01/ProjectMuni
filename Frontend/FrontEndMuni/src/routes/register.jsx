@@ -1,28 +1,109 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { useAuth } from '../context/authContext';
-import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
-import Swal from '../utils/swal';
-import { soloLetras, soloPasaporte, sinEspacios } from "../utils/formHelpers";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/authContext";
+import { EyeIcon, EyeSlashIcon, CheckCircleIcon, ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import Swal from "../utils/swal";
+import { authAPI } from "../services/api";
+import {
+  calculateRutVerificationDigit, soloLetras, soloPasaporte, sinEspacios, REQUISITOS_PASSWORD,
+} from "../utils/formHelpers";
 import { Obligatorio, LeyendaObligatorios } from "../components/forms/Obligatorio";
 
 // Characters each field accepts while typing
-const FILTROS_REGISTRO = {
+const FILTROS = {
   primerNombre: soloLetras,
   segundoNombre: soloLetras,
   primerApellido: soloLetras,
   segundoApellido: soloLetras,
   passport: soloPasaporte,
   email: sinEspacios,
+  emailConfirmacion: sinEspacios,
 };
+
+// Backend field -> form field, to show each server message under its field
+const CAMPO_DEL_SERVIDOR = {
+  rut: "rut", rut_verificador: "rut", rut_completo: "rut", passport: "passport", email: "email",
+  primer_nombre: "primerNombre", segundo_nombre: "segundoNombre", primer_apellido: "primerApellido",
+  segundo_apellido: "segundoApellido", razon_social: "razonSocial", contraseña: "contraseña",
+  repetir_contraseña: "repetirContraseña",
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+// The applicant types the RUT's digits; its check digit is calculated: "12.345.678" -> { cuerpo, dv: "5" }
+const partesRut = (rut) => {
+  const cuerpo = rut.replace(/\D/g, "");
+  return { cuerpo, dv: cuerpo.length >= 7 ? calculateRutVerificationDigit(cuerpo) : "" };
+};
+const rutValido = (rut) => {
+  const { cuerpo } = partesRut(rut);
+  return cuerpo.length >= 7 && cuerpo.length <= 8;
+};
+// "12345678" -> "12.345.678" while typing (at most 8 digits)
+const formatCuerpoRut = (valor) => valor.replace(/\D/g, "").slice(0, 8).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+// Two-option switch (RUT / Pasaporte, Persona natural / jurídica)
+const Selector = ({ opciones, valor, onChange, nombre }) => (
+  <div role="radiogroup" aria-label={nombre} className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+    {opciones.map((o) => (
+      <button
+        key={o.valor}
+        type="button"
+        role="radio"
+        aria-checked={valor === o.valor}
+        onClick={() => onChange(o.valor)}
+        className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
+          valor === o.valor ? "bg-white text-blue-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
+        }`}
+      >
+        {o.texto}
+      </button>
+    ))}
+  </div>
+);
+
+const claseInput = (error, ok) =>
+  `w-full rounded-lg border px-3.5 py-2.5 text-gray-900 placeholder-gray-400 transition focus:outline-none focus:ring-2 ${
+    error ? "border-red-400 bg-red-50/40 focus:ring-red-300" : ok ? "border-green-400 focus:ring-green-300" : "border-gray-300 focus:ring-blue-400"
+  }`;
+
+// Label + input + message (error in red, or a confirmation in green)
+const Campo = ({ id, etiqueta, obligatorio, error, ok, ayuda, pie, children }) => (
+  <div>
+    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-gray-700">
+      {etiqueta}{obligatorio && <Obligatorio />}
+    </label>
+    {children}
+    {error ? (
+      <p className="mt-1.5 flex items-start gap-1 text-xs text-red-600" role="alert">
+        <ExclamationCircleIcon className="mt-px h-4 w-4 shrink-0" />{error}
+      </p>
+    ) : ok ? (
+      <p className="mt-1.5 flex items-center gap-1 text-xs text-green-700">
+        <CheckCircleIcon className="h-4 w-4 shrink-0" />{ok}
+      </p>
+    ) : ayuda ? (
+      <p className="mt-1.5 text-xs text-gray-500">{ayuda}</p>
+    ) : null}
+    {pie}
+  </div>
+);
+
+// When the RUT or email already has an account: where to go instead
+const YaTieneCuenta = () => (
+  <span className="mt-1 block pl-5 text-xs">
+    <Link to="/" className="font-medium text-blue-700 hover:underline">Iniciar sesión</Link>
+    <span className="text-gray-400"> · </span>
+    <Link to="/recuperar" className="font-medium text-blue-700 hover:underline">Recuperar contraseña</Link>
+  </span>
+);
 
 const Registro = () => {
   const navigate = useNavigate();
   const { register } = useAuth();
-  const [formData, setFormData] = useState({
+  const [form, setForm] = useState({
     identificationType: "rut",
     rut: "",
-    rutVerificador: "",
     passport: "",
     personType: "natural",
     primerNombre: "",
@@ -31,573 +112,352 @@ const Registro = () => {
     segundoApellido: "",
     razonSocial: "",
     email: "",
+    emailConfirmacion: "",
     contraseña: "",
     repetirContraseña: "",
   });
+  const [errores, setErrores] = useState({});
+  const [tocados, setTocados] = useState({});
+  // Server answer to "is this RUT / email free?": { rut: {valor, disponible, mensaje}, email: {...} }
+  const [disponibilidad, setDisponibilidad] = useState({});
+  const [enviando, setEnviando] = useState(false);
+  const [verClave, setVerClave] = useState(false);
+  const [verClave2, setVerClave2] = useState(false);
+  const formRef = useRef(null);
 
-  const [loading, setLoading] = useState(false);
-  const [errors, setErrors] = useState({});
-  const [successMessage, setSuccessMessage] = useState("");
-
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-
-  // Chilean RUT DV auto-calculation (Módulo 11)
-  const calcularDV = (rutBody) => {
-    if (!rutBody || rutBody.length < 7) return '';
-    const factors = [2, 3, 4, 5, 6, 7];
-    const digits = rutBody.split('').reverse();
-    let total = 0;
-    for (let i = 0; i < digits.length; i++) {
-      total += parseInt(digits[i]) * factors[i % 6];
-    }
-    const remainder = 11 - (total % 11);
-    if (remainder === 11) return '0';
-    if (remainder === 10) return 'K';
-    return String(remainder);
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-
-    if (name === "rut") {
-      const onlyNumbers = value.replace(/\D/g, '').slice(0, 8);
-      const formatted = onlyNumbers.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-      const dv = calcularDV(onlyNumbers);
-      setFormData(prev => ({
-        ...prev,
-        [name]: formatted,
-        rutVerificador: dv
-      }));
-    }
-    else if (name === "rutVerificador") {
-      // DV is now auto-calculated, ignore manual input
-      return;
-    }
-    else {
-      const filtro = FILTROS_REGISTRO[name];
-      setFormData(prev => ({
-        ...prev,
-        [name]: type === 'checkbox' ? checked : filtro ? filtro(value) : value
-      }));
-    }
-
-    if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+  // Field-by-field rules (the backend checks the same again)
+  const validarCampo = (campo, f = form) => {
+    switch (campo) {
+      case "rut": {
+        if (f.identificationType !== "rut") return "";
+        if (!f.rut) return "Ingresa tu RUT.";
+        return rutValido(f.rut) ? "" : "El RUT debe tener 7 u 8 dígitos (sin el dígito verificador).";
+      }
+      case "passport":
+        if (f.identificationType !== "passport") return "";
+        if (!f.passport) return "Ingresa tu número de pasaporte.";
+        return f.passport.length < 5 ? "El pasaporte debe tener al menos 5 caracteres." : "";
+      case "primerNombre":
+        return f.personType === "natural" && !f.primerNombre.trim() ? "Ingresa tu primer nombre." : "";
+      case "primerApellido":
+        return f.personType === "natural" && !f.primerApellido.trim() ? "Ingresa tu primer apellido." : "";
+      case "segundoApellido":
+        return f.personType === "natural" && !f.segundoApellido.trim() ? "Ingresa tu segundo apellido." : "";
+      case "razonSocial":
+        return f.personType === "juridica" && !f.razonSocial.trim() ? "Ingresa la razón social de la organización." : "";
+      case "email":
+        if (!f.email) return "Ingresa tu correo electrónico.";
+        return EMAIL_RE.test(f.email) ? "" : "Ingresa un correo electrónico válido (ej: nombre@correo.cl).";
+      case "emailConfirmacion":
+        if (!f.emailConfirmacion) return "Repite tu correo electrónico.";
+        return f.emailConfirmacion.toLowerCase() === f.email.toLowerCase() ? "" : "Los correos no coinciden.";
+      case "contraseña":
+        return REQUISITOS_PASSWORD.every((r) => r.cumple(f.contraseña)) ? "" : "La contraseña no cumple todos los requisitos.";
+      case "repetirContraseña":
+        if (!f.repetirContraseña) return "Repite la contraseña.";
+        return f.repetirContraseña === f.contraseña ? "" : "Las contraseñas no coinciden.";
+      default:
+        return "";
     }
   };
+  const CAMPOS = ["rut", "passport", "primerNombre", "primerApellido", "segundoApellido", "razonSocial",
+    "email", "emailConfirmacion", "contraseña", "repetirContraseña"];
 
-  const togglePasswordVisibility = () => {
-    setShowPassword(!showPassword);
+  const cambiar = (campo, valor) => {
+    const siguiente = { ...form, [campo]: FILTROS[campo] ? FILTROS[campo](valor) : valor };
+    setForm(siguiente);
+    // Once a field was left, its message updates while typing
+    if (tocados[campo] || errores[campo]) setErrores((e) => ({ ...e, [campo]: validarCampo(campo, siguiente) }));
+    if (campo === "contraseña" && tocados.repetirContraseña) {
+      setErrores((e) => ({ ...e, repetirContraseña: validarCampo("repetirContraseña", siguiente) }));
+    }
+  };
+  const salir = (campo) => {
+    setTocados((t) => ({ ...t, [campo]: true }));
+    setErrores((e) => ({ ...e, [campo]: validarCampo(campo) }));
   };
 
-  const toggleConfirmPasswordVisibility = () => {
-    setShowConfirmPassword(!showConfirmPassword);
+  // Is the RUT / passport / email free? Asked once it is valid, so the warning comes before submitting
+  useEffect(() => {
+    const consultas = {};
+    if (form.identificationType === "rut" && rutValido(form.rut)) {
+      const { cuerpo, dv } = partesRut(form.rut);
+      Object.assign(consultas, { rut: cuerpo, dv });
+    }
+    if (form.identificationType === "passport" && form.passport.length >= 5) consultas.passport = form.passport;
+    if (EMAIL_RE.test(form.email)) consultas.email = form.email;
+    if (Object.keys(consultas).length === 0) return undefined;
+    const t = setTimeout(() => {
+      authAPI.disponibilidadRegistro(consultas)
+        .then(({ data }) => setDisponibilidad({
+          rut: data.rut && { ...data.rut, valor: form.rut },
+          passport: data.passport && { ...data.passport, valor: form.passport },
+          email: data.email && { ...data.email, valor: form.email },
+        }))
+        .catch(() => {});  // only a hint: the registration checks again
+    }, 450);
+    return () => clearTimeout(t);
+  }, [form.identificationType, form.rut, form.passport, form.email]);
+
+  // The server's answer applies only to the value it was asked about
+  const ocupado = (campo) => {
+    const d = disponibilidad[campo];
+    return d && d.valor === form[campo] && !d.disponible ? d.mensaje : "";
+  };
+  const libre = (campo) => {
+    const d = disponibilidad[campo];
+    return Boolean(d && d.valor === form[campo] && d.disponible);
   };
 
-  const validateForm = () => {
-    const newErrors = {};
+  const errorDe = (campo) => errores[campo] || ocupado(campo);
 
-    if (formData.identificationType === "rut") {
-      const rawRut = formData.rut.replace(/\D/g, '');
-      if (!rawRut) newErrors.rut = "RUT requerido";
-      else if (rawRut.length < 7 || rawRut.length > 8) newErrors.rut = "El RUT debe tener 7 u 8 dígitos";
-
-      if (!formData.rutVerificador.trim()) newErrors.rutVerificador = "DV requerido";
-      else if (!/^[0-9K]$/i.test(formData.rutVerificador)) newErrors.rutVerificador = "DV debe ser número o K";
-    } else {
-      if (!formData.passport.trim()) newErrors.passport = "Pasaporte requerido";
-    }
-
-    if (formData.personType === "natural") {
-      if (!formData.primerNombre.trim()) newErrors.primerNombre = "Primer nombre requerido";
-      if (!formData.primerApellido.trim()) newErrors.primerApellido = "Primer apellido requerido";
-      if (!formData.segundoApellido.trim()) newErrors.segundoApellido = "Segundo apellido requerido";
-    } else {
-      if (!formData.razonSocial.trim()) newErrors.razonSocial = "Razón social requerida";
-    }
-
-    if (!formData.email.trim()) newErrors.email = "Correo electrónico requerido";
-    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = "Correo electrónico inválido";
-
-    if (formData.contraseña !== formData.repetirContraseña) {
-      newErrors.repetirContraseña = "Las contraseñas no coinciden";
-    }
-
-    return newErrors;
+  const enfocarPrimerError = () => {
+    requestAnimationFrame(() => {
+      const el = formRef.current?.querySelector("[aria-invalid='true']");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.focus({ preventScroll: true });
+      }
+    });
   };
-  const validatePassword = (password) => {
-    const errors = [];
 
-    if (password.length < 8) {
-      errors.push("Al menos 8 caracteres");
-    }
-    if (!/(?=.*[a-z])/.test(password)) {
-      errors.push("Al menos una letra minúscula");
-    }
-    if (!/(?=.*[A-Z])/.test(password)) {
-      errors.push("Al menos una letra mayúscula");
-    }
-    if (!/(?=.*\d)/.test(password)) {
-      errors.push("Al menos un número");
-    }
-    if (!/(?=.*[@$!%*?&])/.test(password)) {
-      errors.push("Al menos un carácter especial (@$!%*?&)");
-    }
-
-    return errors;
-  };
-  const handleSubmit = async (e) => {
+  const enviar = async (e) => {
     e.preventDefault();
-
-    const formErrors = validateForm();
-    if (Object.keys(formErrors).length > 0) {
-      setErrors(formErrors);
+    const nuevos = Object.fromEntries(CAMPOS.map((c) => [c, validarCampo(c)]).filter(([, m]) => m));
+    for (const campo of ["rut", "passport", "email"]) {
+      if (ocupado(campo)) nuevos[campo] = ocupado(campo);
+    }
+    setTocados(Object.fromEntries(CAMPOS.map((c) => [c, true])));
+    setErrores(nuevos);
+    if (Object.keys(nuevos).length > 0) {
+      enfocarPrimerError();
       return;
     }
 
-    setLoading(true);
-    setErrors({});
-    setSuccessMessage("");
+    setEnviando(true);
+    const { cuerpo, dv } = partesRut(form.rut);
+    const esRut = form.identificationType === "rut";
+    const natural = form.personType === "natural";
+    const resultado = await register({
+      email: form.email.trim().toLowerCase(),
+      contraseña: form.contraseña,
+      repetir_contraseña: form.repetirContraseña,
+      identification_type: form.identificationType,
+      rut: esRut ? cuerpo : "",
+      rut_verificador: esRut ? dv : "",
+      passport: esRut ? "" : form.passport,
+      person_type: form.personType,
+      primer_nombre: natural ? form.primerNombre.trim() : "",
+      segundo_nombre: natural ? form.segundoNombre.trim() : "",
+      primer_apellido: natural ? form.primerApellido.trim() : "",
+      segundo_apellido: natural ? form.segundoApellido.trim() : "",
+      razon_social: natural ? "" : form.razonSocial.trim(),
+    });
+    setEnviando(false);
 
-    try {
-      const cleanRutBody = formData.identificationType === "rut" 
-          ? formData.rut.replace(/\D/g, '') 
-          : "";
-
-      const registrationData = {
-        username: formData.identificationType === "rut"
-          ? `${cleanRutBody}${formData.rutVerificador.toUpperCase()}`
-          : formData.passport,
-        contraseña: formData.contraseña,
-        repetir_contraseña: formData.repetirContraseña,
-        email: formData.email,
-        identification_type: formData.identificationType,
-        rut: cleanRutBody,
-        rut_verificador: formData.rutVerificador,
-        rut_completo: formData.identificationType === "rut" ?
-          `${cleanRutBody}${formData.rutVerificador.toUpperCase()}` : null,
-        passport: formData.passport,
-        person_type: formData.personType,
-        primer_nombre: formData.primerNombre,
-        segundo_nombre: formData.segundoNombre,
-        primer_apellido: formData.primerApellido,
-        segundo_apellido: formData.segundoApellido,
-        razon_social: formData.razonSocial,
-      };
-
-      const passwordErrors = validatePassword(formData.contraseña);
-      if (passwordErrors.length > 0) {
-        Swal.fire({
-          title: "Contraseña inválida",
-          text: `La contraseña debe contener: ${passwordErrors.join(', ')}`,
-          icon: "warning",
-          confirmButtonColor: "#f59e0b",
-        });
-        setLoading(false);
-        return;
-      }
-
-      const result = await register(registrationData);
-
-      if (result.success) {
-        await Swal.fire({
-          title: "¡Usuario registrado!",
-          text: "Su cuenta ha sido creada exitosamente.",
-          icon: "success",
-          confirmButtonColor: "#3085d6",
-        });
-        navigate('/');
-      } else {
-        Swal.fire({
-          title: "Error en el registro",
-          text: result.error || "Hubo un problema al crear su cuenta.",
-          icon: "error",
-          confirmButtonColor: "#d33",
-        });
-      }
-    } catch (error) {
-      console.error("Registration error:", error);
-      Swal.fire({
-        title: "Error de conexión",
-        text: error.message || "No se pudo conectar al servidor.",
-        icon: "error",
-        confirmButtonColor: "#d33",
+    if (resultado.success) {
+      await Swal.fire({
+        title: "¡Cuenta creada!",
+        text: "Ya puedes postular a los fondos concursables de la Municipalidad de Arica.",
+        icon: "success",
+        confirmButtonText: "Continuar",
       });
-    } finally {
-      setLoading(false);
+      navigate("/");
+      return;
+    }
+    // Each server message under its field; anything else in an alert
+    const delServidor = {};
+    Object.entries(resultado.errors || {}).forEach(([campo, mensaje]) => {
+      delServidor[CAMPO_DEL_SERVIDOR[campo] || campo] = mensaje;
+    });
+    const enCampos = Object.keys(delServidor).filter((c) => CAMPOS.includes(c) || c === "segundoNombre");
+    if (enCampos.length > 0) {
+      setErrores(delServidor);
+      enfocarPrimerError();
+    } else {
+      Swal.fire({ title: "No se pudo crear la cuenta", text: resultado.error || "Inténtalo nuevamente.", icon: "error" });
     }
   };
 
-  const handleCancel = () => {
-    navigate(-1);
-  };
+  const natural = form.personType === "natural";
+  const esRut = form.identificationType === "rut";
+  const props = (campo) => ({
+    id: campo,
+    name: campo,
+    value: form[campo],
+    onChange: (e) => cambiar(campo, e.target.value),
+    onBlur: () => salir(campo),
+    disabled: enviando,
+    "aria-invalid": Boolean(errorDe(campo)),
+  });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-4">
-      {/* Header */}
-      <div className="max-w-4xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden mb-6">
-        <div className="bg-blue-700 text-white py-6 px-8">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center">
-              <img
-                src="./images/1-logo-muniarica-horizontal-blanco.png"
-                alt="Logo CNCA"
-                className="h-20"
-              />
-              <div className="border-l-2 border-gray-400 h-16 mx-4"></div>
-              <div>
-                <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
-                <p className="text-blue-100 text-sm mt-1">Autenticación</p>
-              </div>
-            </div>
-            <button
-              onClick={handleCancel}
-              className="btn btn-secundario flex items-center"
-            >
-              <span>Cancelar</span>
-            </button>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50 px-4 py-8 sm:py-12">
+      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-gray-100 lg:grid-cols-[2fr_3fr]">
+        {/* Side panel */}
+        <aside className="flex flex-col justify-between gap-8 bg-gradient-to-br from-blue-700 to-blue-900 p-8 text-white">
+          <div>
+            <img src="/images/1-logo-muniarica-horizontal-blanco.png" alt="Municipalidad de Arica" className="h-14 w-auto" />
+            <h1 className="mt-8 text-3xl font-bold leading-tight">Crea tu cuenta</h1>
+            <p className="mt-3 text-blue-100">
+              Con tu cuenta postulas a los fondos concursables de la Municipalidad de Arica y sigues el estado de tus postulaciones.
+            </p>
           </div>
-        </div>
-      </div>
+          <ol className="space-y-4 text-sm">
+            {["Identifícate con tu RUT o pasaporte.", "Ingresa tus datos y tu correo.", "Crea una contraseña segura."].map((paso, i) => (
+              <li key={paso} className="flex items-center gap-3">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 font-semibold">{i + 1}</span>
+                <span className="text-blue-50">{paso}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="text-sm text-blue-100">
+            ¿Ya tienes cuenta? <Link to="/" className="font-semibold text-white underline-offset-2 hover:underline">Inicia sesión</Link>
+          </p>
+        </aside>
 
-      {/* Main Content */}
-      <div className="max-w-4xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
-        <div className="p-8">
-          {/* Page Title */}
-          <div className="text-center mb-8">
-            <h2 className="text-3xl font-bold text-gray-800 mb-2">
-              Crear usuario
-            </h2>
-            <div className="w-24 h-1 bg-gray-300 mx-auto"></div>
-          </div>
+        {/* Form */}
+        <form ref={formRef} onSubmit={enviar} noValidate className="space-y-8 p-6 sm:p-10">
+          <LeyendaObligatorios />
 
-          <form onSubmit={handleSubmit}>
-            <LeyendaObligatorios className="mb-6" />
-            {/* RUT/Passport Section */}
-            <div className="mb-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    name="identificationType"
-                    value="rut"
-                    checked={formData.identificationType === "rut"}
-                    onChange={handleInputChange}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
-                  />
-                  <span className="ml-2 text-gray-700">RUT</span>
-                </label>
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    name="identificationType"
-                    value="passport"
-                    checked={formData.identificationType === "passport"}
-                    onChange={handleInputChange}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
-                  />
-                  <span className="ml-2 text-gray-700">Pasaporte</span>
-                </label>
-              </div>
-
-              {formData.identificationType === "rut" ? (
-                <div className="grid grid-cols-4 gap-4">
-                  <div className="col-span-3">
-                    <label className="block text-gray-700 text-sm font-bold mb-2">
-                      RUT * (7 u 8 dígitos)
-                    </label>
-                    <input
-                      type="text"
-                      name="rut"
-                      value={formData.rut}
-                      onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.rut ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                      placeholder="12.345.678"
-                      disabled={loading}
-                      maxLength={10}
-                    />
-                    {errors.rut && <p className="text-red-500 text-xs mt-1">{errors.rut}</p>}
-                  </div>
-                  <div>
-                    <label className="block text-gray-700 text-sm font-bold mb-2">
-                      DV<Obligatorio />
-                    </label>
-                    <input
-                      type="text"
-                      name="rutVerificador"
-                      value={formData.rutVerificador}
-                      readOnly
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none bg-gray-100 cursor-not-allowed ${errors.rutVerificador ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                      placeholder="-"
-                      maxLength={1}
-                    />
-                    {errors.rutVerificador && <p className="text-red-500 text-xs mt-1">{errors.rutVerificador}</p>}
-                    <p className="text-gray-500 text-xs mt-1">
-                      Auto-calculado
-                    </p>
-                  </div>
+          <section className="space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900">Identificación</h2>
+            <Selector
+              nombre="Tipo de identificación"
+              valor={form.identificationType}
+              onChange={(v) => { setForm((f) => ({ ...f, identificationType: v })); setErrores((e) => ({ ...e, rut: "", passport: "" })); }}
+              opciones={[{ valor: "rut", texto: "RUT" }, { valor: "passport", texto: "Pasaporte" }]}
+            />
+            {esRut ? (
+              <Campo id="rut" etiqueta="RUT" obligatorio error={errorDe("rut")}
+                ok={!errorDe("rut") && libre("rut") ? "RUT válido y disponible" : ""} pie={ocupado("rut") && <YaTieneCuenta />}
+                ayuda="Escribe los números; el dígito verificador se calcula solo.">
+                <div className="flex items-center gap-2">
+                  <input {...props("rut")} onChange={(e) => cambiar("rut", formatCuerpoRut(e.target.value))}
+                    inputMode="numeric" autoComplete="off" placeholder="12.345.678" maxLength={10}
+                    className={claseInput(errorDe("rut"), libre("rut"))} />
+                  <span className="text-gray-400" aria-hidden="true">-</span>
+                  <input value={partesRut(form.rut).dv} readOnly tabIndex={-1} aria-label="Dígito verificador (se calcula solo)"
+                    placeholder="DV" title="Se calcula solo"
+                    className="w-14 shrink-0 rounded-lg border border-gray-300 bg-gray-100 px-2 py-2.5 text-center font-semibold text-gray-700" />
                 </div>
-              ) : (
-                <div>
-                  <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Pasaporte<Obligatorio />
-                  </label>
-                  <input
-                    type="text"
-                    name="passport"
-                    value={formData.passport}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.passport ? 'border-red-500' : 'border-gray-300'
-                      }`}
-                    placeholder="EJ. AA00251253"
-                    disabled={loading}
-                  />
-                  {errors.passport && <p className="text-red-500 text-xs mt-1">{errors.passport}</p>}
-                </div>
-              )}
-            </div>
+              </Campo>
+            ) : (
+              <Campo id="passport" etiqueta="N° de pasaporte" obligatorio error={errorDe("passport")}
+                ok={!errorDe("passport") && libre("passport") ? "Pasaporte disponible" : ""} pie={ocupado("passport") && <YaTieneCuenta />}
+                ayuda="Solo letras y números, sin espacios.">
+                <input {...props("passport")} autoComplete="off" placeholder="Ej: AA0025125" maxLength={20}
+                  className={claseInput(errorDe("passport"), libre("passport"))} />
+              </Campo>
+            )}
+          </section>
 
-            {/* Person Type */}
-            <div className="mb-8">
-              <label className="block text-gray-700 text-sm font-bold mb-4">
-                Tipo de Persona
-              </label>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    name="personType"
-                    value="natural"
-                    checked={formData.personType === "natural"}
-                    onChange={handleInputChange}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
-                  />
-                  <span className="ml-2 text-gray-700">Persona Natural (Representante legal)</span>
-                </label>
-                <label className="flex items-center">
-                  <input
-                    type="radio"
-                    name="personType"
-                    value="juridica"
-                    checked={formData.personType === "juridica"}
-                    onChange={handleInputChange}
-                    className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300"
-                  />
-                  <span className="ml-2 text-gray-700">Persona Jurídica</span>
-                </label>
-              </div>
-            </div>
-
-            {/* Dynamic Fields based on Person Type */}
-            {formData.personType === "natural" ? (
-              <div className="space-y-6 mb-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Primer Nombre<Obligatorio />
-                    </label>
-                    <input
-                      type="text"
-                      name="primerNombre"
-                      value={formData.primerNombre}
-                      onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.primerNombre ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                      placeholder="Primer nombre"
-                      disabled={loading}
-                    />
-                    {errors.primerNombre && <p className="text-red-500 text-xs mt-1">{errors.primerNombre}</p>}
-                  </div>
-                  <div>
-                    <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Segundo Nombre
-                    </label>
-                    <input
-                      type="text"
-                      name="segundoNombre"
-                      value={formData.segundoNombre}
-                      onChange={handleInputChange}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      placeholder="Segundo nombre"
-                      disabled={loading}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div>
-                    <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Primer Apellido<Obligatorio />
-                    </label>
-                    <input
-                      type="text"
-                      name="primerApellido"
-                      value={formData.primerApellido}
-                      onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.primerApellido ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                      placeholder="Primer apellido"
-                      disabled={loading}
-                    />
-                    {errors.primerApellido && <p className="text-red-500 text-xs mt-1">{errors.primerApellido}</p>}
-                  </div>
-                  <div>
-                    <label className="block text-gray-700 text-sm font-bold mb-2">
-                      Segundo Apellido<Obligatorio />
-                    </label>
-                    <input
-                      type="text"
-                      name="segundoApellido"
-                      value={formData.segundoApellido}
-                      onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.segundoApellido ? 'border-red-500' : 'border-gray-300'
-                        }`}
-                      placeholder="Segundo apellido"
-                      disabled={loading}
-                    />
-                    {errors.segundoApellido && <p className="text-red-500 text-xs mt-1">{errors.segundoApellido}</p>}
-                  </div>
-                </div>
+          <section className="space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900">{natural ? "Tus datos" : "Datos de la organización"}</h2>
+            <Selector
+              nombre="Tipo de persona"
+              valor={form.personType}
+              onChange={(v) => setForm((f) => ({ ...f, personType: v }))}
+              opciones={[{ valor: "natural", texto: "Persona natural" }, { valor: "juridica", texto: "Persona jurídica" }]}
+            />
+            <p className="text-xs text-gray-500">
+              {natural ? "Si postulas en representación de una organización, usa los datos de su representante legal."
+                : "Para empresas, fundaciones u organizaciones con RUT propio."}
+            </p>
+            {natural ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Campo id="primerNombre" etiqueta="Primer nombre" obligatorio error={errorDe("primerNombre")}>
+                  <input {...props("primerNombre")} autoComplete="given-name" className={claseInput(errorDe("primerNombre"))} />
+                </Campo>
+                <Campo id="segundoNombre" etiqueta="Segundo nombre" error={errorDe("segundoNombre")}>
+                  <input {...props("segundoNombre")} autoComplete="additional-name" className={claseInput(errorDe("segundoNombre"))} />
+                </Campo>
+                <Campo id="primerApellido" etiqueta="Primer apellido" obligatorio error={errorDe("primerApellido")}>
+                  <input {...props("primerApellido")} autoComplete="family-name" className={claseInput(errorDe("primerApellido"))} />
+                </Campo>
+                <Campo id="segundoApellido" etiqueta="Segundo apellido" obligatorio error={errorDe("segundoApellido")}>
+                  <input {...props("segundoApellido")} autoComplete="off" className={claseInput(errorDe("segundoApellido"))} />
+                </Campo>
               </div>
             ) : (
-              <div className="mb-6">
-                <div>
-                  <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Razón Social<Obligatorio />
-                  </label>
-                  <input
-                    type="text"
-                    name="razonSocial"
-                    value={formData.razonSocial}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.razonSocial ? 'border-red-500' : 'border-gray-300'
-                      }`}
-                    placeholder="Razón social"
-                    disabled={loading}
-                  />
-                  {errors.razonSocial && <p className="text-red-500 text-xs mt-1">{errors.razonSocial}</p>}
-                </div>
-              </div>
+              <Campo id="razonSocial" etiqueta="Razón social" obligatorio error={errorDe("razonSocial")}>
+                <input {...props("razonSocial")} autoComplete="organization" placeholder="Ej: Fundación Mar de Arica"
+                  className={claseInput(errorDe("razonSocial"))} />
+              </Campo>
             )}
+          </section>
 
-            {/* Email */}
-            <div className="mb-6">
-              <label className="block text-gray-700 text-sm font-bold mb-2">
-                E-Mail<Obligatorio />
-              </label>
-              <input
-                type="email"
-                name="email"
-                value={formData.email}
-                onChange={handleInputChange}
-                className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent ${errors.email ? 'border-red-500' : 'border-gray-300'
-                  }`}
-                placeholder="ejemplo@email.com"
-                disabled={loading}
-              />
-              {errors.email && <p className="text-red-500 text-xs mt-1">{errors.email}</p>}
+          <section className="space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900">Correo electrónico</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo id="email" etiqueta="Correo electrónico" obligatorio error={errorDe("email")}
+                ok={!errorDe("email") && libre("email") ? "Correo disponible" : ""} pie={ocupado("email") && <YaTieneCuenta />}>
+                <input {...props("email")} type="email" autoComplete="email" placeholder="nombre@correo.cl"
+                  className={claseInput(errorDe("email"), libre("email"))} />
+              </Campo>
+              <Campo id="emailConfirmacion" etiqueta="Confirma tu correo" obligatorio error={errorDe("emailConfirmacion")}>
+                <input {...props("emailConfirmacion")} type="email" autoComplete="off" placeholder="Repite tu correo"
+                  onPaste={(e) => e.preventDefault()} className={claseInput(errorDe("emailConfirmacion"))} />
+              </Campo>
             </div>
+            <p className="text-xs text-gray-500">Aquí te llegarán los comprobantes y avisos de tus postulaciones.</p>
+          </section>
 
-            {/* Passwords with Toggle */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-              <div>
-                <label className="block text-gray-700 text-sm font-bold mb-2">
-                  Contraseña<Obligatorio />
-                </label>
+          <section className="space-y-4">
+            <h2 className="text-lg font-semibold text-gray-900">Contraseña</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Campo id="contraseña" etiqueta="Contraseña" obligatorio error={errorDe("contraseña")}>
                 <div className="relative">
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    name="contraseña"
-                    value={formData.contraseña}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${errors.contraseña ? 'border-red-500' : 'border-gray-300'
-                      }`}
-                    placeholder="Contraseña"
-                    disabled={loading}
-                  />
-                  <button
-                    type="button"
-                    onClick={togglePasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
-                    disabled={loading}
-                  >
-                    {showPassword ? (
-                      <EyeSlashIcon className="h-5 w-5" />
-                    ) : (
-                      <EyeIcon className="h-5 w-5" />
-                    )}
+                  <input {...props("contraseña")} type={verClave ? "text" : "password"} autoComplete="new-password"
+                    className={`${claseInput(errorDe("contraseña"))} pr-11`} />
+                  <button type="button" onClick={() => setVerClave((v) => !v)} aria-label={verClave ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600">
+                    {verClave ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
                   </button>
                 </div>
-                {errors.contraseña && <p className="text-red-500 text-xs mt-1">{errors.contraseña}</p>}
-              </div>
-
-              <div>
-                <label className="block text-gray-700 text-sm font-bold mb-2">
-                  Repita Contraseña<Obligatorio />
-                </label>
+              </Campo>
+              <Campo id="repetirContraseña" etiqueta="Repite la contraseña" obligatorio error={errorDe("repetirContraseña")}
+                ok={form.repetirContraseña && form.repetirContraseña === form.contraseña && !errorDe("repetirContraseña") ? "Las contraseñas coinciden" : ""}>
                 <div className="relative">
-                  <input
-                    type={showConfirmPassword ? "text" : "password"}
-                    name="repetirContraseña"
-                    value={formData.repetirContraseña}
-                    onChange={handleInputChange}
-                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10 ${errors.repetirContraseña ? 'border-red-500' : 'border-gray-300'
-                      }`}
-                    placeholder="Repita contraseña"
-                    disabled={loading}
-                  />
-                  <button
-                    type="button"
-                    onClick={toggleConfirmPasswordVisibility}
-                    className="absolute inset-y-0 right-0 pr-4 flex items-center text-gray-400 hover:text-gray-600"
-                    disabled={loading}
-                  >
-                    {showConfirmPassword ? (
-                      <EyeSlashIcon className="h-5 w-5" />
-                    ) : (
-                      <EyeIcon className="h-5 w-5" />
-                    )}
+                  <input {...props("repetirContraseña")} type={verClave2 ? "text" : "password"} autoComplete="new-password"
+                    className={`${claseInput(errorDe("repetirContraseña"))} pr-11`} />
+                  <button type="button" onClick={() => setVerClave2((v) => !v)} aria-label={verClave2 ? "Ocultar contraseña" : "Mostrar contraseña"}
+                    className="absolute inset-y-0 right-0 flex items-center px-3 text-gray-400 hover:text-gray-600">
+                    {verClave2 ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
                   </button>
                 </div>
-                {errors.repetirContraseña && <p className="text-red-500 text-xs mt-1">{errors.repetirContraseña}</p>}
-              </div>
+              </Campo>
             </div>
-            <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <h4 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h4>
-              <ul className="text-xs text-blue-700 space-y-1">
-                <li className={formData.contraseña.length >= 8 ? 'text-green-600' : ''}>✓ Al menos 8 caracteres</li>
-                <li className={/(?=.*[a-z])/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos una letra minúscula</li>
-                <li className={/(?=.*[A-Z])/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos una letra mayúscula</li>
-                <li className={/(?=.*\d)/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos un número</li>
-                <li className={/(?=.*[@$!%*?&])/.test(formData.contraseña) ? 'text-green-600' : ''}>✓ Al menos un carácter especial (@$!%*?&)</li>
-              </ul>
-            </div>
-            {/* Buttons */}
-            <div className="flex justify-end gap-3 pt-6 mt-6 border-t border-gray-100">
-              <button
-                type="button"
-                onClick={handleCancel}
-                disabled={loading}
-                className="btn btn-secundario btn-grande"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={loading || successMessage}
-                className="btn btn-primario btn-grande flex items-center"
-              >
-                {loading ? (
-                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-                ) : null}
-                {loading ? 'REGISTRANDO...' : 'Registrarse'}
-              </button>
-            </div>
-          </form>
-        </div>
+            <ul className="grid gap-1.5 rounded-xl bg-gray-50 p-4 text-sm sm:grid-cols-2" aria-label="Requisitos de la contraseña">
+              {REQUISITOS_PASSWORD.map((r) => {
+                const cumple = r.cumple(form.contraseña);
+                return (
+                  <li key={r.texto} className={`flex items-center gap-2 ${cumple ? "text-green-700" : "text-gray-500"}`}>
+                    {cumple
+                      ? <CheckCircleIcon className="h-4 w-4 shrink-0" />
+                      : <span className="h-4 w-4 shrink-0 rounded-full border-2 border-gray-300" aria-hidden="true" />}
+                    {r.texto}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <div className="flex flex-col-reverse gap-3 border-t border-gray-100 pt-6 sm:flex-row sm:justify-end">
+            <button type="button" onClick={() => navigate("/")} disabled={enviando} className="btn btn-secundario btn-grande">
+              Cancelar
+            </button>
+            <button type="submit" disabled={enviando} className="btn btn-primario btn-grande flex items-center justify-center gap-2">
+              {enviando && (
+                <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+              )}
+              {enviando ? "Creando cuenta..." : "Crear cuenta"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

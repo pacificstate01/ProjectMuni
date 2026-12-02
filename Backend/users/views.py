@@ -3,6 +3,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
+from rest_framework.exceptions import ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -61,15 +62,11 @@ def _cerrar_todas_las_sesiones(user):
 def register_user(request):
     serializer = UserRegistrationSerializer(data=request.data)
     if serializer.is_valid():
-        # Validate password strength
         try:
-            validate_password(serializer.validated_data.get('contraseña', ''))
-        except DjangoValidationError as e:
-            return Response(
-                {'errors': {'contraseña': e.messages[0]}, 'message': 'Contraseña no cumple requisitos'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-        user = serializer.save()
+            user = serializer.save()
+        except ValidationError as e:  # same data registered at the same moment
+            return Response({'errors': {k: v[0] if isinstance(v, list) else str(v) for k, v in e.detail.items()},
+                             'message': 'Revisa los datos marcados.'}, status=status.HTTP_400_BAD_REQUEST)
         refresh = RefreshToken.for_user(user)
         return Response({
             'user': UserSerializer(user).data,
@@ -86,8 +83,41 @@ def register_user(request):
 
     return Response({
         'errors': clean_errors,
-        'message': 'Registro fallido'
+        'message': 'Revisa los datos marcados.'
     }, status=status.HTTP_400_BAD_REQUEST)
+
+
+class DisponibilidadRateThrottle(AnonRateThrottle):
+    scope = 'disponibilidad'
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([DisponibilidadRateThrottle])
+def disponibilidad_registro(request):
+    """
+    While filling the sign-up form: is this email / RUT / passport free?
+    ?email=...  ?rut=12345678&dv=K  ?passport=...  ->  {"email": {"disponible": false, "mensaje": "..."}}
+    The registration itself checks again; this only warns early.
+    """
+    from .serializers import (EMAIL_REPETIDO, PASAPORTE_REPETIDO, RUT_REPETIDO, email_registrado,
+                              identificacion_registrada, normalizar_rut)
+
+    respuesta = {}
+    email = (request.query_params.get('email') or '').strip()
+    if email:
+        ocupado = email_registrado(email)
+        respuesta['email'] = {'disponible': not ocupado, 'mensaje': EMAIL_REPETIDO if ocupado else ''}
+    rut = request.query_params.get('rut')
+    if rut:
+        ocupado = identificacion_registrada(normalizar_rut(rut, request.query_params.get('dv')))
+        respuesta['rut'] = {'disponible': not ocupado, 'mensaje': RUT_REPETIDO if ocupado else ''}
+    pasaporte = (request.query_params.get('passport') or '').strip()
+    if pasaporte:
+        ocupado = identificacion_registrada(pasaporte.upper())
+        respuesta['passport'] = {'disponible': not ocupado, 'mensaje': PASAPORTE_REPETIDO if ocupado else ''}
+    return Response(respuesta)
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

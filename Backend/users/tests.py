@@ -180,3 +180,68 @@ class SesionesYRecuperacionTestCase(TestCase):
         # Spanish message: DRF's translation says "regulada (throttled)"
         self.assertRegex(str(respuestas[10].data['detail']),
                          r'^Demasiadas solicitudes\. Intente nuevamente en \d+ (segundos?|minutos?)\.$')
+
+class RegistroPostulanteTestCase(TestCase):
+    """Sign-up: Spanish messages under each field, and RUT / passport / email never repeated."""
+
+    def setUp(self):
+        cache.clear()  # registration is rate limited
+        self.client = APIClient()
+        CustomUser.objects.create_user(username='111111111', email='ana@example.com', password='x',
+                                       identification_type='rut', rut='11111111', rut_verificador='1',
+                                       rut_completo='111111111')
+        CustomUser.objects.create_user(username='AB123456', email='pas@example.com', password='x',
+                                       identification_type='passport', passport='AB123456', rut_completo='AB123456')
+
+    def datos(self, **cambios):
+        base = {'identification_type': 'rut', 'rut': '12345678', 'rut_verificador': '5', 'person_type': 'natural',
+                'primer_nombre': 'Luis', 'primer_apellido': 'Soto', 'segundo_apellido': 'Rojas',
+                'email': 'luis@example.com', 'contraseña': 'Barco@Lento27', 'repetir_contraseña': 'Barco@Lento27'}
+        return {**base, **cambios}
+
+    def registrar(self, **cambios):
+        cache.clear()
+        return self.client.post('/api/auth/register/', self.datos(**cambios), format='json')
+
+    def test_correo_repetido_en_espanol_aunque_cambien_las_mayusculas(self):
+        for email in ('ana@example.com', 'ANA@Example.com', ' ana@example.com '):
+            r = self.registrar(email=email)
+            self.assertEqual(r.status_code, 400)
+            self.assertIn('Ya existe una cuenta con este correo electrónico', r.data['errors']['email'])
+            self.assertNotIn('custom user', str(r.data).lower())
+
+    def test_rut_y_pasaporte_repetidos(self):
+        r = self.registrar(rut='11.111.111', rut_verificador='1')
+        self.assertIn('Ya existe una cuenta con este RUT', r.data['errors']['rut'])
+        r = self.registrar(identification_type='passport', passport='ab123456')
+        self.assertIn('Ya existe una cuenta con este pasaporte', r.data['errors']['passport'])
+
+    def test_todos_los_errores_a_la_vez(self):
+        r = self.registrar(rut='12345678', rut_verificador='1', email='malo', primer_nombre='', segundo_apellido='R0jas',
+                           contraseña='corta', repetir_contraseña='otra')
+        errores = r.data['errors']
+        self.assertEqual(set(errores), {'rut', 'email', 'primer_nombre', 'segundo_apellido', 'contraseña',
+                                        'repetir_contraseña'})
+        self.assertIn('dígito verificador', errores['rut'])
+        self.assertIn('correo electrónico válido', errores['email'])
+        self.assertEqual(errores['primer_nombre'], 'Ingresa tu primer nombre.')
+        self.assertEqual(errores['segundo_apellido'], 'Usa solo letras.')
+        self.assertEqual(errores['repetir_contraseña'], 'Las contraseñas no coinciden.')
+
+    def test_registro_correcto_guarda_datos_normalizados(self):
+        r = self.registrar(email='Luis.Soto@Example.com', rut='12.345.678', rut_verificador='5')
+        self.assertEqual(r.status_code, 201, r.content)
+        u = CustomUser.objects.get(email='luis.soto@example.com')
+        self.assertEqual((u.rut, u.rut_verificador, u.rut_completo, u.username), ('12345678', '5', '123456785', '123456785'))
+        # The same person can't register again
+        self.assertEqual(self.registrar(email='otro@example.com').status_code, 400)
+
+    def test_disponibilidad_mientras_se_llena_el_formulario(self):
+        url = '/api/auth/register/disponibilidad/'
+        r = self.client.get(url, {'email': 'ANA@example.com', 'rut': '11.111.111', 'dv': '1'}).data
+        self.assertFalse(r['email']['disponible'])
+        self.assertIn('correo electrónico', r['email']['mensaje'])
+        self.assertFalse(r['rut']['disponible'])
+        r = self.client.get(url, {'email': 'libre@example.com', 'rut': '12345678', 'dv': '5', 'passport': 'zz999999'}).data
+        self.assertTrue(r['email']['disponible'] and r['rut']['disponible'] and r['passport']['disponible'])
+        self.assertFalse(self.client.get(url, {'passport': 'ab123456'}).data['passport']['disponible'])

@@ -80,9 +80,10 @@ export const AuthProvider = ({ children }) => {
         }
       }
       
-      return { 
-        success: false, 
-        error: errorMessage  
+      return {
+        success: false,
+        error: errorMessage,
+        errors: errorData?.errors || {},  // one message per field, to show each under its field
       };
     }
   };
