@@ -344,4 +344,4 @@ Al cambiar estados, actualizar a la vez `Backend/backend/estados.py` y `src/cons
 - [Modelo de datos, transiciones, permisos y riesgos](docs/CAMBIOS_MODELO.md)
 - [Esquemas JSON de los formularios](docs/esquemas-json.md)
 - [Respaldos y restauración](scripts/RESPALDOS.md)
-- [Auditoría inicial del modelo](docs/auditoria-fase0.md)
+- [Auditoría inicial del modelo](docs/historial/auditoria-fase0.md) (histórica: describe el estado previo a los ajustes)

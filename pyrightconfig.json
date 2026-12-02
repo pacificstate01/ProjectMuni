@@ -1,10 +1,8 @@
 {
-  "pythonPath": "/usr/bin/python3.13",
+  "venvPath": "Backend",
+  "venv": "venv",
   "pythonVersion": "3.13",
-  "extraPaths": [
-    "/home/pacificstate/Documents/ProjectMuni/Backend/venv/lib/python3.13/site-packages",
-    "/home/pacificstate/Documents/ProjectMuni/Backend"
-  ],
+  "extraPaths": ["Backend"],
   "executionEnvironments": [
     {
       "root": "Backend"
