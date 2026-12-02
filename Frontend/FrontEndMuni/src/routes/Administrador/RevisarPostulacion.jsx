@@ -1,19 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { EstadoConcursoBadge, AvisoConcursoCerrado } from "../../components/EstadoConcurso";
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Swal from '../../utils/swal';
 import { adminAPI } from '../../services/api';
 import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
-import { formatFechaHora } from "../../utils/formHelpers";
-const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+import { formatFechaHora, formatDuracion } from "../../utils/formHelpers";
+import CronometroRevision from "../../components/CronometroRevision";
+import { CamposPaso, Valor } from "../../components/DetalleFormulario";
+import { tituloPaso, etiquetaCampo } from "../../constants/camposFormularios";
 
 const FORM_TITLES = { form2a: "Detalles Formulario F-2.A", form2b: "Detalles Formulario F-2.B" };
 const stepLabel = (form, paso) => `${FORM_TITLES[form]} - ${paso.replace('paso', 'Paso ')}`;
 const verificacionKey = (o) => `${o.form}|${o.paso}|${o.field}`;
 
-const formatFieldName = (key) => {
-    const text = key.replace(/_/g, " ");
-    return text.charAt(0).toUpperCase() + text.slice(1);
+// Step name as people read it: "F-2.A · I. Identificación de la institución"
+const nombrePaso = (form, paso) => `${form === 'form2a' ? 'F-2.A' : 'F-2.B'} · ${tituloPaso(form, paso)}`;
+// The same from a stepLabel key ("Detalles Formulario F-2.A - Paso 1")
+const nombrePasoDeEtiqueta = (label) => {
+    const m = /(F-2\.[AB]) - Paso (\d+)/.exec(label);
+    return m ? nombrePaso(m[1] === 'F-2.A' ? 'form2a' : 'form2b', `paso${m[2]}`) : label;
 };
 
 // Keys that are derived from or stored alongside another field (RUT body/DV,
@@ -37,12 +42,19 @@ const RevisarPostulacion = () => {
   // We use the URL from api.js to ensure consistency
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back to where the reviewer came from (by default, the Postulaciones tab of the panel)
+  const volverAlPanel = () =>
+    navigate(location.state?.volver || '/admin/dashboard', { state: location.state?.volverState || { tab: 'postulaciones' } });
   
   const [postulacion, setPostulacion] = useState(null);
   const [historial, setHistorial] = useState([]);
   const adminUser = JSON.parse(localStorage.getItem('admin_user') || 'null');
   const esJefe = Boolean(adminUser?.is_superuser || adminUser?.can_create_admins);
   const [loading, setLoading] = useState(true);
+  // Review clock: when the review started, in this computer's time (null if not started)
+  const [inicioRevisionMs, setInicioRevisionMs] = useState(null);
+  const tiempoRevision = () => (inicioRevisionMs ? `\n\nTiempo de revisión: ${formatDuracion((Date.now() - inicioRevisionMs) / 1000)}` : "");
   
   // DECISION MODAL STATES
   const [decisionModalConfig, setDecisionModalConfig] = useState({ isOpen: false, accion: null });
@@ -104,6 +116,10 @@ const RevisarPostulacion = () => {
   const pendientesVerificar = observacionesPrevias.filter(o => !verificaciones[verificacionKey(o)]).length;
   const bloqueaAdmisible = hasObservations || pendientesVerificar > 0;
 
+  // Only the reviewer who opened the first form (or the Inspector Jefe) continues the review
+  const bloqueada = postulacion?.estado === ESTADOS.EN_REVISION && Boolean(postulacion?.revisor_en_curso_id) &&
+      postulacion.revisor_en_curso_id !== adminUser?.id && !esJefe;
+
   const setVerificacion = (o, verdict) => {
       setVerificaciones(prev => ({ ...prev, [verificacionKey(o)]: verdict }));
       const flagged = o.field in (fieldIssues[o.form]?.[o.paso] || {});
@@ -115,7 +131,7 @@ const RevisarPostulacion = () => {
       const byStep = {};
       issuesList.forEach(({ form, paso, field, value }) => {
           const label = stepLabel(form, paso);
-          (byStep[label] ||= []).push(`- ${formatFieldName(field)}: incorrecto${value.trim() ? ` (${value.trim()})` : ""}`);
+          (byStep[label] ||= []).push(`- ${etiquetaCampo(form, paso, field)}: incorrecto${value.trim() ? ` (${value.trim()})` : ""}`);
       });
 
       let text = "";
@@ -123,7 +139,7 @@ const RevisarPostulacion = () => {
           const lines = byStep[label] || [];
           const comment = (stepComments[label] || "").trim();
           if (lines.length === 0 && !comment) return;
-          text += `[${label}]:\n`;
+          text += `[${nombrePasoDeEtiqueta(label)}]:\n`;
           lines.forEach(line => { text += `${line}\n`; });
           if (comment) text += `${comment}\n`;
           text += "\n";
@@ -137,24 +153,16 @@ const RevisarPostulacion = () => {
 
   const loadData = async () => {
     try {
+      // Opening the postulación doesn't start the review: the "Iniciar revisión" button does
       const response = await adminAPI.getPostulacion(id);
-      
-      // If the postulation is newly opened, set it to "en revisión"
-      if (response.data.estado === ESTADOS.ENVIADA) {
-        try {
-          await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.INICIAR_REVISION });
-          response.data.estado = ESTADOS.EN_REVISION;
-        } catch (e) {
-          console.error("Failed to automatically start revision status:", e);
-        }
-      }
-
       setPostulacion(response.data);
-      // Loaded after a possible automatic "start review", so it already shows that step
-      adminAPI.getHistorial(id).then((r) => setHistorial(r.data || [])).catch(() => setHistorial([]));
+      const segundos = response.data.revision_segundos;
+      setInicioRevisionMs(segundos == null ? null : Date.now() - segundos * 1000);
+      cargarHistorial();
 
       // Re-review after a subsanación: load the forms to compare old vs new values
-      const enRevisionActual = EN_EVALUACION.includes(response.data.estado);
+      // (only once the review started: before that the forms stay closed)
+      const enRevisionActual = response.data.estado === ESTADOS.EN_REVISION;
       const observadas = enRevisionActual ? response.data.observaciones_campos || {} : {};
       const loaders = {
           form2a: () => adminAPI.getForm2ADetail(response.data.form2a_id),
@@ -174,8 +182,39 @@ const RevisarPostulacion = () => {
     }
   };
 
+  const cargarHistorial = () =>
+    adminAPI.getHistorial(id).then((r) => setHistorial(r.data || [])).catch(() => setHistorial([]));
+
+  // "Iniciar revisión": after confirming, the review clock starts and the postulación
+  // is assigned to this reviewer (blocked for the others). Only then the forms open.
+  const iniciarRevision = async () => {
+    const { isConfirmed } = await Swal.fire({
+      title: "¿Iniciar la revisión?",
+      html: `<p>Al comenzar empezará a correr un <b>cronómetro</b> que mide tu tiempo de revisión de esta postulación.</p>
+             <p class="mt-3">Una vez iniciado <b>no se detiene</b> hasta que tomes una decisión: admisible, no admisible o solicitar subsanación.</p>
+             <p class="mt-3">¿Estás seguro de que quieres revisarla ahora?</p>`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Sí, iniciar revisión",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#7e22ce",
+      reverseButtons: true,
+      focusCancel: true,
+    });
+    if (!isConfirmed) return;
+    try {
+      await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.INICIAR_REVISION });
+    } catch (error) {
+      // Another reviewer started it first: the reload shows who has it
+      await Swal.fire("No se pudo iniciar la revisión",
+        error.response?.data?.error || "Otra persona ya comenzó a revisar esta postulación.", "warning");
+    }
+    loadData();
+  };
+
   // FETCH FORM DETAILS — uses adminAPI so the admin token is sent
   const handleViewForm = async (formType) => {
+    if (bloqueada || postulacion.estado === ESTADOS.ENVIADA) return;
     setModalOpen(true);
     setLoadingForm(true);
     setModalForm(formType === "2A" ? "form2a" : "form2b");
@@ -234,8 +273,8 @@ const RevisarPostulacion = () => {
         try {
             Swal.fire({ title: 'Procesando...', didOpen: () => Swal.showLoading() });
             await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.DECLARAR_ADMISIBLE, comentarios: "" });
-            await Swal.fire('Admisible', 'La postulación fue declarada admisible.', 'success');
-            navigate('/admin/dashboard'); 
+            await Swal.fire({ title: 'Admisible', text: `La postulación fue declarada admisible.${tiempoRevision()}`, icon: 'success' });
+            volverAlPanel(); 
         } catch (error) {
             console.error(`Error al declarar admisible:`, error);
             Swal.fire("Error", "Hubo un error al procesar la solicitud.", "error");
@@ -300,14 +339,14 @@ const RevisarPostulacion = () => {
 
           setDecisionModalConfig({ isOpen: false, accion: null });
           
-          await Swal.fire(
-              isNoAdmisible ? 'No admisible' : 'Solicitud Enviada', 
-              isNoAdmisible ? 'La postulación fue declarada no admisible.' : 'El usuario ha sido notificado y los formularios desbloqueados.', 
-              'success'
-          );
+          await Swal.fire({
+              title: isNoAdmisible ? 'No admisible' : 'Solicitud Enviada',
+              text: (isNoAdmisible ? 'La postulación fue declarada no admisible.' : 'El usuario ha sido notificado y los formularios desbloqueados.') + tiempoRevision(),
+              icon: 'success',
+          });
 
 
-          navigate('/admin/dashboard');
+          volverAlPanel();
 
       } catch (error) {
           console.error("Error procesando decision:", error);
@@ -315,119 +354,44 @@ const RevisarPostulacion = () => {
       }
   };
 
-  // Helper to render JSON data cleanly with SMART FILE DETECTION
-  const renderValue = (value) => {
-    if (value === null || value === "" || value === undefined) {
-      return <span className="text-gray-400 italic">No especificado</span>;
-    }
-
-    if (Array.isArray(value)) {
-      return (
-        <div className="pl-4 border-l-2 border-gray-200 space-y-1">
-          {value.map((v, i) => <div key={i}>{renderValue(v)}</div>)}
-        </div>
-      );
-    }
-
-    if (typeof value === 'object') {
-      return (
-        <div className="pl-4 border-l-2 border-gray-200 mt-1 space-y-1">
-          {Object.entries(value).map(([k, v]) => (
-            <div key={k} className="text-sm">
-              <span className="font-semibold text-gray-700 capitalize">
-                {k.replace(/_/g, " ")}:
-              </span>{" "}
-              {renderValue(v)}
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    if (typeof value === 'boolean') return value ? "Sí" : "No";
-
-    // --- FILE DETECTION & FIX ---
-    if (typeof value === 'string') {
-      const isUrl = value.startsWith('http') || value.startsWith('/media');
-      const isFile = /\.(pdf|jpg|jpeg|png|docx|doc|xls|xlsx|zip)$/i.test(value);
-
-      if (isUrl && isFile) {
-        let fullUrl = value;
-        if (value.startsWith('/media')) {
-             const base = API_BASE_URL.replace(/\/$/, ""); 
-             const path = value.replace(/^\//, "");
-             fullUrl = `${base}/${path}`;
-        }
-
-        const fileName = value.split('/').pop().split('?')[0]; 
-        
-        return (
-          <a 
-            href={fullUrl} 
-            target="_blank" 
-            rel="noopener noreferrer"
-            className="inline-flex max-w-full items-center gap-2 mt-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded border border-blue-200 hover:bg-blue-100 transition-colors text-sm font-medium"
-          >
-            <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-            <span className="min-w-0 [overflow-wrap:anywhere]">Ver Archivo ({fileName})</span>
-          </a>
-        );
-      }
-    }
-
-    return <span>{value}</span>;
-  };
-
-  // Renders each field of a step with a one-click "Incorrecto" checkbox
+  // Each field of a step, with a one-click "Incorrecto" checkbox
   const renderStepFields = (form, paso, stepData) => {
     if (!stepData || typeof stepData !== 'object' || Array.isArray(stepData)) {
-      return renderValue(stepData);
+      return <Valor campo={paso} valor={stepData} />;
     }
-
     const stepIssues = fieldIssues[form]?.[paso] || {};
     const stepKeys = Object.keys(stepData);
 
-    return (
-      <div className="divide-y divide-gray-100">
-        {Object.entries(stepData).map(([field, value]) => {
-          if (field === 'concurso_id') return null;
-          const isFlagged = field in stepIssues;
-          const canFlag = !isCompanionKey(field, stepKeys);
-          return (
-            <div key={field} className={`py-2 px-2 -mx-2 rounded transition-colors ${isFlagged ? 'bg-red-50' : ''}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="text-sm flex-1 min-w-0 [overflow-wrap:anywhere]">
-                  <span className={`font-semibold ${isFlagged ? 'text-red-700' : 'text-gray-700'}`}>
-                    {formatFieldName(field)}:
-                  </span>{" "}
-                  {renderValue(value)}
-                </div>
-                {canFlag && <label className={`flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none shrink-0 px-2 py-1 rounded border ${
-                  isFlagged ? 'bg-red-100 text-red-700 border-red-300' : 'bg-white text-gray-500 border-gray-200 hover:border-red-300 hover:text-red-600'
-                }`}>
-                  <input
-                    type="checkbox"
-                    className="w-3.5 h-3.5 accent-red-600"
-                    checked={isFlagged}
-                    onChange={() => toggleFieldIssue(form, paso, field)}
-                  />
-                  Incorrecto
-                </label>}
-              </div>
-              {isFlagged && (
-                <input
-                  type="text"
-                  className="mt-2 w-full text-sm px-3 py-1.5 border border-red-200 rounded focus:ring-2 focus:ring-red-400 focus:outline-none bg-white"
-                  placeholder="Motivo (opcional)"
-                  value={stepIssues[field]}
-                  onChange={(e) => setFieldIssueNote(form, paso, field, e.target.value)}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    );
+    const extra = (field, lugar) => {
+      const isFlagged = field in stepIssues;
+      if (lugar === 'accion') {
+        if (isCompanionKey(field, stepKeys)) return null;
+        return (
+          <label className={`flex items-center gap-1.5 text-xs font-semibold cursor-pointer select-none shrink-0 px-2 py-1 rounded border ${
+            isFlagged ? 'bg-red-100 text-red-700 border-red-300' : 'bg-white text-gray-500 border-gray-200 hover:border-red-300 hover:text-red-600'
+          }`}>
+            <input
+              type="checkbox"
+              className="w-3.5 h-3.5 accent-red-600"
+              checked={isFlagged}
+              onChange={() => toggleFieldIssue(form, paso, field)}
+            />
+            Incorrecto
+          </label>
+        );
+      }
+      return isFlagged ? (
+        <input
+          type="text"
+          className="mt-2 w-full text-sm px-3 py-1.5 border border-red-200 rounded focus:ring-2 focus:ring-red-400 focus:outline-none bg-white"
+          placeholder="Motivo (opcional)"
+          value={stepIssues[field]}
+          onChange={(e) => setFieldIssueNote(form, paso, field, e.target.value)}
+        />
+      ) : null;
+    };
+
+    return <CamposPaso form={form} paso={paso} data={stepData} extra={extra} resaltar={(field) => field in stepIssues} />;
   };
 
   const renderFormData = (formData) => {
@@ -454,8 +418,8 @@ const RevisarPostulacion = () => {
                  return (
                  <div key={key} className={`border rounded p-4 relative transition-colors ${hasComment || flaggedCount > 0 ? 'border-yellow-400 bg-yellow-50/30' : 'hover:border-blue-300'}`}>
                      <div className="flex justify-between items-center mb-4 border-b pb-2">
-                        <h4 className="font-bold text-blue-800 uppercase flex items-center gap-2">
-                            {stepName}
+                        <h4 className="font-bold text-blue-800 flex items-center gap-2">
+                            {tituloPaso(modalForm, paso)}
                             {flaggedCount > 0 && (
                                 <span className="normal-case text-xs font-semibold bg-red-100 text-red-700 px-2 py-0.5 rounded-full">
                                     {flaggedCount} {flaggedCount === 1 ? 'campo incorrecto' : 'campos incorrectos'}
@@ -495,16 +459,45 @@ const RevisarPostulacion = () => {
      )
   };
 
+  // "Revisar formulario F-2.A / F-2.B": explicit once the review (and its clock) started.
+  // Before "Iniciar revisión" it is disabled; once decided it only shows the answers.
+  const botonFormulario = (form) => {
+    const nombre = form === "2A" ? "F-2.A" : "F-2.B";
+    const revisando = postulacion.estado === ESTADOS.EN_REVISION;
+    const deshabilitado = bloqueada || postulacion.estado === ESTADOS.ENVIADA;
+    return (
+      <button
+        onClick={() => handleViewForm(form)}
+        disabled={deshabilitado}
+        title={bloqueada ? "Bloqueada: la está revisando otra persona"
+          : postulacion.estado === ESTADOS.ENVIADA ? "Primero presiona «Iniciar revisión»" : undefined}
+        className={`btn ${revisando && !deshabilitado ? "btn-primario" : "btn-secundario"} flex items-center gap-2`}
+      >
+        <svg className="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+        </svg>
+        {revisando || postulacion.estado === ESTADOS.ENVIADA ? `Revisar formulario ${nombre}` : `Ver formulario ${nombre}`}
+      </button>
+    );
+  };
+
   if (loading) return <div className="p-8 text-center">Cargando datos...</div>;
   if (!postulacion) return <div className="p-8 text-center">Postulación no encontrada</div>;
 
   return (
     <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6 lg:px-8 relative">
+      {postulacion.estado === ESTADOS.EN_REVISION && inicioRevisionMs && (
+        <CronometroRevision
+          inicioMs={inicioRevisionMs}
+          revisor={postulacion.revisor_en_curso_nombre}
+          esPropio={postulacion.revisor_en_curso_id === adminUser?.id}
+        />
+      )}
       
       {/* Header */}
       <div className="max-w-4xl mx-auto mb-6 flex justify-between items-center">
         <button 
-            onClick={() => navigate('/admin/dashboard')} 
+            onClick={() => volverAlPanel()} 
             className="btn btn-secundario flex items-center gap-2"
         >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" /></svg>
@@ -533,6 +526,23 @@ const RevisarPostulacion = () => {
           </div>
         </div>
 
+        {/* START THE REVIEW */}
+        {postulacion.estado === ESTADOS.ENVIADA && (
+            <div className="bg-white shadow rounded-lg p-6 border-l-4 border-purple-600 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-lg font-bold text-gray-900">La revisión aún no comienza</h2>
+                    <p className="text-sm text-gray-600 mt-1">
+                        Al iniciarla empieza a correr el cronómetro de revisión y la postulación queda asignada a ti.
+                        Los formularios se habilitan desde ese momento.
+                    </p>
+                </div>
+                <button onClick={iniciarRevision} className="btn btn-primario btn-grande shrink-0 flex items-center justify-center gap-2">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                    Iniciar revisión
+                </button>
+            </div>
+        )}
+
         {/* FORMS */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Form 2A */}
@@ -543,12 +553,7 @@ const RevisarPostulacion = () => {
                     <span className={`px-2 py-1 rounded text-xs ${postulacion.form2a_completado ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                         {postulacion.form2a_completado ? "Completado" : "Pendiente"}
                     </span>
-                    <button 
-                        onClick={() => handleViewForm("2A")}
-                        className="btn-enlace"
-                    >
-                        Ver Detalles
-                    </button>
+                    {botonFormulario("2A")}
                 </div>
             </div>
 
@@ -560,18 +565,13 @@ const RevisarPostulacion = () => {
                       <span className={`px-2 py-1 rounded text-xs ${postulacion.form2b_completado ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
                         {postulacion.form2b_completado ? "Completado" : "Pendiente"}
                     </span>
-                    <button 
-                          onClick={() => handleViewForm("2B")}
-                          className="btn-enlace"
-                    >
-                        Ver Detalles
-                    </button>
+                    {botonFormulario("2B")}
                 </div>
             </div>
         </div>
 
         {/* CORRECTIONS TO VERIFY (re-review after a subsanación) */}
-        {observacionesPrevias.length > 0 && (
+        {observacionesPrevias.length > 0 && postulacion.estado === ESTADOS.EN_REVISION && !bloqueada && (
             <div className="bg-white shadow rounded-lg p-6 border-l-4 border-yellow-400">
                 <div className="flex justify-between items-center mb-1">
                     <h2 className="text-lg font-bold text-gray-900">Correcciones a verificar</h2>
@@ -595,8 +595,8 @@ const RevisarPostulacion = () => {
                             }`}>
                                 <div className="flex justify-between gap-3 mb-3">
                                     <div className="min-w-0 [overflow-wrap:anywhere]">
-                                        <p className="text-xs font-bold text-gray-500 uppercase">{stepLabel(o.form, o.paso).replace('Detalles ', '')}</p>
-                                        <p className="font-semibold text-gray-900">{formatFieldName(o.field)}</p>
+                                        <p className="text-xs font-bold text-gray-500 uppercase">{nombrePaso(o.form, o.paso)}</p>
+                                        <p className="font-semibold text-gray-900">{etiquetaCampo(o.form, o.paso, o.field)}</p>
                                         {o.value?.motivo && <p className="text-xs text-red-700 mt-0.5">Observación: {o.value.motivo}</p>}
                                         {sinCambios && <p className="text-xs font-semibold text-yellow-700 mt-0.5">⚠ El postulante no modificó este campo</p>}
                                     </div>
@@ -618,11 +618,11 @@ const RevisarPostulacion = () => {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                                     <div className="bg-gray-50 rounded p-2 border border-gray-200 min-w-0 [overflow-wrap:anywhere]">
                                         <p className="text-xs font-bold text-gray-500 mb-1">ANTES</p>
-                                        {renderValue(anterior)}
+                                        <Valor campo={o.field} valor={anterior} />
                                     </div>
                                     <div className="bg-white rounded p-2 border border-blue-200 min-w-0 [overflow-wrap:anywhere]">
                                         <p className="text-xs font-bold text-blue-600 mb-1">AHORA</p>
-                                        {renderValue(actual)}
+                                        <Valor campo={o.field} valor={actual} />
                                     </div>
                                 </div>
                                 {verdict === 'mal' && (
@@ -668,7 +668,7 @@ const RevisarPostulacion = () => {
                 <h2 className="text-lg font-bold text-gray-900">Dictamen de Evaluación</h2>
                 {esJefe && ANULABLES.includes(postulacion.estado) && (
                     <button
-                        onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) navigate('/admin/dashboard'); }}
+                        onClick={async () => { if (await anularConMotivo(Swal, adminAPI, id)) volverAlPanel(); }}
                         className="btn btn-peligro btn-chico"
                         title="Solo el Inspector Jefe"
                     >
@@ -770,6 +770,25 @@ const RevisarPostulacion = () => {
                     </div>
                 </div>
 
+            ) : postulacion.estado === ESTADOS.ENVIADA ? (
+                /* SCENARIO 3a: NOT STARTED — the "Iniciar revisión" button starts it */
+                <div className="bg-blue-50 border-l-4 border-blue-400 p-4 rounded-r">
+                    <h3 className="text-sm font-medium text-blue-800">La revisión aún no comienza</h3>
+                    <p className="mt-2 text-sm text-blue-700">
+                        Presiona «Iniciar revisión» (arriba) para comenzar. Desde ese momento corre el cronómetro de
+                        revisión y la postulación queda asignada a ti: los demás revisores ya no podrán continuarla.
+                    </p>
+                </div>
+
+            ) : bloqueada ? (
+                /* SCENARIO 3b: ANOTHER REVIEWER HAS IT */
+                <div className="bg-gray-50 border-l-4 border-gray-400 p-4 rounded-r">
+                    <h3 className="text-sm font-medium text-gray-800">🔒 La está revisando {postulacion.revisor_en_curso_nombre}</h3>
+                    <p className="mt-2 text-sm text-gray-700">
+                        Solo esa persona o el Inspector Jefe pueden continuar esta revisión, para que nadie modifique el trabajo de otro revisor.
+                    </p>
+                </div>
+
             ) : (
                 /* SCENARIO 3: ACTIVE (Show Buttons) */
                 <div className="flex flex-col sm:flex-row gap-4 justify-end mt-4 border-t pt-6">
@@ -805,7 +824,7 @@ const RevisarPostulacion = () => {
 
       {/* --- FORM DETAILS MODAL --- */}
       {modalOpen && (
-          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+          <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 pt-16 overflow-y-auto">
               <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col">
                   <div className="flex justify-between items-center p-4 border-b">
                       <h3 className="text-xl font-bold text-gray-800">{modalTitle}</h3>
@@ -827,7 +846,7 @@ const RevisarPostulacion = () => {
 
       {/* --- UNIFIED DECISION MODAL --- */}
       {decisionModalConfig.isOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center p-4 pt-16 z-50 overflow-y-auto">
             <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full flex flex-col max-h-[90vh]">
                 
                 {/* Header */}
@@ -871,12 +890,12 @@ const RevisarPostulacion = () => {
                                 {Object.entries(fieldIssues).flatMap(([form, pasos]) => Object.entries(pasos).map(([paso, fields]) => (
                                     <div key={`${form}-${paso}`} className="border border-red-200 rounded-lg overflow-hidden">
                                         <div className="bg-red-50 px-3 py-1.5 border-b border-red-200">
-                                            <span className="text-xs font-bold text-red-700 uppercase">{stepLabel(form, paso)}</span>
+                                            <span className="text-xs font-bold text-red-700 uppercase">{nombrePaso(form, paso)}</span>
                                         </div>
                                         <div className="divide-y divide-gray-100">
                                             {Object.entries(fields).map(([field, note]) => (
                                                 <div key={field} className="flex items-center gap-3 px-3 py-2">
-                                                    <span className="text-sm font-semibold text-gray-700 w-1/3 shrink-0">{formatFieldName(field)}</span>
+                                                    <span className="text-sm font-semibold text-gray-700 w-1/3 shrink-0">{etiquetaCampo(form, paso, field)}</span>
                                                     <input
                                                         type="text"
                                                         className="flex-1 text-sm px-2 py-1 border border-gray-200 rounded focus:ring-2 focus:ring-blue-500 focus:outline-none"

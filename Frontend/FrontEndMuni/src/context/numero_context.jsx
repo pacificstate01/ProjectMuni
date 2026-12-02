@@ -110,20 +110,20 @@ export const FormProvider = ({ children }) => {
           paso1: {
             formData: {
               institucion: "Junta de Vecinos El Progreso", numero_decreto: "12345", entidad_decreto: "Municipalidad",
-              fecha_decreto: "2020-01-01", rut: "11.111.111-1", domicilio: "Calle Falsa 123", telefono: "+56 9 8765 4321",
+              fecha_decreto: "2020-01-01", rut: "11.111.111-1", domicilio: "Calle Falsa 123", telefono: "87654321",
               correo: "test@muni.cl", correo_confirmacion: "test@muni.cl", banco: "BE", tipo_cuenta: "Corriente",
-              numero_cuenta: "+56 9 8765 4321", objetivos: "Mejorar la comunidad", certificado_numero: "999",
+              numero_cuenta: "87654321", objetivos: "Mejorar la comunidad", certificado_numero: "999",
               certificado_fecha: new Date().toISOString().split('T')[0], certificado_institucion: "Registro Civil",
               directiva: [
-                { cargo: "Presidente", nombre: "Juan Perez", cedula: "11.111.111-1", telefono: "+56 9 8765 4321", correo: "jp@muni.cl" },
-                { cargo: "Secretario", nombre: "Maria Lopez", cedula: "22.222.222-2", telefono: "+56 9 8765 4321", correo: "ml@muni.cl" },
-                { cargo: "Tesorero", nombre: "Carlos Diaz", cedula: "33.333.333-3", telefono: "+56 9 8765 4321", correo: "cd@muni.cl" }
+                { cargo: "Presidente", nombre: "Juan Perez", cedula: "11.111.111-1", telefono: "87654321", correo: "jp@muni.cl" },
+                { cargo: "Secretario", nombre: "Maria Lopez", cedula: "22.222.222-2", telefono: "87654321", correo: "ml@muni.cl" },
+                { cargo: "Tesorero", nombre: "Carlos Diaz", cedula: "33.333.333-3", telefono: "87654321", correo: "cd@muni.cl" }
               ]
             }, files: {}
           },
           paso2: {
             formData: {
-              nombre: "Representante Legal", rut: "11.111.111-1", domicilio: "Calle 123", telefono: "+56 9 8765 4321",
+              nombre: "Representante Legal", rut: "11.111.111-1", domicilio: "Calle 123", telefono: "87654321",
               correo: "rep@muni.cl", correo_confirmacion: "rep@muni.cl",
               documento_representacion: "url_ficticia.pdf" // Simulando que el archivo ya existe en DB
             }, files: {}

@@ -299,7 +299,9 @@ const TabArchivo = ({ adminUser, titulo = "Historial", modo = "concursos" }) => 
                   <td className="py-3 pr-4 whitespace-nowrap">{formatFechaHora(p.fecha_envio) || "—"}</td>
                   <td className="py-3">
                     <button
-                      onClick={() => navigate(`/admin/revisar-postulacion/${p.id}`)}
+                      onClick={() => navigate(`/admin/revisar-postulacion/${p.id}`, {
+                        state: { volverState: { tab: esConcursos ? "concursos" : "postulaciones", historial: true } },
+                      })}
                       className="btn btn-secundario whitespace-nowrap"
                     >
                       Ver

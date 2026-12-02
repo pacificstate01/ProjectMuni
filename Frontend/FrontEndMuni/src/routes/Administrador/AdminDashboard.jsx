@@ -8,6 +8,15 @@ import TabPostulantes from "./TabPostulantes";
 import TabArchivo from "./TabArchivo";
 import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 
+// How long a review has been running, for the list: "15 min", "2 h 05 min", "3 d 4 h"
+const tiempoTranscurrido = (segundos) => {
+  const min = Math.floor(segundos / 60);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ${String(min % 60).padStart(2, "0")} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+};
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -253,8 +262,15 @@ const AdminDashboard = () => {
     }
   };
 
+  // A review belongs to whoever opened its first form; the Inspector Jefe is never blocked
+  const revisionBloqueada = (p) =>
+    p.estado === ESTADOS.EN_REVISION && Boolean(p.revisor_en_curso_id) &&
+    p.revisor_en_curso_id !== adminUser?.id && !(adminUser?.is_superuser || adminUser?.can_create_admins);
+
   const handleReviewPostulacion = (postulacionId) => {
-    navigate(`/admin/revisar-postulacion/${postulacionId}`);
+    navigate(`/admin/revisar-postulacion/${postulacionId}`, {
+      state: { volverState: { tab: "postulaciones", historial: verHistorial } },
+    });
   };
 
   const handleCreateInspector = () => {
@@ -805,6 +821,18 @@ const AdminDashboard = () => {
                                 >
                                   {etiquetaPostulacion(postulacion)}
                                 </span>
+                                {postulacion.estado === ESTADOS.EN_REVISION && postulacion.revisor_en_curso_nombre && (
+                                  <span className="text-xs text-purple-800">
+                                    {postulacion.revisor_en_curso_id === adminUser?.id
+                                      ? "La estás revisando tú"
+                                      : `La revisa: ${postulacion.revisor_en_curso_nombre}`}
+                                    {postulacion.revision_segundos != null && (
+                                      <span className="block text-purple-600" title="Tiempo desde que se inició la revisión">
+                                        ⏱ {tiempoTranscurrido(postulacion.revision_segundos)}
+                                      </span>
+                                    )}
+                                  </span>
+                                )}
                               </div>
                             </div>
                             <div className="flex gap-2">
@@ -820,16 +848,27 @@ const AdminDashboard = () => {
                                   Anular
                                 </button>
                               )}
-                              <button
-                                onClick={() =>
-                                  handleReviewPostulacion(postulacion.id)
-                                }
-                                className={`btn ${postulacion.estado === ESTADOS.EN_REVISION ? "btn-continuar" : "btn-primario"}`}
-                                title={postulacion.estado === ESTADOS.EN_REVISION
-                                  ? "Ya fue abierta: falta la decisión" : "Abrir la postulación"}
-                              >
-                                {postulacion.estado === ESTADOS.EN_REVISION ? "Continuar revisión" : "Revisar"}
-                              </button>
+                              {revisionBloqueada(postulacion) ? (
+                                <button
+                                  disabled
+                                  className="btn btn-secundario"
+                                  title={`La está revisando ${postulacion.revisor_en_curso_nombre}: solo esa persona o el Inspector Jefe pueden continuarla`}
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                                  Bloqueada
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() =>
+                                    handleReviewPostulacion(postulacion.id)
+                                  }
+                                  className={`btn ${postulacion.estado === ESTADOS.EN_REVISION ? "btn-continuar" : "btn-primario"}`}
+                                  title={postulacion.estado === ESTADOS.EN_REVISION
+                                    ? "Ya se abrió un formulario: falta la decisión" : "Abrir la postulación"}
+                                >
+                                  {postulacion.estado === ESTADOS.EN_REVISION ? "Continuar revisión" : "Revisar"}
+                                </button>
+                              )}
                               {(adminUser?.is_superuser || adminUser?.can_create_admins) &&
                                 FINALES.includes(postulacion.estado) && (
                                 <button

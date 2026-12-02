@@ -4,6 +4,8 @@ import { useParams, useNavigate, useLocation } from "react-router-dom";
 import api, { formsAPI } from "../../services/api";
 import { etiquetaEstado } from "../../constants/estados";
 import { formatFecha } from "../../utils/formHelpers";
+import { CamposPaso } from "../../components/DetalleFormulario";
+import { TITULOS_PASOS, tituloPaso } from "../../constants/camposFormularios";
 
 const DetallePostulacion = () => {
   const { concursoId } = useParams();
@@ -18,38 +20,6 @@ const DetallePostulacion = () => {
   const initialTab = searchParams.get("tab") || "2A";
   const [activeForm, setActiveForm] = useState(initialTab);
   const [errorMsg, setErrorMsg] = useState(null);
-
-  // --- DICTIONARY: Translates DB keys to Human Text ---
-  const LABELS = {
-    // Paso 2
-    documento_representacion: "Documento de Representación",
-    nombre: "Nombre Representante",
-    rut: "RUT Representante",
-    domicilio: "Domicilio",
-    // Paso 6 (Form 2A Files)
-    doc1: "1. Fotocopia del RUT",
-    doc2: "2. Fotocopia Cédula Identidad",
-    doc3: "3. Acreditación de Domicilio",
-    doc4: "5. Certificado Registro Personas Jurídicas",
-    doc5: "6. Acreditación Rendiciones de Cuentas",
-    doc6: "7. Constancia Rendición Web",
-    doc7: "8. Instrumento Bancario (Cuenta)",
-    doc8: "9. Estatutos de la Organización",
-    doc9: "10. Cotizaciones (3)",
-    doc10: "11. Listado de Beneficiarios",
-    doc11: "12. Informes Comisión Técnica",
-    doc12: "13. Memoria del Proyecto",
-    doc13: "14. Antecedentes Varios",
-    doc14: "4. Certificado Vigencia",
-    no_residente_info: "Justificación No Residentes",
-    fecha_presentacion: "Fecha Presentación",
-    representante_legal: "Firma Representante Legal",
-    // Paso 7 (Form 2B)
-    justificacionServicios: "1. Justificación de Servicios",
-    justificacionRemuneraciones: "2. Justificación de Remuneraciones",
-    descripcion: "Descripción del Gasto",
-    archivos: "Archivos Adjuntos"
-  };
 
   useEffect(() => {
     fetchData();
@@ -80,128 +50,23 @@ const DetallePostulacion = () => {
       setForm2A(f2aLatest);
       setForm2B(f2bLatest);
 
-      // Debugging: Show if they are empty
       if (!f2aLatest && !f2bLatest) {
-        setErrorMsg("Debug Info: The backend returned empty arrays for both forms.");
+        setErrorMsg("No se encontraron respuestas guardadas para esta postulación.");
       }
 
     } catch (error) {
       console.error("Error fetching details:", error);
-      setErrorMsg("Fetch Error: " + (error.message || JSON.stringify(error)));
+      setErrorMsg("No se pudieron cargar las respuestas. Intente nuevamente.");
     } finally {
       setLoading(false);
     }
   };
 
-  // --- COMPONENT: Blue File Link ---
-  // --- COMPONENT: File Link (Smart Fixer) ---
-  const FileLink = ({ url }) => {
-    if (typeof url !== 'string') return null;
-
-    // 1. DEFINE YOUR BACKEND URL
-    const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000"; 
-
-    // 2. CONSTRUCT THE FULL URL
-    let fullUrl = url;
-
-    // If it's not a full web address yet (doesn't start with http)
-    if (!url.startsWith('http')) {
-        // A. If it starts with "/uploads/", it is missing the "/media" prefix and the domain
-        if (url.startsWith('/uploads/')) {
-            fullUrl = `${API_BASE_URL}/media${url}`;
-        } 
-        // B. If it starts with "/media/", it just needs the domain
-        else if (url.startsWith('/media/')) {
-            fullUrl = `${API_BASE_URL}${url}`;
-        }
-        // C. Fallback for other paths
-        else {
-            fullUrl = `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
-        }
-    }
-
-    const fileName = url.split('/').pop().split('?')[0];
-
-    return (
-      <div className="flex items-center p-2 bg-blue-50 border border-blue-200 rounded-md my-1 w-full max-w-lg">
-        <div className="bg-blue-100 p-1.5 rounded-full text-blue-600 mr-3 flex-shrink-0">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
-        </div>
-        {/* USE fullUrl HERE */}
-        <a href={fullUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-700 hover:text-blue-900 hover:underline truncate break-all">
-          {fileName}
-        </a>
-      </div>
-    );
-  };
-
-  // --- HELPER: Recursive Data Renderer ---
-  const renderValue = (value) => {
-    if (value === null || value === undefined || value === "") 
-        return <span className="text-gray-400 italic">No indicado</span>;
-
-    // 1. FILE URL DETECTION
-    if (typeof value === "string") {
-        const isFile = value.startsWith("/media/") || 
-                       value.startsWith("http") || 
-                       /\.(pdf|jpg|jpeg|png|doc|docx)$/i.test(value);
-        
-        if (isFile) return <FileLink url={value} />;
-        return <span className="text-gray-900 whitespace-pre-wrap">{value}</span>;
-    }
-
-    // 2. ARRAYS (List of Files or Items)
-    if (Array.isArray(value)) {
-        if (value.length === 0) return <span className="text-gray-400 italic">Lista vacía</span>;
-        
-        // Check if it's an empty object bug from before e.g. [{}, {}]
-        const hasValidData = value.some(v => v && (typeof v === 'string' || Object.keys(v).length > 0));
-        if (!hasValidData) return <span className="text-gray-400 italic">Sin archivos guardados</span>;
-
-        return (
-            <div className="space-y-1 mt-1 pl-2 border-l-2 border-gray-100">
-                {value.map((v, i) => (
-                    <div key={i}>{renderValue(v)}</div>
-                ))}
-            </div>
-        );
-    }
-
-    // 3. OBJECTS (Nested Sections like 'justificacionServicios')
-    if (typeof value === "object") {
-        return (
-            <div className="pl-3 border-l-2 border-blue-100 mt-2 space-y-2">
-                {Object.entries(value).map(([k, v]) => {
-                    const label = LABELS[k] || k.replace(/_/g, " ").replace(/([A-Z])/g, ' $1').trim();
-                    return (
-                        <div key={k} className="text-sm">
-                            <span className="font-bold text-gray-700 text-xs uppercase tracking-wide block mb-1">{label}:</span> 
-                            <div className="block">{renderValue(v)}</div>
-                        </div>
-                    );
-                })}
-            </div>
-        );
-    }
-
-    // 4. BOOLEANS
-    if (typeof value === "boolean") return value ? "Sí" : "No";
-
-    return <span>{value}</span>;
-  };
-
   const renderFormData = (formData, formType) => {
     if (!formData) return <div className="p-8 text-center text-gray-500 bg-gray-50 rounded-lg">No hay información guardada.</div>;
     
-    const steps = [
-      { key: "paso1_data", title: "I. IDENTIFICACIÓN" },
-      { key: "paso2_data", title: "II. REPRESENTANTE LEGAL" },
-      { key: "paso3_data", title: "III. PROYECTO" },
-      { key: "paso4_data", title: "IV. PLAN DE TRABAJO" },
-      { key: "paso5_data", title: "V. PRESUPUESTO" },
-      { key: "paso6_data", title: "VI. DOCUMENTOS Y DECLARACIÓN" },
-    ];
-    if (formType === "2B") steps.push({ key: "paso7_data", title: "VII. ANEXOS Y JUSTIFICACIÓN" });
+    const form = formType === "2A" ? "form2a" : "form2b";
+    const pasos = Object.keys(TITULOS_PASOS[form]);
 
     return (
       <div className="space-y-6">
@@ -217,37 +82,16 @@ const DetallePostulacion = () => {
             </div>
         </div>
 
-        {steps.map((step) => {
-          const data = formData[step.key];
+        {pasos.map((paso) => {
+          const data = formData[`${paso}_data`];
           if (!data || Object.keys(data).length === 0) return null;
-          
           return (
-            <div key={step.key} className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
+            <div key={paso} className="bg-white border border-gray-200 rounded-lg overflow-hidden shadow-sm">
               <div className="bg-gray-50 px-4 py-3 border-b border-gray-200">
-                <h4 className="font-semibold text-gray-800 text-sm">{step.title}</h4>
+                <h4 className="font-semibold text-gray-800 text-sm">{tituloPaso(form, paso)}</h4>
               </div>
-              <div className="p-4 space-y-4">
-                 {Object.entries(data).map(([k, v]) => {
-                     // Check Dictionary for clean label
-                     const label = LABELS[k] || k.replace(/_/g, " ").replace(/([A-Z])/g, ' $1').trim();
-                     
-                     // SPECIAL LAYOUT: If it's a budget table or complex object, give it full width
-                     const isComplex = typeof v === 'object' && v !== null;
-
-                     return (
-                         <div key={k} className={`border-b border-gray-50 last:border-0 pb-2 ${isComplex ? 'block' : 'grid grid-cols-1 md:grid-cols-12 gap-2'}`}>
-                             <div className={`${isComplex ? 'mb-2' : 'md:col-span-4 lg:col-span-5'}`}>
-                                <span className="text-sm font-medium text-gray-500 block pr-2">
-                                    {label}
-                                </span>
-                             </div>
-                             <div className={`${isComplex ? '' : 'md:col-span-8 lg:col-span-7'}`}>
-                                {/* THIS IS THE FIX: Call renderValue recursively instead of stringify */}
-                                {renderValue(v)}
-                             </div>
-                         </div>
-                     );
-                 })}
+              <div className="px-4 py-1">
+                <CamposPaso form={form} paso={paso} data={data} />
               </div>
             </div>
           );

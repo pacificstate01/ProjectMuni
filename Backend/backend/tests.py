@@ -716,6 +716,72 @@ class ReglasDeNegocioTestCase(TestCase):
         for form_key in Postulacion.FORM_KEYS:
             self.assertFalse(self.postulacion.formulario_editable(form_key))
 
+    def test_revision_bloqueada_para_otros_revisores(self):
+        """Only the reviewer who started the review (or the Inspector Jefe) can decide on it."""
+        self._submit()
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 200)
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x', rut='4',
+                                        is_inspector=True, primer_nombre='Otra', primer_apellido='Revisora')
+        jefe = User.objects.create_user(username='jefe', email='j@example.com', password='x', rut='5',
+                                        is_inspector=True, can_create_admins=True)
+        url = f'/api/postulaciones/{self.postulacion.id}'
+
+        # The list and the detail say who is reviewing it
+        self.client.force_authenticate(otro)
+        datos = self.client.get(f'{url}/').data
+        self.assertEqual(datos['revisor_en_curso_id'], self.inspector.id)
+        fila = self.client.get('/api/postulaciones/').data['results'][0]
+        self.assertEqual(fila['revisor_en_curso_id'], self.inspector.id)
+
+        # Another reviewer can't decide or ask for corrections
+        r = self.client.post(f'{url}/evaluate/', {'accion': estados.DECLARAR_ADMISIBLE}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.assertIn('está revisando', r.data['error'])
+        r = self.client.post(f'{url}/solicitar-correccion/', {
+            'observaciones': {'form2a': {'paso4': {'monto_total': ''}}}, 'comentarios': 'x'}, format='json')
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.postulacion.estado, estados.EN_REVISION)
+
+        # The Inspector Jefe is never blocked
+        self.client.force_authenticate(jefe)
+        r = self.client.post(f'{url}/evaluate/', {'accion': estados.DECLARAR_ADMISIBLE}, format='json')
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIsNone(self.client.get(f'{url}/').data['revisor_en_curso_id'])
+
+    def test_revisor_que_inicio_puede_decidir(self):
+        self._submit()
+        self._evaluar(estados.INICIAR_REVISION)
+        self.assertEqual(self._evaluar(estados.DECLARAR_ADMISIBLE).status_code, 200)
+
+    def test_formularios_y_cronometro_desde_iniciar_revision(self):
+        """A reviewer opens the forms only after "Iniciar revisión"; the clock counts from there."""
+        self._submit()
+        url_form = f'/api/subvencion/form2a/{self.form2a.id}/'
+        self.client.force_authenticate(self.inspector)
+        r = self.client.get(url_form)
+        self.assertEqual(r.status_code, 403)
+        self.assertIn('Inicia la revisión', str(r.data))
+        datos = self.client.get(f'/api/postulaciones/{self.postulacion.id}/').data
+        self.assertIsNone(datos['revision_iniciada_en'])
+        self.assertIsNone(datos['revision_segundos'])
+
+        # The Inspector Jefe can look without starting it
+        jefe = User.objects.create_user(username='jefe2', email='j2@example.com', password='x', rut='6',
+                                        is_inspector=True, can_create_admins=True)
+        self.client.force_authenticate(jefe)
+        self.assertEqual(self.client.get(url_form).status_code, 200)
+
+        self.client.force_authenticate(self.inspector)
+        self.assertEqual(self._evaluar(estados.INICIAR_REVISION).status_code, 200)
+        self.assertEqual(self.client.get(url_form).status_code, 200)
+        HistorialEstado.objects.filter(postulacion=self.postulacion, estado_nuevo=estados.EN_REVISION).update(
+            fecha=timezone.now() - timezone.timedelta(minutes=5))
+        datos = self.client.get(f'/api/postulaciones/{self.postulacion.id}/').data
+        self.assertIsNotNone(datos['revision_iniciada_en'])
+        self.assertGreaterEqual(datos['revision_segundos'], 300)
+        fila = self.client.get('/api/postulaciones/').data['results'][0]
+        self.assertGreaterEqual(fila['revision_segundos'], 300)
+
     def test_no_se_puede_postular_si_montos_no_coinciden(self):
         self.form2b.paso7_data = {**PASO7_2B_OK, 'presupuesto': [{'categoria': 'Materiales', 'items': [
             {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '4000', 'valorTotal': '40000'}]}]}
@@ -840,7 +906,7 @@ class NotificacionesYExportacionTestCase(TestCase):
         self.assertEqual(_celda(42), 42)
 
 
-def _directiva(telefono='+56 9 1111 1111'):
+def _directiva(telefono='11111111'):
     return [{'cargo': cargo, 'nombre': nombre, 'cedula': cedula, 'telefono': telefono} for cargo, nombre, cedula in (
         ('Presidente', 'Ana', '11.111.111-1'), ('Tesorero', 'Beto', '12.345.678-5'),
         ('Secretario', 'Caro', '9.876.543-3'))]
@@ -875,22 +941,24 @@ class ReglasForm2ATestCase(TestCase):
             ({'paso6_data': {'doc13': ''}}, 'doc13'),
             ({'paso1_data': {'telefono': '+5 1234'}}, 'teléfono de la institución'),
             ({'paso1_data': {'directiva': [{'telefono': '12345'}]}}, 'teléfono de la directiva'),
-            ({'paso2_data': {'telefono': '+56 1 2345 6789'}}, 'teléfono del representante'),
+            ({'paso2_data': {'telefono': '+56 58 220 1234'}}, 'teléfono del representante'),  # landlines: no
         ]
         for cambios, esperado in casos:
             errores = ' '.join(errores_form2a(self._datos(**cambios)))
             self.assertIn(esperado, errores, cambios)
 
-    def test_telefonos_chilenos_validos(self):
-        from subvencion.reglas import telefono_valido, errores_form2a
-        for ok in ('+56 9 1234 5678', '+56912345678', '56912345678', '912345678', '+56 2 2345 6789',
-                   '+56 58 220 1234', '(+56)432380004'):
-            self.assertTrue(telefono_valido(ok), ok)
-        for malo in ('', '1234', '+56 9 1234 567', '+56 1 2345 6789', '+1 555 123 4567'):
+    def test_telefonos_celulares_de_8_digitos(self):
+        from subvencion.reglas import celular, telefono_valido, errores_form2a, normalizar_telefonos_form2a
+        for valor in ('12345678', '912345678', '56912345678', '+56912345678', '+56 9 1234 5678', '1234 5678'):
+            self.assertEqual(celular(valor), '12345678', valor)
+        for malo in ('', '1234', '+56 9 1234 567', '+56 58 220 1234', '+56 2 2345 6789', '+1 555 123 4567'):
             self.assertFalse(telefono_valido(malo), malo)
-        datos = self._datos(paso1_data={'telefono': '+56 9 1234 5678',
-                                        'directiva': _directiva('+56 58 220 1234')},
-                            paso2_data={'telefono': '+56 9 8765 4321'})
+        datos = normalizar_telefonos_form2a(self._datos(
+            paso1_data={'telefono': '12345678', 'directiva': _directiva('+56 9 8765 4321')},
+            paso2_data={'telefono': '987654321'}))
+        self.assertEqual(datos['paso1_data']['telefono'], '12345678')
+        self.assertEqual({m['telefono'] for m in datos['paso1_data']['directiva']}, {'87654321'})
+        self.assertEqual(datos['paso2_data']['telefono'], '87654321')
         self.assertEqual(errores_form2a(datos), [])
 
     def test_solo_bancos_fiscalizados_por_la_cmf(self):
@@ -1059,6 +1127,20 @@ class FormulariosLigadosAPostulacionTestCase(TestCase):
         })
         postulacion.form2a.refresh_from_db()
         self.assertEqual(postulacion.form2a.paso1_data, {'institucion': 'Y'})
+
+    def test_telefonos_se_guardan_como_8_digitos(self):
+        import json
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post('/api/subvencion/form2a/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR,
+            'paso1_data': json.dumps({'telefono': '+56 9 1234 5678', 'directiva': [{'cargo': 'Presidente', 'telefono': '987654321'}]}),
+            'paso2_data': json.dumps({'telefono': '1122 3344'}),
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        form = Postulacion.objects.get(usuario=self.vecino, concurso=self.concurso).form2a
+        self.assertEqual(form.paso1_data['telefono'], '12345678')
+        self.assertEqual(form.paso1_data['directiva'][0]['telefono'], '87654321')
+        self.assertEqual(form.paso2_data['telefono'], '11223344')
 
     def test_formulario_completado_queda_bloqueado(self):
         postulacion, form2a, _ = crear_postulacion(self.vecino, self.concurso, completados=False, form2b=False)
@@ -1379,15 +1461,15 @@ FORM2A_COMPLETO = {
         'concurso_id': '1', 'institucion': 'Junta de Vecinos Las Palmas', 'numero_decreto': '123',
         'entidad_decreto': 'Registro Civil', 'entidad_decreto_otro': '', 'fecha_decreto': '2020-01-01',
         'rut_body': '76.354.771', 'rut_dv': 'K', 'rut': '76.354.771-K', 'domicilio': 'Calle 1',
-        'telefono': '+56 9 1234 5678', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
+        'telefono': '12345678', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
         'banco': 'BE', 'banco_otro': '', 'tipo_cuenta': 'Corriente', 'numero_cuenta': '123456',
         'objetivos': 'Objetivos', 'certificado_numero': '55', 'certificado_fecha': '2026-11-01',
         'certificado_institucion': 'Registro Civil',
         'directiva': [{'cargo': 'Presidente', 'nombre': 'Ana', 'cedula': '11.111.111-1', 'cedula_body': '11.111.111',
-                       'cedula_dv': '1', 'telefono': '+56 9 1111 1111'}] + _directiva()[1:],
+                       'cedula_dv': '1', 'telefono': '11111111'}] + _directiva()[1:],
     },
     'paso2_data': {'concurso_id': 1, 'nombre': 'Ana', 'rut_body': '12.345.678', 'rut_dv': '5', 'rut': '12.345.678-5',
-                   'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '+56 9 1234 5678', 'correo': 'r@b.cl',
+                   'domicilio': 'Calle 1', 'comuna': 'Arica', 'telefono': '12345678', 'correo': 'r@b.cl',
                    'correo_confirmacion': 'r@b.cl', 'documento_representacion': 'uploads/x.pdf'},
     'paso3_data': {'areas_destino': ['Educación y Cultura'], 'colaboracion_municipal': 'Texto'},
     'paso4_data': {'monto_total': '50.000', 'numero_cuotas': '1', 'plazo_maximo': '10 días hábiles antes de la siguiente cuota.',
@@ -2030,6 +2112,52 @@ class PerfilRevisorTestCase(TestCase):
         self.assertEqual(self.client.get(url, {'decision': 'otra'}).status_code, 400)
         self.client.force_authenticate(self.otro)
         self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_filtros_del_perfil(self):
+        from backend.models import HistorialEstado
+        url = f'/api/auth/inspectors/{self.revisor.id}/postulaciones/'
+        self.client.force_authenticate(self.jefe)
+        objetivo = self.postulaciones[2]
+        folio = objetivo.codigo_folio
+        self.assertEqual([f['postulacion_id'] for f in self.client.get(url, {'folio': folio[-4:]}).data['results']],
+                         [objetivo.id])
+        self.assertEqual(self.client.get(self.url, {'folio': folio}).data['movimientos']['count'], 1)
+        self.assertEqual(self.client.get(url, {'postulante': 'u2@example'}).data['count'], 1)
+        # Dates and years: an old change (two years ago) is found by its year or its date
+        viejo = timezone.now() - timezone.timedelta(days=730)
+        HistorialEstado.objects.filter(postulacion=self.postulaciones[0], usuario=self.revisor).update(fecha=viejo)
+        self.assertEqual([f['postulacion_id'] for f in self.client.get(url, {'anio': viejo.year}).data['results']],
+                         [self.postulaciones[0].id])
+        dia = timezone.localdate(viejo).isoformat()
+        self.assertEqual(self.client.get(url, {'fecha_desde': dia, 'fecha_hasta': dia}).data['count'], 1)
+        self.assertEqual(self.client.get(url, {'fecha_desde': timezone.localdate().isoformat()}).data['count'], 3)
+        otro_concurso = Concurso.objects.create(nombre='Otro', descripcion='d', estado='activo')
+        self.assertEqual(self.client.get(url, {'concurso': otro_concurso.id}).data['count'], 0)
+        self.assertEqual(self.client.get(url, {'concurso': objetivo.concurso_id, 'decision': 'admisible'}).data['count'], 1)
+        self.assertEqual(self.client.get(url, {'fecha_desde': '01-01-2025'}).status_code, 400)
+        opciones = self.client.get(self.url).data['opciones_filtro']
+        self.assertEqual(opciones['concursos'], [{'id': objetivo.concurso_id, 'nombre': 'Fondo X'}])
+        self.assertEqual(opciones['anios'], sorted({timezone.now().year, viejo.year}, reverse=True))
+
+    def test_tiempos_de_revision_del_revisor(self):
+        from backend.models import HistorialEstado
+        ahora = timezone.now()
+        p = self.postulaciones[2]  # decided admisible 30 minutes ago: started 40 minutes before
+        HistorialEstado.objects.create(postulacion=p, estado_anterior=estados.ENVIADA, estado_nuevo=estados.EN_REVISION,
+                                       usuario=self.revisor, fecha=ahora - timezone.timedelta(minutes=70))
+        # ...and no admisible 20 minutes ago, started 10 minutes before (the last and the fastest)
+        HistorialEstado.objects.create(postulacion=self.postulaciones[3], estado_anterior=estados.ENVIADA,
+                                       estado_nuevo=estados.EN_REVISION, usuario=self.revisor,
+                                       fecha=ahora - timezone.timedelta(minutes=30))
+        self.client.force_authenticate(self.jefe)
+        tiempos = self.client.get(self.url).data['tiempos']
+        self.assertEqual(tiempos['revisiones_medidas'], 2)
+        for clave, esperado in (('promedio_segundos', 1500), ('ultima_segundos', 600), ('mejor_segundos', 600)):
+            self.assertAlmostEqual(tiempos[clave], esperado, delta=2)  # setUp and this test call now() apart
+        self.assertIsNone(tiempos['promedio_ultimas_5_segundos'])  # needs more than 5 to compare
+        fila = next(f for f in self.client.get(f'/api/auth/inspectors/{self.revisor.id}/postulaciones/').data['results']
+                    if f['postulacion_id'] == p.id)
+        self.assertAlmostEqual(fila['tiempo_revision_segundos'], 2400, delta=2)
 
     def test_un_revisor_deshabilitado_conserva_su_historial(self):
         self.revisor.is_active = False

@@ -3,9 +3,10 @@ import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
 import CampoFecha from "../../components/forms/CampoFecha";
+import CampoTelefono, { EntradaCelular } from "../../components/forms/CampoTelefono";
 import { BANCOS, BANCOS_ANTIGUOS, esBancoValido } from "../../constants/bancos";
 import { ENTIDADES_DECRETO, ENTIDADES_ANTIGUAS, esEntidadValida } from "../../constants/entidadesDecreto";
-import { formatPhone, sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, soloCodigo, soloCuenta, sinEspacios } from "../../utils/formHelpers";
+import { sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, soloCodigo, soloCuenta, sinEspacios } from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 
 // The first three rows of the board are always these cargos; their cargo is shown, not typed
@@ -140,11 +141,11 @@ const Formulario2A1 = () => {
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
   };
 
-  const handlePhoneChange = (value) => {
-    const formatted = formatPhone(value);
-    const updatedData = { ...localFormData, telefono: formatted };
+  // `digitos` are the 8 digits after +56 9 (what is stored)
+  const handlePhoneChange = (digitos) => {
+    const updatedData = { ...localFormData, telefono: digitos };
     setLocalFormData(updatedData);
-    updateStepFormData('form2A', 'paso1', 'telefono', formatted);
+    updateStepFormData('form2A', 'paso1', 'telefono', digitos);
     if (errors.telefono) setErrors(prev => ({ ...prev, telefono: '' }));
   };
 
@@ -230,7 +231,7 @@ const Formulario2A1 = () => {
       newDirectiva[index].cedula_dv = dv;
       newDirectiva[index].cedula = fullRut;
     } else if (field === 'telefono') {
-      newDirectiva[index][field] = formatPhone(value);
+      newDirectiva[index][field] = value;  // already the 8 digits after +56 9
     } else if (field === 'cargo' || field === 'nombre') {
       newDirectiva[index][field] = soloLetras(value);
     } else {
@@ -475,13 +476,11 @@ const Formulario2A1 = () => {
             error={getError("domicilio")}
             required
           />
-          <FormInput
-            label="6. Teléfono"
+          <CampoTelefono
+            label="6. Teléfono (celular)"
             name="telefono"
-            value={formatPhone(localFormData.telefono || "")}
-            onChange={(e) => handlePhoneChange(e.target.value)}
-            placeholder="+56 9 1234 5678"
-            maxLength={16}
+            value={localFormData.telefono || ""}
+            onChange={handlePhoneChange}
             error={getError("telefono")}
             required
           />
@@ -720,15 +719,11 @@ const Formulario2A1 = () => {
                       </div>
                     </td>
                     <td className="border border-gray-300 p-0">
-                      <input
-                        type="text"
-                        value={formatPhone(row.telefono || "")}
-                        onChange={(e) => updateRow(index, "telefono", e.target.value)}
-                        placeholder="+56 9 1234 5678"
-                        maxLength={16}
-                        className={`w-full px-3 py-2 border-0 focus:outline-none focus:ring-1 focus:ring-blue-500 ${(getError(`directiva_${index}_telefono`)) ? "bg-red-50" : ""
-                          }`}
-                        style={{ color: "#000" }}
+                      <EntradaCelular
+                        compacto
+                        value={row.telefono || ""}
+                        onChange={(digitos) => updateRow(index, "telefono", digitos)}
+                        error={getError(`directiva_${index}_telefono`)}
                       />
                     </td>
                     <td className="border border-gray-300 p-2 text-center">

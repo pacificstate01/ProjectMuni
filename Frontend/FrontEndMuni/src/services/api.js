@@ -128,11 +128,12 @@ export const adminAPI = {
   listInspectors: () => adminApi.get("/auth/inspectors/list/"),
   getPostulantes: (params = {}) => adminApi.get("/postulantes/", { params }),
   getPostulante: (id) => adminApi.get(`/postulantes/${id}/`),
-  getPerfilRevisor: (inspectorId, page = 1) =>
-    adminApi.get(`/auth/inspectors/${inspectorId}/perfil/`, { params: { page } }),
+  // filtros: folio, postulante, concurso, anio, fecha_desde, fecha_hasta (YYYY-MM-DD)
+  getPerfilRevisor: (inspectorId, page = 1, filtros = {}) =>
+    adminApi.get(`/auth/inspectors/${inspectorId}/perfil/`, { params: { page, ...filtros } }),
   // Postulaciones a reviewer worked on; decision: admisible, no_admisible, requiere_subsanacion...
-  getPostulacionesRevisor: (inspectorId, { decision = "", page = 1 } = {}) =>
-    adminApi.get(`/auth/inspectors/${inspectorId}/postulaciones/`, { params: { page, ...(decision ? { decision } : {}) } }),
+  getPostulacionesRevisor: (inspectorId, { decision = "", page = 1, ...filtros } = {}) =>
+    adminApi.get(`/auth/inspectors/${inspectorId}/postulaciones/`, { params: { page, ...(decision ? { decision } : {}), ...filtros } }),
 
   // This matches the @api_view(['PATCH']) in your Django views
   toggleInspectorStatus: (inspectorId) =>

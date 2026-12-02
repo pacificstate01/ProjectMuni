@@ -232,13 +232,79 @@ def _rol(user):
     return 'Inspector Jefe' if user.can_create_admins else 'Revisor'
 
 
+def _filtrar_cambios(cambios, params):
+    """
+    Filters a reviewer's state changes by the profile's search bar:
+    ?folio= (part of it), ?postulante= (institución, name, RUT or email),
+    ?concurso= (id), ?anio= and ?fecha_desde= / ?fecha_hasta= (YYYY-MM-DD, days
+    of the change). Returns (queryset, error message or None).
+    """
+    from datetime import date
+    from django.db.models import Q
+
+    folio = (params.get('folio') or '').strip()
+    if folio:
+        cambios = cambios.filter(postulacion__codigo_folio__icontains=folio)
+    postulante = (params.get('postulante') or '').strip()
+    if postulante:
+        filtro = Q()
+        for campo in ('nombre_institucion', 'rut_institucion', 'usuario__primer_nombre', 'usuario__primer_apellido',
+                      'usuario__segundo_apellido', 'usuario__email', 'usuario__rut_completo'):
+            filtro |= Q(**{f'postulacion__{campo}__icontains': postulante})
+        cambios = cambios.filter(filtro)
+    concurso = params.get('concurso')
+    if concurso:
+        if not str(concurso).isdigit():
+            return cambios, 'Concurso no válido.'
+        cambios = cambios.filter(postulacion__concurso_id=concurso)
+    anio = params.get('anio')
+    if anio:
+        if not str(anio).isdigit():
+            return cambios, 'Año no válido.'
+        cambios = cambios.filter(fecha__year=int(anio))
+    for nombre, lookup in (('fecha_desde', 'fecha__date__gte'), ('fecha_hasta', 'fecha__date__lte')):
+        valor = params.get(nombre)
+        if valor:
+            try:
+                cambios = cambios.filter(**{lookup: date.fromisoformat(valor)})
+            except ValueError:
+                return cambios, 'Fecha no válida (use AAAA-MM-DD).'
+    return cambios, None
+
+
+def _tiempos_revisor(revisor):
+    """
+    The reviewer's review times (from "Iniciar revisión" to their decision), so
+    they can see if they are getting faster: average, last, fastest, and the
+    average of the last 5 against the earlier ones.
+    """
+    from backend.analytics import revisiones_medidas
+    from backend.models import HistorialEstado
+
+    decididas = HistorialEstado.objects.filter(usuario=revisor).values('postulacion')
+    medidas = sorted((r for r in revisiones_medidas(decididas) if r['usuario_id'] == revisor.id),
+                     key=lambda r: r['fin'])
+    segundos = [round(r['segundos']) for r in medidas]
+    promedio = lambda xs: round(sum(xs) / len(xs)) if xs else None  # noqa: E731
+    ultimas, anteriores = segundos[-5:], segundos[:-5]
+    return {
+        'revisiones_medidas': len(segundos),
+        'promedio_segundos': promedio(segundos),
+        'ultima_segundos': segundos[-1] if segundos else None,
+        'mejor_segundos': min(segundos) if segundos else None,
+        'promedio_ultimas_5_segundos': promedio(ultimas) if anteriores else None,
+        'promedio_anteriores_segundos': promedio(anteriores),
+    }
+
+
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def inspector_perfil(request, inspector_id):
     """
-    A reviewer's account, statistics and state changes (paginated with ?page=),
-    for the Inspector Jefe and the superadmin. Disabled accounts keep their
-    history: accounts are never deleted.
+    A reviewer's account, statistics, review times and state changes (paginated
+    with ?page=, filtered like the postulaciones: see _filtrar_cambios), for the
+    Inspector Jefe and the superadmin. Disabled accounts keep their history:
+    accounts are never deleted.
     """
     from django.db.models import Count, Max
     from rest_framework.pagination import PageNumberPagination
@@ -264,10 +330,18 @@ def inspector_perfil(request, inspector_id):
         'ultimo_movimiento': resumen['ultimo'],
     }
 
+    filtrados, error = _filtrar_cambios(cambios, request.query_params)
+    if error:
+        return Response({'error': error}, status=status.HTTP_400_BAD_REQUEST)
+    # Options of the search bar: the concursos and years this reviewer worked on
+    concursos = (cambios.order_by().values_list('postulacion__concurso_id', 'postulacion__concurso__nombre')
+                 .distinct())
+    anios = sorted({f.year for f in cambios.values_list('fecha', flat=True)}, reverse=True)
+
     paginador = PageNumberPagination()
     paginador.page_size = 20
     pagina = paginador.paginate_queryset(
-        cambios.select_related('postulacion__concurso').order_by('-fecha', '-id'), request)
+        filtrados.select_related('postulacion__concurso').order_by('-fecha', '-id'), request)
     movimientos = [{
         'id': h.id,
         'fecha': h.fecha,
@@ -294,6 +368,11 @@ def inspector_perfil(request, inspector_id):
             'creado_por': _nombre(revisor.created_by),
         },
         'estadisticas': estadisticas,
+        'tiempos': _tiempos_revisor(revisor),
+        'opciones_filtro': {
+            'concursos': [{'id': cid, 'nombre': nombre} for cid, nombre in sorted(concursos, key=lambda c: c[1])],
+            'anios': anios,
+        },
         'movimientos': paginador.get_paginated_response(movimientos).data,
     })
 
@@ -309,11 +388,13 @@ def inspector_postulaciones(request, inspector_id):
     The postulaciones a reviewer worked on, the most recent first (?page=). With
     ?decision=admisible (or en_revision, no_admisible, requiere_subsanacion,
     anulada) only those where this reviewer made that change. Each row has what
-    the reviewer did last and the postulación's current state.
+    the reviewer did last, how long their last review of it took and the
+    postulación's current state. The search bar filters apply (_filtrar_cambios).
     """
     from django.db.models import Max
     from rest_framework.pagination import PageNumberPagination
     from backend import estados
+    from backend.analytics import revisiones_medidas
     from backend.models import HistorialEstado, Postulacion
 
     if not (request.user.is_superuser or (request.user.is_inspector and request.user.can_create_admins)):
@@ -327,6 +408,9 @@ def inspector_postulaciones(request, inspector_id):
     cambios = HistorialEstado.objects.filter(usuario=revisor)
     if decision:
         cambios = cambios.filter(estado_nuevo=decision)
+    cambios, error = _filtrar_cambios(cambios, request.query_params)
+    if error:
+        return Response({'error': error}, status=status.HTTP_400_BAD_REQUEST)
     por_postulacion = list(cambios.order_by().values('postulacion').annotate(ultima=Max('fecha')).order_by('-ultima'))
 
     paginador = PageNumberPagination()
@@ -337,6 +421,10 @@ def inspector_postulaciones(request, inspector_id):
     ultimo_cambio = {}
     for h in cambios.filter(postulacion_id__in=ids).order_by('fecha', 'id'):
         ultimo_cambio[h.postulacion_id] = h  # the last one wins
+    tiempo = {}
+    for r in revisiones_medidas(ids):
+        if r['usuario_id'] == revisor.id:
+            tiempo[r['postulacion_id']] = round(r['segundos'])  # their last review of it wins
     filas = []
     for pid in ids:
         p, h = postulaciones[pid], ultimo_cambio[pid]
@@ -349,6 +437,7 @@ def inspector_postulaciones(request, inspector_id):
             'accion_label': estados.ETIQUETAS.get(h.estado_nuevo, h.estado_nuevo),
             'fecha_accion': h.fecha,
             'motivo': h.motivo,
+            'tiempo_revision_segundos': tiempo.get(pid),
             'estado_actual': p.estado,
             'estado_actual_label': p.etiqueta_estado,  # tells apart "no admisible por plazo vencido"
         })

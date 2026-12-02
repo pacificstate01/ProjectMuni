@@ -124,7 +124,7 @@ const FichaPostulante = () => {
                       </div>
                       {p.fecha_envio && (
                         <button
-                          onClick={() => navigate(`/admin/revisar-postulacion/${p.id}`)}
+                          onClick={() => navigate(`/admin/revisar-postulacion/${p.id}`, { state: { volver: `/admin/postulantes/${id}` } })}
                           className="btn btn-secundario"
                         >
                           Ver revisión

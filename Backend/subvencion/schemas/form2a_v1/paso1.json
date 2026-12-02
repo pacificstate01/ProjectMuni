@@ -66,7 +66,7 @@
       "type": "string",
       "maxLength": 16,
       "pattern": "^[+0-9 ]*$",
-      "description": "+56 9 1234 5678; el formato se valida al enviar"
+      "description": "Celular: los 8 dígitos después de +56 9 (el backend normaliza otros formatos)"
     },
     "correo": {
       "type": "string",
@@ -172,7 +172,7 @@
             "type": "string",
             "maxLength": 16,
             "pattern": "^[+0-9 ]*$",
-            "description": "+56 9 1234 5678; el formato se valida al enviar"
+            "description": "Celular: los 8 dígitos después de +56 9 (el backend normaliza otros formatos)"
           }
         },
         "additionalProperties": false
