@@ -145,9 +145,8 @@ class Postulacion(models.Model):
         default=estados.BORRADOR
     )
     
-    # FOLIO CODE — auto-generated on submission
-    # Format: {PO|PE}{YY}{NNNN} — e.g. PO260001
-    # Uses global continuous increment per type+year to avoid gaps
+    # FOLIO CODE — assigned on the first submission and kept on re-submissions
+    # Format: {PO|PE}{YY}{MM}{NNN} — e.g. PO2612001 (see generate_folio)
     codigo_folio = models.CharField(max_length=20, unique=True, blank=True, null=True)
     
     # FORMS STATUS 
@@ -245,14 +244,14 @@ class Postulacion(models.Model):
     def generate_folio(concurso):
         """
         Generates a unique folio code for a postulación.
-        Format: {TYPE_PREFIX}{YY}{NNNN}
+        Format: {TYPE_PREFIX}{YY}{MM}{NNN}, e.g. PO2612001
         - PO = Ordinario, PE = Extraordinario
-        - YY = last 2 digits of current year
-        - NNNN = zero-padded sequential number (global per type+year)
-        
-        Uses global continuous increment per type+year. Never resets within
-        the same year to avoid duplicates and database conflicts.
-        
+        - YY, MM = year and month of the submission
+        - NNN = sequential number per type + year + month, at least 3 digits
+          (it grows to 4+ digits after 999)
+
+        The number restarts every month, because the prefix includes the month.
+
         IMPORTANT: Must be called inside a transaction.atomic() block —
         select_for_update() locks matching rows to prevent concurrent
         submissions from generating duplicate folio codes.
@@ -496,3 +495,115 @@ class HistorialEstado(models.Model):
 
     def __str__(self):
         return f"Postulación {self.postulacion_id}: {self.estado_anterior or '—'} -> {self.estado_nuevo}"
+
+
+class NotificacionCorreo(models.Model):
+    """
+    Outbox: one email to one recipient about a postulación.
+
+    backend.notificaciones writes it in the same transaction as the state change
+    that causes it, with the subject and body already rendered (a retry sends
+    what was true at that moment), and backend.correo sends it afterwards,
+    retrying while the mail server fails. If the state change is saved, its
+    emails are saved with it.
+    """
+    # estado_envio (not "estado": only maquina_estados may assign Postulacion.estado)
+    PENDIENTE = 'pendiente'
+    ENVIANDO = 'enviando'
+    ENVIADO = 'enviado'
+    FALLIDO = 'fallido'
+    DESCARTADO = 'descartado'
+    ESTADOS_ENVIO = [
+        (PENDIENTE, 'Pendiente'),
+        (ENVIANDO, 'Enviando'),
+        (ENVIADO, 'Enviado'),
+        (FALLIDO, 'Fallido'),
+        (DESCARTADO, 'Descartado'),
+    ]
+
+    COMPROBANTE_ENVIO = 'comprobante_envio'
+    COMPROBANTE_REENVIO = 'comprobante_reenvio'
+    SUBSANACION = 'subsanacion'
+    ADMISIBLE = 'admisible'
+    NO_ADMISIBLE = 'no_admisible'
+    NO_ADMISIBLE_PLAZO = 'no_admisible_plazo'
+    ANULADA = 'anulada'
+    TIPOS = [
+        (COMPROBANTE_ENVIO, 'Comprobante de envío'),
+        (COMPROBANTE_REENVIO, 'Comprobante de reenvío'),
+        (SUBSANACION, 'Subsanación solicitada'),
+        (ADMISIBLE, 'Admisible'),
+        (NO_ADMISIBLE, 'No admisible'),
+        (NO_ADMISIBLE_PLAZO, 'No admisible por plazo vencido'),
+        (ANULADA, 'Anulada'),
+    ]
+
+    postulacion = models.ForeignKey(Postulacion, on_delete=models.CASCADE, related_name='correos')
+    # The state change that produced it
+    historial = models.ForeignKey(HistorialEstado, on_delete=models.CASCADE, null=True, blank=True,
+                                  related_name='correos')
+    tipo = models.CharField(max_length=30, choices=TIPOS)
+    destinatario = models.EmailField(max_length=254)
+    # The applicant's registered account email (it receives every email; the
+    # institution email typed in F-2.A gets its own copy)
+    es_cuenta = models.BooleanField(default=False)
+    asunto = models.CharField(max_length=255)
+    cuerpo = models.TextField()
+
+    estado_envio = models.CharField(max_length=12, choices=ESTADOS_ENVIO, default=PENDIENTE)
+    intentos = models.PositiveSmallIntegerField(default=0)
+    proximo_intento = models.DateTimeField(default=timezone.now)
+    # Lease of the sender that claimed it; once it passes, another sender may retry it
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    ultimo_error = models.TextField(blank=True, default='')
+    creado = models.DateTimeField(default=timezone.now)
+    enviado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['creado', 'id']
+        verbose_name = 'correo al postulante'
+        verbose_name_plural = 'correos a postulantes'
+        indexes = [models.Index(fields=['estado_envio', 'proximo_intento'], name='correo_por_enviar')]
+        constraints = [
+            models.UniqueConstraint(fields=['historial', 'destinatario'], name='correo_unico_por_cambio'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_tipo_display()} a {self.destinatario} ({self.get_estado_envio_display()})'
+
+
+class ComprobanteEnvio(models.Model):
+    """
+    What the applicant sent on one envío (the first one or a re-envío after a
+    subsanación), frozen in the same transaction: folio, institution, project,
+    amount, the data of both forms and the paths of the attached files.
+
+    `sha256` is computed from `datos` (backend.comprobantes); its first 16
+    characters are the verification code printed on the comprobante emailed to
+    the applicant. The files it lists are never deleted, even after a
+    subsanación replaces them (subvencion.archivos counts them as referenced).
+    """
+    postulacion = models.ForeignKey(Postulacion, on_delete=models.PROTECT, related_name='comprobantes')
+    historial = models.OneToOneField(HistorialEstado, on_delete=models.CASCADE, related_name='comprobante')
+    numero_envio = models.PositiveSmallIntegerField()
+    fecha_envio = models.DateTimeField()
+    datos = models.JSONField()
+    sha256 = models.CharField(max_length=64)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['postulacion', 'numero_envio']
+        verbose_name = 'comprobante de envío'
+        verbose_name_plural = 'comprobantes de envío'
+        constraints = [
+            models.UniqueConstraint(fields=['postulacion', 'numero_envio'], name='comprobante_unico_por_envio'),
+        ]
+
+    @property
+    def codigo(self):
+        """Verification code printed on the comprobante, e.g. 4F2A-9C1B-77D0-E35A."""
+        from .comprobantes import formatear_codigo
+        return formatear_codigo(self.sha256)
+
+    def __str__(self):
+        return f'Comprobante {self.postulacion.codigo_folio} envío {self.numero_envio}'

@@ -145,10 +145,12 @@ class BaseFormViewSet(viewsets.ModelViewSet):
                 instance = serializer.save(**kwargs)
                 if self.request.FILES:
                     self._handle_files(self.request, instance, subir)
-                    # Keep a replaced file if the form (or a subsanación snapshot) still points to it
+                    # Keep a replaced file if the form, a subsanación snapshot or a
+                    # comprobante de envío (what was sent before) still points to it
                     en_uso = archivos.rutas_en(
                         *(getattr(instance, f.name) for f in instance._meta.fields if f.name.endswith('_data')),
                         instance.postulacion.observaciones_campos,
+                        *instance.postulacion.comprobantes.values_list('datos', flat=True),
                     )
                     sobrantes = [r for r in reemplazados if r not in en_uso and r not in subidos]
                     transaction.on_commit(lambda: archivos.borrar(sobrantes))

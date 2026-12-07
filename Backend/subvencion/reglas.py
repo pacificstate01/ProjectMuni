@@ -6,9 +6,11 @@ calling the API directly.
 import re
 from datetime import date, timedelta
 
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+
 from users.serializers import _validate_rut_dv
 
-EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 CERTIFICADO_MAX_DIAS = 180
 DOCUMENTOS_OBLIGATORIOS = [1, 2, 3, 4, 5, 8, 13, 14]
 # Bodies that grant the legal personality (F-2.A paso 1, 2.1). Same list as the
@@ -30,6 +32,19 @@ BANCOS_CMF = frozenset({
     'BE', 'BC', 'BCI', 'BICE', 'BTG', 'CO', 'BF', 'BI', 'IT', 'BR', 'SA',
     'BOC', 'CCB', 'HSBC', 'JPM', 'SB', 'TA', 'TP',
 })
+
+
+def correo_valido(valor):
+    """
+    An address the mail server can be given: Django's own check, the one it
+    applies before sending (a looser pattern let through e.g. "a,b@c.cl", which
+    passed the form but could never be emailed).
+    """
+    try:
+        validate_email(str(valor or '').strip())
+    except ValidationError:
+        return False
+    return True
 
 
 def rut_valido(rut):
@@ -97,7 +112,7 @@ def errores_form2a(data, archivos_nuevos=()):
     if paso1.get('rut') and not rut_valido(paso1['rut']):
         errores.append('Paso 1: el RUT de la institución no es válido.')
     correo = (paso1.get('correo') or '').strip()
-    if correo and not EMAIL_RE.match(correo):
+    if correo and not correo_valido(correo):
         errores.append('Paso 1: el correo electrónico no es válido.')
     if correo and correo != (paso1.get('correo_confirmacion') or '').strip():
         errores.append('Paso 1: los correos electrónicos no coinciden.')

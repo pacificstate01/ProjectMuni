@@ -9,6 +9,7 @@ Para el equipo que revisa y despliega estos cambios. Describe el modelo **tal co
   - `makemigrations --check` limpio.
   - Docker Compose levantado desde cero con una BD nueva, y flujo completo verificado de punta a punta en la Fase 8, antes de los ajustes de la prueba local (ver F.3).
 - **Actualizado el 2026-11-30 (PR #43):** las tablas A y C reflejan el modelo actual, con los campos de archivo y sin la anulación desde `requiere_subsanacion`. Los cambios posteriores al cierre están resumidos en la [sección J](#j-cambios-posteriores-pr-43).
+- **Actualizado el 2026-12-06 (correos al postulante):** tablas A.8 y A.9, relaciones en B, casos CP-27 a CP-31 en F y [sección N](#n-correos-al-postulante-y-comprobante-de-envío). La suite tiene ahora 190 tests (ver F.2).
 
 ---
 
@@ -165,6 +166,43 @@ En "Restricciones / notas", `blank` significa que el campo es opcional en formul
 | `fecha_subida` | DateTimeField | no |  | auto_now_add; blank |
 | `tamano_bytes` | BigIntegerField | sí |  | blank |
 
+### A.8 `backend.NotificacionCorreo` (tabla `backend_notificacioncorreo`, migración 0021)
+Cola de correos al postulante: una fila por correo y destinatario, escrita en la misma transacción que el cambio de estado (ver [sección N](#n-correos-al-postulante-y-comprobante-de-envío)).
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `postulacion` | ForeignKey | no |  | → Postulacion on_delete=CASCADE related_name=correos |
+| `historial` | ForeignKey | sí |  | → HistorialEstado on_delete=CASCADE related_name=correos; blank |
+| `tipo` | CharField(30) | no |  | choices: comprobante_envio, comprobante_reenvio, subsanacion, admisible, no_admisible, no_admisible_plazo, anulada |
+| `destinatario` | EmailField(254) | no |  |  |
+| `es_cuenta` | BooleanField | no | False | verdadero para el correo de la cuenta registrada |
+| `asunto` | CharField(255) | no |  |  |
+| `cuerpo` | TextField | no |  | se escribe al encolar y no se vuelve a generar |
+| `estado_envio` | CharField(12) | no | 'pendiente' | choices: pendiente, enviando, enviado, fallido, descartado |
+| `intentos` | PositiveSmallIntegerField | no | 0 |  |
+| `proximo_intento` | DateTimeField | no | now |  |
+| `bloqueado_hasta` | DateTimeField | sí |  | arriendo del proceso que lo está enviando; blank |
+| `ultimo_error` | TextField | no | '' | blank |
+| `creado` | DateTimeField | no | now |  |
+| `enviado_en` | DateTimeField | sí |  | blank |
+- **Única** `correo_unico_por_cambio`: (`historial`, `destinatario`).
+- **Índice** `correo_por_enviar`: (`estado_envio`, `proximo_intento`).
+- Se llama `estado_envio` y no `estado` porque `test_ningun_otro_codigo_asigna_el_estado` rechaza cualquier `.estado =` fuera de la máquina de estados.
+
+### A.9 `backend.ComprobanteEnvio` (tabla `backend_comprobanteenvio`, migración 0022)
+Registro congelado de lo enviado en cada envío; su SHA-256 es el código de verificación del comprobante.
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `postulacion` | ForeignKey | no |  | → Postulacion on_delete=PROTECT related_name=comprobantes |
+| `historial` | OneToOneField | no |  | → HistorialEstado on_delete=CASCADE related_name=comprobante |
+| `numero_envio` | PositiveSmallIntegerField | no |  | 1 el primer envío, 2 el primer reenvío… |
+| `fecha_envio` | DateTimeField | no |  |  |
+| `datos` | JSONField | no |  | folio, concurso, institución, proyecto, monto, los dos formularios y las rutas de los archivos |
+| `sha256` | CharField(64) | no |  | SHA-256 de `datos` como JSON canónico |
+| `creado` | DateTimeField | no |  | auto_now_add; blank |
+- **Única** `comprobante_unico_por_envio`: (`postulacion`, `numero_envio`).
+
 ### Notas
 
 - `CustomUser` es el modelo de usuario. No cambió en esta rama; se incluye porque aparece en todas las relaciones.
@@ -190,6 +228,10 @@ En "Restricciones / notas", `blank` significa que el campo es opcional en formul
 | Concurso | CustomUser (creador) | N : 0..1 | `creado_por` | SET_NULL |
 | CustomUser | CustomUser (quién lo creó) | N : 0..1 | `created_by` | SET_NULL |
 | DocumentoAdjunto (sin uso) | Postulacion | N : 1 | `postulacion` | CASCADE |
+| NotificacionCorreo | Postulacion | N : 1 | `postulacion` | CASCADE |
+| NotificacionCorreo | HistorialEstado (el cambio que lo generó) | N : 0..1 | `historial` | CASCADE |
+| ComprobanteEnvio | Postulacion | N : 1 (uno por envío) | `postulacion` | PROTECT |
+| ComprobanteEnvio | HistorialEstado (el envío) | 0..1 : 1 | `historial` (OneToOne) | CASCADE |
 
 ```mermaid
 erDiagram
@@ -202,7 +244,13 @@ erDiagram
     Postulacion ||--|{ HistorialEstado : "historial"
     CustomUser |o--o{ HistorialEstado : "cambia estado"
     Postulacion ||--o{ DocumentoAdjunto : "sin uso"
+    HistorialEstado ||--o{ NotificacionCorreo : "genera correos"
+    Postulacion ||--o{ NotificacionCorreo : "correos"
+    HistorialEstado ||--o| ComprobanteEnvio : "envío"
+    Postulacion ||--o{ ComprobanteEnvio : "comprobantes"
 ```
+
+Correos y comprobantes se borran en cascada con su fila de historial, para que `seed_test_data --clear` (que borra el historial de los datos de prueba) siga funcionando. En la aplicación nunca se borra un historial, y la FK del comprobante a la postulación es `PROTECT`, como la del historial.
 
 **Cambios respecto a `main`:**
 - Antes, los formularios colgaban de `(user, concurso)` con `unique_together` y tenían `estado` y `fecha_envio` propios, sin vínculo directo con la postulación.
@@ -218,7 +266,7 @@ Fuente única: `Backend/backend/estados.py`, con su espejo en el frontend en `sr
 - valida la transición sobre la fila ya bloqueada;
 - actualiza los campos ligados al nuevo estado;
 - escribe una fila de `HistorialEstado`;
-- programa la notificación con `transaction.on_commit`.
+- en la misma transacción, congela el comprobante de un envío (`ComprobanteEnvio`) y encola los correos al postulante (`NotificacionCorreo`), que se envían después del commit (sección N).
 
 | Estado | Etiqueta | Grupo | Antes en `main` |
 |---|---|---|---|
@@ -325,7 +373,7 @@ Todos los pasos tienen `additionalProperties: false`. Los documentos del F-2.A p
 
 ## F. Resultados de las pruebas
 
-### F.1 Casos CP-21 a CP-26 (`Backend/backend/test_casos_prueba.py`)
+### F.1 Casos CP-21 a CP-31 (`Backend/backend/test_casos_prueba.py`)
 
 Los resultados son del commit `d45541b`, en SQLite local y en PostgreSQL 15 (contenedor local y CI, run 45323494167). Los casos marcados con † dependen de bloqueos de fila y solo corren en PostgreSQL; en SQLite se omiten.
 
@@ -350,14 +398,27 @@ Los resultados son del commit `d45541b`, en SQLite local y en PostgreSQL 15 (con
 | CP-26 | `verificar_integridad` coincide con el manifiesto; cualquier conteo distinto falla | ✅ | ✅ |
 | CP-26 | Archivo faltante falla aunque los conteos coincidan; salida JSON para scripts | ✅ | ✅ |
 | CP-26 | Respaldo → cambios → `restore.sh` → verificación (`scripts/probar_restauracion.sh`) | — | ✅ (job "Stack completo") |
+| CP-27 | Al enviar: un comprobante por destinatario (cuenta y correo de la institución), con estado, datos y código; al reenviar, el comprobante de reenvío (envío N° 2 y fecha del primer envío) | ✅ | ✅ |
+| CP-27 | `verificar_comprobante`: código correcto, código ajeno, registro alterado y columnas alteradas (fecha, número de envío) | ✅ | ✅ |
+| CP-27 | Un documento citado por un comprobante no se borra al reemplazarlo | ✅ | ✅ |
+| CP-28 | Correo de subsanación: estado, plazo y cada campo con su nombre en el formulario y su motivo | ✅ | ✅ |
+| CP-29 | Correos de resultado: admisible, no admisible, no admisible por plazo vencido (proceso automático) y anulada; sin correo al anular un borrador nunca enviado o al iniciar la revisión | ✅ | ✅ |
+| CP-30 | Servidor de correo caído: 200, estado e historial guardados, correo pendiente con su error; enviado una sola vez, con el mismo `Message-ID` del intento fallido, cuando el servidor vuelve | ✅ | ✅ |
+| CP-30 | Sin envío inmediato la petición no habla con el servidor; destinatario rechazado (550) no afecta al otro; error al redactar no pierde el envío; configuración rota tras el commit no responde 500 | ✅ | ✅ |
+| CP-30 | Intentos agotados → fallido; correos viejos descartados y reenviables a mano; cambio revertido → sin correo | ✅ | ✅ |
+| CP-31 † | Dos procesos enviando la cola a la vez (hilos, cada uno con filas propias): cada correo sale una sola vez | omitido | ✅ (5 de 5 corridas) |
 
 - **CP-25:** en las corridas de PostgreSQL ganaron tanto el reenvío como el vencimiento según la ronda. Es decir, la carrera es real y el bloqueo la resuelve.
+- **CP-27 a CP-31** se corrieron el 2026-12-06 en SQLite local y en un PostgreSQL 15 local (contenedor desechable), antes del CI.
 - **CP-24:** reveló un bug real, corregido en la Fase 6. Antes se borraba el archivo anterior *antes* de subir el nuevo y sin transacción, así que una falla dejaba a la BD apuntando a un archivo inexistente.
 
 ### F.2 Suite completa
 
 | Entorno | Tests | Resultado |
 |---|---|---|
+| SQLite (local, correos al postulante, 2026-12-06) | 190 | OK (3 omitidos: los † de arriba) |
+| PostgreSQL 15 (contenedor local, correos al postulante, 2026-12-06) | 190 | OK |
+| SQLite (local, antes de los correos, `main` @ `37f67fd`) | 162 | OK (2 omitidos) |
 | SQLite (local, ajustes de la prueba local) | 114 | OK (2 omitidos: los † de arriba) |
 | SQLite (local, Fase 8) | 108 | OK (2 omitidos: los † de arriba) |
 | PostgreSQL 15 (contenedor local, Fase 6) | 108 | OK |
@@ -478,7 +539,10 @@ La línea base en `main` era de 46 tests.
 | `scripts/restore.sh <punto> [--si]` | Restaura BD y bucket al mismo punto y verifica. Reemplaza a `restaurar.sh`. |
 | `scripts/verificar_restauracion.sh <punto>` | Solo la verificación contra un punto. |
 | `scripts/probar_restauracion.sh` | Simulacro completo para TEST y CI. |
-| `manage.py expire_subsanaciones` | Usa la máquina de estados: destino `no_admisible`, origen `sistema_vencimiento`. |
+| `manage.py expire_subsanaciones` | Usa la máquina de estados: destino `no_admisible`, origen `sistema_vencimiento`. Desde la sección N, un error en una postulación se registra y no detiene a las demás. |
+| `manage.py tareas_programadas [--una-vez]` | (Sección N) El proceso del `scheduler`: envía los correos en cola cada minuto y corre `expire_subsanaciones` cada hora. |
+| `manage.py enviar_correos [--listar [--todos] [--folio F]] [--reintentar ID…] [--reintentar-fallidos]` | (Sección N) La cola de correos a mano. |
+| `manage.py verificar_comprobante FOLIO [CODIGO]` | (Sección N) Comprueba el código de un comprobante de envío. |
 
 La documentación de respaldos está en `scripts/RESPALDOS.md`.
 
@@ -609,3 +673,57 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 - El registro devuelve todos los errores a la vez, uno por campo (`errors`). También valida el RUT con su dígito verificador, nombres solo con letras, un pasaporte de 5 a 20 letras o números y la contraseña con las mismas reglas que el resto del sistema. Si dos registros con los mismos datos llegan al mismo tiempo, la base rechaza el segundo con el mismo mensaje.
 - `GET /api/auth/register/disponibilidad/` avisa mientras se llena el formulario. Solo dice si el dato está libre: es lo mismo que ya revela el registro, y tiene un límite de 30 consultas por minuto por IP.
 - Pantalla de registro: el RUT se escribe solo con números y el dígito verificador se calcula y se muestra al lado. Se agregan la confirmación del correo, los errores bajo cada campo, la revisión de disponibilidad del RUT y el correo con enlaces a "Iniciar sesión" y "Recuperar contraseña", y los requisitos de la contraseña en vivo.
+
+## N. Correos al postulante y comprobante de envío
+
+**Requisitos que cubre:**
+- correo al enviar, con el nuevo estado;
+- correo cada vez que se pide una subsanación, con el nuevo estado;
+- correo con el resultado de admisibilidad cuando se define, también el automático por plazo vencido;
+- comprobante de envío al correo registrado;
+- tolerancia a fallas del servidor de correo: el cambio de estado se registra igual.
+
+**Cola transaccional (outbox).**
+- `cambiar_estado()` escribe, en la misma transacción que el estado y el historial, una fila `NotificacionCorreo` por destinatario, con asunto y cuerpo ya redactados (`backend/notificaciones.py`).
+- Si el cambio se guarda, sus correos se guardan con él; si se revierte, no queda ninguno.
+- Redactar el correo corre en un *savepoint*: si falla, se registra el error en una fila `fallido` y el cambio de estado se guarda igual.
+- `backend/correo.py` los envía después del commit:
+  - sin Docker, apenas termina la acción (`CORREO_ENVIO_INMEDIATO=True`);
+  - en Docker, el `scheduler` cada `CORREO_INTERVALO_SEGUNDOS` (60), así ninguna petición espera al servidor de correo.
+
+**Entrega.**
+- Cada fila se reclama con un `UPDATE` condicional que gana un solo proceso, con un arriendo de 5 minutos (`bloqueado_hasta`). No queda una transacción abierta mientras se habla con el servidor.
+- Si un proceso muere a mitad del envío, otro retoma la fila al vencer el arriendo. La entrega es "al menos una vez": un `Message-ID` estable por fila permite agrupar el raro duplicado.
+- Errores permanentes (`fallido` de inmediato): dirección inválida, o un rechazo 5xx cuyo código extendido (RFC 3463) habla de la dirección o del buzón (5.1.x; 5.2.x salvo 5.2.2, buzón lleno), o que no trae código extendido.
+- Errores temporales (servidor caído, timeout, 4xx, contraseña, cuota diaria como el 5.4.5 de Gmail, bloqueo por política 5.7.x): se reintentan a los 1, 3, 9, 27… minutos, hasta 24 h entre intentos. Pasan a `fallido` tras `CORREO_MAX_INTENTOS` (10), unos 2,8 días.
+- Si el error se repetiría con todos (el servidor no responde, o rechazó el mensaje por algo que no es el destinatario, como la cuota), el resto del lote espera la pasada siguiente sin gastar intentos.
+- Los que nadie intentó enviar en `CORREO_ANTIGUEDAD_MAXIMA_DIAS` (5) días se descartan en vez de salir tarde, por ejemplo al restaurar un respaldo antiguo o tras tener el scheduler detenido.
+
+**Contenido.**
+- Cada correo lleva la línea `Estado: …` (la etiqueta del estado; "No admisible por plazo vencido" cuando lo decidió el sistema) y el enlace `FRONTEND_URL/postulacionmenu/<concurso>`.
+- Asuntos: "Comprobante de envío", "Comprobante de reenvío", "Su postulación requiere subsanación", "Postulación admisible", "Postulación no admisible", "Postulación no admisible por plazo vencido" y "Postulación anulada", todos con " - Postulación <folio>".
+- La subsanación nombra cada campo como en el formulario (`subvencion/etiquetas.py`, espejo de `camposFormularios.js`); una prueba exige una etiqueta para cada campo de los esquemas.
+
+**Destinatarios.**
+- La cuenta registrada recibe siempre su propio mensaje.
+- El correo de la institución del F-2.A recibe otro, si es una dirección distinta y válida.
+- Una dirección mala ya no puede hacer perder la copia de la cuenta.
+- El F-2.A ahora valida su correo con `validate_email` de Django, el mismo control que se aplica antes de enviar.
+
+**Comprobante como prueba.**
+- Al enviar o reenviar, `ComprobanteEnvio` congela folio, concurso, institución, proyecto, monto, los dos formularios y las rutas de los archivos.
+- El código de verificación son los primeros 16 caracteres del SHA-256 de ese registro.
+- `verificar_comprobante FOLIO CODIGO` confirma que el código es de un envío de ese folio y que el registro no se modificó.
+- Los archivos que cita un comprobante no se borran al reemplazarlos en una subsanación, y `verificar_integridad` los cuenta como referenciados.
+
+**Infraestructura.**
+- El `scheduler` se une a la red `publica` (salida a internet para SMTP, sin puertos publicados) y usa `init: true`.
+- Su proceso es `manage.py tareas_programadas`, que reemplaza al antiguo bucle de shell.
+- Antes, el correo automático de plazo vencido nunca salía en Docker: el scheduler estaba solo en la red interna, sin ruta al servidor de correo.
+
+**Pantallas.**
+- Al enviar, el diálogo muestra el folio y el correo donde se envió el comprobante.
+- La pantalla del revisor ya no afirma "se notificó al postulante" sin saberlo: muestra el estado real del correo (`correo_postulante` en la API).
+- Un enlace de un correo abierto sin sesión vuelve a su página después de iniciar sesión.
+
+**Fuera de alcance:** el correo de recuperación de contraseña se sigue enviando dentro de la petición. Su enlace lleva un token válido por dos horas, que no debe quedar guardado en una tabla ni en los respaldos.

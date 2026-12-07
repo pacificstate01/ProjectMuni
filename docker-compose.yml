@@ -27,6 +27,13 @@ x-backend-env: &backend-env
   EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
   EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
   DEFAULT_FROM_EMAIL: ${DEFAULT_FROM_EMAIL:-no-reply@localhost}
+  EMAIL_TIMEOUT: ${EMAIL_TIMEOUT:-10}
+  # Emails to applicants are queued with each state change. In Docker only the
+  # scheduler sends them (every CORREO_INTERVALO_SEGUNDOS), so no request waits for SMTP
+  CORREO_ENVIO_INMEDIATO: ${CORREO_ENVIO_INMEDIATO:-False}
+  CORREO_INTERVALO_SEGUNDOS: ${CORREO_INTERVALO_SEGUNDOS:-60}
+  CORREO_MAX_INTENTOS: ${CORREO_MAX_INTENTOS:-10}
+  CORREO_ANTIGUEDAD_MAXIMA_DIAS: ${CORREO_ANTIGUEDAD_MAXIMA_DIAS:-5}
   # Demo tools (simulate an expired subsanación). Never True in production
   DEMO_SIMULACIONES: ${DEMO_SIMULACIONES:-False}
   USE_MINIO: "True"
@@ -83,7 +90,8 @@ services:
       - interna
     logging: *default-logging
 
-  # Runs periodic jobs: auto-rejects subsanaciones past the 15-day deadline (hourly)
+  # Periodic jobs (manage.py tareas_programadas): sends the queued emails every
+  # minute and declares no admisible the subsanaciones past their 15 days (hourly)
   scheduler:
     build:
       context: ./Backend
@@ -93,10 +101,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    entrypoint: [ "sh", "-c", "while true; do python manage.py expire_subsanaciones; sleep 3600; done" ]
+    # init: forwards `docker compose stop` (SIGTERM) to the loop, which ends cleanly
+    init: true
+    entrypoint: [ "python", "manage.py", "tareas_programadas" ]
     environment: *backend-env
     networks:
       - interna
+      - publica # outbound access to the mail server (SMTP): the emails leave from here. No published port
     logging: *default-logging
 
   # Copies the MinIO bucket into a backup point (backups/puntos/<DESTINO>/minio).
@@ -149,7 +160,7 @@ services:
     environment: *backend-env
     networks:
       - interna
-      - publica # reached by nginx; also gives outbound access for SMTP
+      - publica # reached by nginx; also gives outbound access for SMTP (password recovery emails)
     logging: *default-logging
 
   # --- Frontend: the only published service. nginx proxies /api to the backend ---
