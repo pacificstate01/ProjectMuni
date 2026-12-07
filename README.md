@@ -238,6 +238,34 @@ y en el `.env` de la raíz `EMAIL_BACKEND=smtp`, `EMAIL_HOST=mailpit`, `EMAIL_PO
 
 El buzón queda en http://localhost:8025. En Docker los correos llegan dentro del minuto, porque los envía el scheduler.
 
+#### Probar cada correo desde la aplicación
+
+Cuentas: un postulante (registrado en `/registro`, o uno de `seed_test_data`, contraseña `TestPass123!`, ingreso con su RUT) y una cuenta de revisión que entra por `/admin` (la de `create_users.py` puede revisar y anular). Cada acción debe dejar **un correo en Mailpit por destinatario**: la cuenta y, si el F-2.A trae otro correo válido, la institución.
+
+| Quién | Dónde | Acción | Correo esperado (asunto) |
+|---|---|---|---|
+| Postulante | `/postulacionmenu/<concurso>`, con ambos formularios enviados | **ENVIAR POSTULACIÓN AHORA** | Comprobante de envío |
+| Revisor | `/admin/revisar-postulacion/<id>` | **Iniciar revisión** | Ninguno |
+| Revisor | misma pantalla, revisión iniciada | **Solicitar Subsanación** → **Enviar Solicitud** | Su postulación requiere subsanación |
+| Postulante | `/postulacionmenu/<concurso>`, tras corregir | **Volver a Enviar Postulación** | Comprobante de reenvío |
+| Revisor | misma pantalla, revisión iniciada | **Declarar admisible** o **Declarar no admisible** (con motivo) | Postulación admisible / no admisible |
+| Inspector Jefe | panel o pantalla de revisión, postulación `enviada` | **Anular postulación** (con motivo) | Postulación anulada |
+| Sistema | scheduler, cada hora | subsanación de más de 15 días | Postulación no admisible por plazo vencido |
+
+Para el plazo vencido sin esperar 15 días (solo en desarrollo), se retrocede la fecha y se corre el comando:
+
+```bash
+docker compose exec backend python manage.py shell -c "from django.utils import timezone; from datetime import timedelta; from backend.models import Postulacion; print(Postulacion.objects.filter(codigo_folio='<FOLIO>').update(fecha_subsanacion=timezone.now() - timedelta(days=16)))"
+docker compose exec scheduler python manage.py expire_subsanaciones
+```
+
+Otras comprobaciones:
+
+- **Estado del correo:** en la pantalla del revisor, bajo la decisión, dice si el correo salió ("Se envió el correo al postulante el …"), está en cola, falló o se descartó.
+- **Código del comprobante:** `docker compose exec backend python manage.py verificar_comprobante <FOLIO> <CÓDIGO>` responde "Comprobante válido."
+- **Servidor caído:** `docker stop mailpit`, hacer una acción: responde bien, el estado cambia y el correo queda en cola (`docker compose exec scheduler python manage.py enviar_correos --listar`). Con `docker start mailpit` sale solo en el reintento siguiente (1, 3, 9… minutos), o al momento con `enviar_correos --reintentar <id>`.
+- **Enlace del correo:** con la sesión cerrada, abrir el enlace del correo lleva al inicio de sesión y, al entrar, de vuelta a la postulación.
+
 ## Variables de entorno
 
 En Docker se usa el `.env` de la raíz; sin Docker, `Backend/.env`. **Nunca se suben a Git.** La plantilla comentada es [`.env.example`](.env.example).
