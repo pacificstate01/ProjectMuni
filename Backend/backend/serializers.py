@@ -102,6 +102,8 @@ class PostulacionSerializer(serializers.ModelSerializer):
     revision_iniciada_en = serializers.DateTimeField(read_only=True)
     revision_segundos = serializers.SerializerMethodField()
     archivado_por_nombre = serializers.SerializerMethodField()
+    # Whether the email about the current state really went out to the applicant
+    correo_postulante = serializers.SerializerMethodField()
 
     completa = serializers.BooleanField(read_only=True)
     puede_enviar = serializers.BooleanField(read_only=True)
@@ -165,6 +167,7 @@ class PostulacionSerializer(serializers.ModelSerializer):
             'revisor_en_curso_nombre',
             'revision_iniciada_en',
             'revision_segundos',
+            'correo_postulante',
         ]
         read_only_fields = [
             'usuario', 'fecha_creacion', 'fecha_actualizacion', 'fecha_envio',
@@ -201,6 +204,24 @@ class PostulacionSerializer(serializers.ModelSerializer):
     def get_revision_segundos(self, obj):
         inicio = obj.revision_iniciada_en
         return max(0, int((timezone.now() - inicio).total_seconds())) if inicio else None
+
+    def get_correo_postulante(self, obj):
+        """
+        The email about the current state to the applicant's account address:
+        {"estado_envio": "pendiente" | "enviando" | "enviado" | "fallido" | "descartado",
+        "enviado_en": ...}, or None when this state sends no email. The list
+        annotates it (PostulacionViewSet.get_queryset); otherwise it's one query.
+        """
+        if hasattr(obj, '_correo_estado_envio'):
+            estado_envio, enviado_en, para_estado = (
+                obj._correo_estado_envio, obj._correo_enviado_en, obj._correo_para_estado)
+        else:
+            fila = (obj.correos.filter(es_cuenta=True).order_by('-id')
+                    .values_list('estado_envio', 'enviado_en', 'historial__estado_nuevo').first())
+            estado_envio, enviado_en, para_estado = fila or (None, None, None)
+        if estado_envio is None or para_estado != obj.estado:
+            return None
+        return {'estado_envio': estado_envio, 'enviado_en': enviado_en}
 
     def get_usuario_nombre(self, obj):
         if obj.usuario:

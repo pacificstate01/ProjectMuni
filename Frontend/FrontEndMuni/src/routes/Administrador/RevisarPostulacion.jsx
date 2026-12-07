@@ -6,6 +6,7 @@ import { adminAPI } from '../../services/api';
 import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado, anularConMotivo } from '../../constants/estados';
 import { formatFechaHora, formatDuracion } from "../../utils/formHelpers";
 import CronometroRevision from "../../components/CronometroRevision";
+import EstadoCorreo from "../../components/EstadoCorreo";
 import { CamposPaso, Valor } from "../../components/DetalleFormulario";
 import { tituloPaso, etiquetaCampo } from "../../constants/camposFormularios";
 
@@ -341,7 +342,9 @@ const RevisarPostulacion = () => {
           
           await Swal.fire({
               title: isNoAdmisible ? 'No admisible' : 'Solicitud Enviada',
-              text: (isNoAdmisible ? 'La postulación fue declarada no admisible.' : 'El usuario ha sido notificado y los formularios desbloqueados.') + tiempoRevision(),
+              text: (isNoAdmisible
+                  ? 'La postulación fue declarada no admisible. Se envía un correo al postulante con el motivo.'
+                  : 'Se desbloquearon los formularios y se envía un correo al postulante con los campos a corregir y el plazo.') + tiempoRevision(),
               icon: 'success',
           });
 
@@ -682,6 +685,7 @@ const RevisarPostulacion = () => {
                 <div className="border-l-4 p-4 rounded-r bg-gray-50 border-gray-400">
                     <h3 className="text-lg font-medium text-gray-800">Postulación anulada</h3>
                     <p className="mt-2 text-sm text-gray-700">La anulación es definitiva.</p>
+                    <EstadoCorreo correo={postulacion.correo_postulante} />
                     {postulacion.comentarios_admin && (
                         <div className="mt-4 p-3 bg-white rounded border border-gray-200 text-gray-900">
                             <p className="font-bold mb-1 text-xs uppercase tracking-wide">Motivo:</p>
@@ -727,12 +731,13 @@ const RevisarPostulacion = () => {
                             }`}>
                                 <p>
                                     {postulacion.vencida_por_plazo
-                                        ? 'El postulante no envió las correcciones dentro de los 15 días de plazo, por lo que el sistema la declaró no admisible automáticamente. Este dictamen es definitivo y se notificó al postulante.'
+                                        ? 'El postulante no envió las correcciones dentro de los 15 días de plazo, por lo que el sistema la declaró no admisible automáticamente. Este dictamen es definitivo.'
                                         : 'Este dictamen de admisibilidad es definitivo.'}
-                                    {postulacion.vencida_por_plazo ? '' : postulacion.estado === ESTADOS.NO_ADMISIBLE
-                                        ? ' Se notificó al postulante que su postulación no es admisible.'
+                                    {postulacion.vencida_por_plazo || postulacion.estado === ESTADOS.NO_ADMISIBLE
+                                        ? ''
                                         : ' La postulación cumple los requisitos y continúa en evaluación; esto no implica que la subvención esté aprobada.'}
                                 </p>
+                                <EstadoCorreo correo={postulacion.correo_postulante} />
                                 {postulacion.comentarios_admin && (
                                     <div className={`mt-4 p-3 bg-white bg-opacity-60 rounded border ${postulacion.estado === ESTADOS.NO_ADMISIBLE ? 'border-red-200 text-red-900' : 'border-green-200 text-green-900'}`}>
                                         <p className="font-bold mb-1 text-xs uppercase tracking-wide">
@@ -759,6 +764,7 @@ const RevisarPostulacion = () => {
                             <h3 className="text-sm font-medium text-yellow-800">Evaluación Pausada</h3>
                             <div className="mt-2 text-sm text-yellow-700">
                                 <p>Esperando correcciones del usuario. No puedes dictaminar hasta que se reenvíe el formulario.</p>
+                                <EstadoCorreo correo={postulacion.correo_postulante} />
                                 {postulacion.comentarios_admin && (
                                     <div className="mt-4 p-3 bg-white bg-opacity-60 rounded border border-yellow-200 text-yellow-900">
                                         <p className="font-bold mb-1 text-xs uppercase tracking-wide">Observaciones enviadas al usuario:</p>

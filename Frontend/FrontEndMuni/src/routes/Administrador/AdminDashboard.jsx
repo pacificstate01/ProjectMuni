@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import { ESTADOS, ANULABLES, FINALES, etiquetaEstado, etiquetaPostulacion, anularConMotivo } from "../../constants/estados";
-import Swal from '../../utils/swal';
+import Swal, { escaparHtml } from '../../utils/swal';
 import CampoFecha from "../../components/forms/CampoFecha";
 import TabPostulantes from "./TabPostulantes";
 import TabArchivo from "./TabArchivo";
@@ -175,8 +175,8 @@ const AdminDashboard = () => {
   const handleArchivarConcurso = async (concurso) => {
     const { isConfirmed } = await Swal.fire({
       title: '¿Archivar concurso?',
-      html: `<p>"${concurso.nombre}" y sus postulaciones dejan de aparecer en Concursos y Postulaciones `
-        + `y pasan al <strong>Historial</strong> (año ${concurso.anio}), dentro de esas mismas secciones.</p>`
+      html: `<p>"${escaparHtml(concurso.nombre)}" y sus postulaciones dejan de aparecer en Concursos y Postulaciones `
+        + `y pasan al <strong>Historial</strong> (año ${escaparHtml(concurso.anio)}), dentro de esas mismas secciones.</p>`
         + '<p class="mt-2 text-sm text-gray-600">Se puede desarchivar después si fue un error.</p>',
       icon: 'question',
       showCancelButton: true,
@@ -196,7 +196,7 @@ const AdminDashboard = () => {
   const handleArchivarPostulacion = async (postulacion) => {
     const { isConfirmed } = await Swal.fire({
       title: '¿Archivar postulación?',
-      html: `<p>La postulación <strong>${postulacion.codigo_folio || ''}</strong> (${etiquetaEstado(postulacion.estado).toLowerCase()}) `
+      html: `<p>La postulación <strong>${escaparHtml(postulacion.codigo_folio)}</strong> (${escaparHtml(etiquetaEstado(postulacion.estado).toLowerCase())}) `
         + 'deja de aparecer en las vigentes y pasa al <strong>Historial</strong>.</p>'
         + '<p class="mt-2 text-sm text-gray-600">Se puede desarchivar después si fue un error.</p>',
       icon: 'question',

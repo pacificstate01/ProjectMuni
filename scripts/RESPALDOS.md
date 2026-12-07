@@ -53,6 +53,25 @@ El script:
 
 El sitio queda fuera de servicio unos 20 segundos (más con una base grande).
 
+### Correos en cola al restaurar
+
+Los correos a los postulantes viven en la base (tabla `backend_notificacioncorreo`),
+así que vuelven con ella. Al levantarse, el scheduler envía los que estaban
+pendientes en el punto:
+
+- Un correo que en el punto figuraba pendiente pero que ya se había enviado
+  después puede llegar **dos veces**. Lleva el mismo `Message-ID`, así que los
+  clientes de correo lo pueden agrupar.
+- Los que llevan más de `CORREO_ANTIGUEDAD_MAXIMA_DIAS` (5) días esperando sin
+  que nadie los intentara enviar (por ejemplo, pendientes en un punto de hace una
+  semana) se **descartan** en vez de enviarse tarde. Si alguno se debe enviar
+  igual: `docker compose exec scheduler python manage.py enviar_correos --listar`
+  y luego `--reintentar <id>`.
+
+Los comprobantes de envío (`backend_comprobanteenvio`) también vuelven con la base.
+Los documentos que citan se conservan en MinIO aunque una subsanación los haya
+reemplazado, así que el punto los incluye.
+
 ## Verificar
 
 ```bash

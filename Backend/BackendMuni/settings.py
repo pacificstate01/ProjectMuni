@@ -261,18 +261,43 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 10485760  # 10 MB
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Email Configuration
-EMAIL_BACKEND_ENV = os.getenv('EMAIL_BACKEND', 'console')
-if EMAIL_BACKEND_ENV == 'smtp':
-    EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-    EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
-    EMAIL_PORT = int(os.getenv('EMAIL_PORT', 587))
-    EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
-    EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
-    EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
-else:
-    EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# EMAIL_BACKEND: 'smtp' (sends for real), 'console' (only prints the emails to the
+# log) or the full path of a Django backend, e.g. django.core.mail.backends.smtp.EmailBackend.
+# A value with a dot is taken as that path (if it doesn't exist, the emails wait in
+# the queue and the scheduler logs the error at startup); anything else falls back
+# to console. Empty numeric variables count as unset.
+_BACKENDS_CORREO = {
+    'smtp': 'django.core.mail.backends.smtp.EmailBackend',
+    'console': 'django.core.mail.backends.console.EmailBackend',
+}
+_backend_correo = os.getenv('EMAIL_BACKEND', 'console').strip()
+EMAIL_BACKEND = _BACKENDS_CORREO.get(
+    _backend_correo.lower(), _backend_correo if '.' in _backend_correo else _BACKENDS_CORREO['console'])
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT') or 587)
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True') == 'True'
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'no-reply@localhost')
-EMAIL_TIMEOUT = 10
+# Seconds to wait for each step of the conversation with the mail server
+EMAIL_TIMEOUT = int(os.getenv('EMAIL_TIMEOUT') or 10)
+
+# Emails to applicants go through an outbox (backend/notificaciones.py and
+# backend/correo.py): each one is a row saved in the same transaction as the
+# state change, and sent afterwards with retries, so a mail server failure never
+# loses an email nor blocks the change.
+# - CORREO_ENVIO_INMEDIATO=True: sent right after the commit by the same process
+#   (local development and tests).
+# - False (Docker): only the scheduler sends them, every CORREO_INTERVALO_SEGUNDOS,
+#   so no web request waits for the mail server.
+CORREO_ENVIO_INMEDIATO = os.getenv('CORREO_ENVIO_INMEDIATO', 'True') == 'True'
+CORREO_INTERVALO_SEGUNDOS = int(os.getenv('CORREO_INTERVALO_SEGUNDOS') or 60)
+# Attempts before a temporary error (server down, timeout...) becomes "fallido"
+# (10 attempts, 1 minute to 24 h apart, take about 2.8 days)
+CORREO_MAX_INTENTOS = int(os.getenv('CORREO_MAX_INTENTOS') or 10)
+# Unsent emails that nobody tried to send for this many days are discarded instead
+# of going out late (e.g. after restoring an old backup, or a stopped scheduler)
+CORREO_ANTIGUEDAD_MAXIMA_DIAS = int(os.getenv('CORREO_ANTIGUEDAD_MAXIMA_DIAS') or 5)
 # Public URL of the site, used in email links
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 2  # recovery links are valid for 2 hours

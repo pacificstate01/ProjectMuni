@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import Swal from '../utils/swal';
 import { formatRut } from "../utils/formHelpers";
+import { destinoRecordado, destinoSeguro, olvidarDestino } from "../utils/destinoLogin";
 import { Obligatorio } from "../components/forms/Obligatorio";
 
 const Login = () => {
@@ -12,6 +13,7 @@ const Login = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
 
@@ -52,7 +54,11 @@ const Login = () => {
       const result = await login(cleanRut, password);
 
       if (result.success) {
-        navigate("/menu");
+        // Back to the page that asked to log in (e.g. the link of an email), also when an
+        // expired session reloaded this page; only pages of this site
+        const destino = destinoSeguro(location.state?.desde) ?? destinoSeguro(destinoRecordado());
+        olvidarDestino();
+        navigate(destino ?? "/menu");
       } else {
         Swal.fire({
           title: "Error de Inicio de Sesión",

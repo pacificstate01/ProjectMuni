@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404
 
 # Models & Serializers
 from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
-from .models import Concurso, HistorialEstado, Postulacion
+from .models import Concurso, HistorialEstado, NotificacionCorreo, Postulacion
 from .filtros import PostulacionFilter
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
@@ -180,7 +180,12 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     
     def get_queryset(self):
         user = self.request.user
+        # The latest email to the applicant's account address (PostulacionSerializer.correo_postulante)
+        ultimo_correo = NotificacionCorreo.objects.filter(postulacion=OuterRef('pk'), es_cuenta=True).order_by('-id')
         qs = Postulacion.objects.select_related('usuario', 'concurso', 'form2a', 'form2b', 'archivado_por').annotate(
+            _correo_estado_envio=Subquery(ultimo_correo.values('estado_envio')[:1]),
+            _correo_enviado_en=Subquery(ultimo_correo.values('enviado_en')[:1]),
+            _correo_para_estado=Subquery(ultimo_correo.values('historial__estado_nuevo')[:1]),
             _vencida_por_plazo=Exists(HistorialEstado.objects.filter(
                 postulacion=OuterRef('pk'), estado_nuevo=estados.NO_ADMISIBLE,
                 origen=estados.ORIGEN_SISTEMA_VENCIMIENTO)),
@@ -316,14 +321,17 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
                 return Response({'error': str(e)}, status=e.http_status)
             # The forms lock themselves: they are only editable while the postulación is.
 
+            # The state is "enviada" again: the review starts over when a reviewer presses "Iniciar revisión"
             message = (
-                'Correcciones enviadas exitosamente. Su postulación está nuevamente en revisión.'
+                'Correcciones enviadas exitosamente. Su postulación quedó enviada y será revisada nuevamente.'
                 if es_reenvio else 'Postulación enviada exitosamente.'
             )
             return Response({
                 'message': message,
                 'postulacion_id': postulacion.id,
-                'codigo_folio': postulacion.codigo_folio
+                'codigo_folio': postulacion.codigo_folio,
+                # Where the comprobante goes (the registered account email); it's queued with the envío
+                'correo_comprobante': request.user.email,
             }, status=status.HTTP_200_OK)
 
     # --- ACTION: REOPEN A COMPLETED FORM (applicant, before sending) ---
@@ -413,8 +421,8 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=True, methods=['post'])
     def anular(self, request, pk=None):
         """
-        Final state for a postulación that must not continue (borrador, enviada or
-        requiere_subsanación). The state machine checks the role and the reason.
+        Final state for a postulación that must not continue (borrador or enviada,
+        see estados.ANULABLES). The state machine checks the role and the reason.
         """
         postulacion = self.get_object()
         try:

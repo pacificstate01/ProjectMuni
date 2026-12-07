@@ -1,10 +1,16 @@
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from django.contrib.auth import get_user_model
 from backend.models import Concurso, HistorialEstado, Postulacion
 from backend import estados
 
 User = get_user_model()
+
+# The email tests assume the defaults of settings.py, whatever the environment running
+# them says (docker-compose sets CORREO_ENVIO_INMEDIATO=False): emails go out right
+# after the commit, 10 attempts, discarded after 5 days without an attempt
+AJUSTES_CORREO = override_settings(CORREO_ENVIO_INMEDIATO=True, CORREO_MAX_INTENTOS=10,
+                                   CORREO_ANTIGUEDAD_MAXIMA_DIAS=5)
 
 # F-2.A requested amount and a F-2.B budget that matches it (submission requires both to agree)
 PASO4_2A_OK = {'monto_total': '50.000', 'programa_caja': {'enero': '50.000'}}
@@ -842,6 +848,7 @@ class ReglasDeNegocioTestCase(TestCase):
         self.assertIsNone(reglas.error_coincidencia_montos({'monto_total': '50.000'}, paso7))
 
 
+@AJUSTES_CORREO
 class NotificacionesYExportacionTestCase(TestCase):
     def setUp(self):
         from rest_framework.test import APIClient
@@ -868,9 +875,10 @@ class NotificacionesYExportacionTestCase(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post('/api/postulaciones/submit_postulacion/', {'concurso_id': self.concurso.id}, format='json')
         postulacion = Postulacion.objects.get(usuario=self.vecino)
-        self.assertEqual(len(mail.outbox), 1)
+        # One message per recipient: the registered account first, then the institution
+        self.assertEqual(len(mail.outbox), 2)
         self.assertIn(postulacion.codigo_folio, mail.outbox[0].subject)
-        self.assertEqual(set(mail.outbox[0].to), {'vecino@example.com', 'institucion@example.com'})
+        self.assertEqual([m.to for m in mail.outbox], [['vecino@example.com'], ['institucion@example.com']])
 
         self.client.force_authenticate(self.inspector)
         with self.captureOnCommitCallbacks(execute=True):
@@ -878,9 +886,9 @@ class NotificacionesYExportacionTestCase(TestCase):
                              {'accion': estados.INICIAR_REVISION}, format='json')
             self.client.post(f'/api/postulaciones/{postulacion.id}/evaluate/',
                              {'accion': estados.DECLARAR_NO_ADMISIBLE, 'comentarios': 'Falta documentación'}, format='json')
-        self.assertEqual(len(mail.outbox), 2)
-        self.assertIn('no admisible', mail.outbox[1].subject)
-        self.assertIn('Falta documentación', mail.outbox[1].body)
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertIn('no admisible', mail.outbox[2].subject)
+        self.assertIn('Falta documentación', mail.outbox[2].body)
 
     def test_correo_admisible_no_dice_que_la_subvencion_fue_aprobada(self):
         from django.core import mail
@@ -904,6 +912,197 @@ class NotificacionesYExportacionTestCase(TestCase):
         self.assertEqual(_celda('@SUM(A1)'), "'@SUM(A1)")
         self.assertEqual(_celda('Juan Pérez'), 'Juan Pérez')
         self.assertEqual(_celda(42), 42)
+
+
+@AJUSTES_CORREO
+class CorreosAlPostulanteTestCase(TestCase):
+    """Pieces of the email outbox (backend/notificaciones.py, backend/correo.py); the full cases are CP-27 to CP-31."""
+
+    def setUp(self):
+        self.vecino = User.objects.create_user(username='vecino', email='v@example.com', password='x', rut='1')
+        self.inspector = User.objects.create_user(username='insp', email='i@example.com', password='x', rut='3',
+                                                  is_inspector=True)
+        now = timezone.now()
+        self.concurso = Concurso.objects.create(
+            nombre='Concurso', descripcion='Test', estado='activo',
+            fecha_apertura=now - timezone.timedelta(days=1), fecha_cierre=now + timezone.timedelta(days=10),
+        )
+
+    def test_cada_campo_de_los_esquemas_tiene_su_nombre_para_los_correos(self):
+        from subvencion import esquemas, etiquetas
+        faltan = [
+            f'{form_key}.{paso}.{campo}'
+            for form_key, pasos in esquemas.PASOS.items() for paso in pasos
+            for campo in esquemas.cargar(form_key, esquemas.SCHEMA_VERSION_ACTUAL, paso).get('properties', {})
+            if campo not in etiquetas.OCULTOS and campo not in etiquetas.ETIQUETAS[form_key][paso]
+        ]
+        self.assertEqual(faltan, [], 'agregar la etiqueta en subvencion/etiquetas.py y en camposFormularios.js')
+        self.assertEqual(etiquetas.etiqueta_campo('form2a', 'paso6', 'doc13'), '10. Antecedentes varios')
+        self.assertEqual(etiquetas.etiqueta_campo('form2b', 'paso7', 'servicios_file_0'), 'Archivo de servicios 1')
+        self.assertEqual(etiquetas.etiqueta_campo('form2b', 'paso3', 'campoNuevo_extra'), 'Campo nuevo extra')
+        self.assertEqual(etiquetas.titulo_paso('form2a', 'paso9'), 'Paso 9')
+
+    def test_la_espera_entre_intentos_crece_hasta_un_dia(self):
+        from backend.correo import espera
+        minutos = timezone.timedelta(minutes=1)
+        self.assertEqual([espera(n) for n in (1, 2, 3, 4)], [minutos * m for m in (1, 3, 9, 27)])
+        self.assertEqual(espera(8), timezone.timedelta(hours=24))
+        self.assertEqual(espera(10), timezone.timedelta(hours=24))
+
+    def test_errores_permanentes_y_temporales(self):
+        import smtplib
+        import socket
+        from backend.correo import DireccionInvalida, es_permanente, falla_del_servidor
+
+        def rechazo(codigo, texto):
+            return smtplib.SMTPRecipientsRefused({'a@b.cl': (codigo, texto)})
+
+        self.assertTrue(es_permanente(rechazo(550, b'No such user')))  # 5xx without an enhanced code
+        self.assertTrue(es_permanente(rechazo(550, b'5.1.1 The email account that you tried to reach does not exist')))
+        self.assertTrue(es_permanente(rechazo(550, '5.2.1 Mailbox disabled')))  # also as text
+        self.assertFalse(es_permanente(rechazo(450, b'Mailbox busy')))
+        self.assertFalse(es_permanente(rechazo(552, b'5.2.2 The email account is over quota')))  # it may empty
+        self.assertFalse(es_permanente(rechazo(550, b'5.7.1 Relaying denied')))  # a configuration problem
+        self.assertTrue(es_permanente(smtplib.SMTPDataError(554, b'Rejected')))
+        self.assertFalse(es_permanente(smtplib.SMTPDataError(451, b'Try later')))
+        self.assertTrue(es_permanente(DireccionInvalida('x')))
+        # Server down, timeouts and configuration problems are retried
+        for temporal in (ConnectionRefusedError(), socket.timeout(), smtplib.SMTPServerDisconnected(),
+                         smtplib.SMTPAuthenticationError(535, b'Bad credentials'),
+                         smtplib.SMTPSenderRefused(553, b'Not allowed', 'no-reply@x.cl')):
+            self.assertFalse(es_permanente(temporal), temporal)
+            self.assertTrue(falla_del_servidor(temporal), temporal)  # the rest of the batch waits
+        # Gmail's daily quota: retried (it resets within a day), and the rest of the batch waits
+        cuota = smtplib.SMTPDataError(550, b'5.4.5 Daily user sending quota exceeded.')
+        self.assertFalse(es_permanente(cuota))
+        self.assertTrue(falla_del_servidor(cuota))
+        self.assertTrue(falla_del_servidor(smtplib.SMTPDataError(554, b'5.7.1 Message rejected by policy')))
+        # About one recipient only: the rest of the batch goes on
+        for propio in (rechazo(550, b'5.1.1 No such user'), rechazo(452, b'4.2.2 Mailbox full'),
+                       smtplib.SMTPDataError(550, b'5.1.1 No such user'), DireccionInvalida('x')):
+            self.assertFalse(falla_del_servidor(propio), propio)
+
+    def test_message_id_estable_por_correo(self):
+        from backend import correo
+        from backend.models import NotificacionCorreo
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        from unittest import mock
+        fila = NotificacionCorreo.objects.create(postulacion=p, tipo='comprobante_envio', destinatario='v@example.com',
+                                                 asunto='a', cuerpo='c')
+        otra = NotificacionCorreo.objects.create(postulacion=p, tipo='comprobante_envio', destinatario='i@example.com',
+                                                 asunto='a', cuerpo='c')
+        with self.settings(DEFAULT_FROM_EMAIL='Subvenciones <no-reply@muni.cl>'):
+            primero = correo.message_id(fila)
+            self.assertTrue(primero.endswith('@muni.cl>'))
+            # The same row read again a day later (a retry, another process): the same id
+            un_dia_despues = timezone.now() + timezone.timedelta(days=1)
+            with mock.patch('django.utils.timezone.now', return_value=un_dia_despues):
+                self.assertEqual(correo.message_id(NotificacionCorreo.objects.get(pk=fila.pk)), primero)
+            self.assertNotEqual(correo.message_id(otra), primero)  # and each row its own
+
+    def test_un_correo_de_institucion_invalido_se_rechaza_al_enviar_el_formulario(self):
+        from subvencion import reglas
+        from backend import notificaciones
+        self.assertFalse(reglas.correo_valido('a,b@c.cl'))  # the old pattern let it through
+        self.assertTrue(reglas.correo_valido('junta.vecinos@municipalidad.cl'))
+        errores = reglas.errores_form2a({'paso1_data': {'correo': 'a,b@c.cl', 'correo_confirmacion': 'a,b@c.cl'}})
+        self.assertIn('Paso 1: el correo electrónico no es válido.', errores)
+        # One saved before this rule only gets no copy: the account email still gets everything
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, form2a={'paso1_data': {'correo': 'a,b@c.cl'}})
+        with self.assertLogs('backend.notificaciones', 'WARNING'):
+            self.assertEqual(notificaciones.destinatarios(p), [('v@example.com', True)])
+
+    def test_datos_mal_formados_no_rompen_el_correo(self):
+        from backend.maquina_estados import cambiar_estado
+        from backend.models import NotificacionCorreo
+        # JSON the Django admin lets through: a list instead of an object, a reason that isn't an object
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.EN_REVISION,
+                                    form2a={'paso1_data': ['no es un objeto']})
+        cambiar_estado(p, estados.REQUIERE_SUBSANACION, self.inspector, motivo='Corregir',
+                       observaciones={'form2a': {'paso1': {'rut': 'texto suelto'}}})
+        fila = NotificacionCorreo.objects.get(postulacion=p)
+        self.assertEqual((fila.destinatario, fila.estado_envio), ('v@example.com', 'pendiente'))
+        self.assertIn('RUT de la institución: texto suelto', fila.cuerpo)
+
+    def test_tareas_programadas_sigue_aunque_una_tarea_falle(self):
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        from backend.management.commands import expire_subsanaciones
+        from backend.management.commands.tareas_programadas import Command as TareasProgramadas
+        with mock.patch.object(expire_subsanaciones.Command, 'handle', side_effect=RuntimeError('BD reiniciándose')), \
+                mock.patch('backend.correo.entregar', return_value={'enviados': 1}) as entregar, \
+                self.assertLogs('backend.management.commands.tareas_programadas', 'ERROR'):
+            call_command('tareas_programadas', '--una-vez', stdout=StringIO())
+            # The loop runs the hourly job again on the next round only when it failed
+            self.assertFalse(TareasProgramadas(stdout=StringIO())._vencimientos())
+        entregar.assert_called_once()  # the emails still went out after the other job failed
+        self.assertTrue(TareasProgramadas(stdout=StringIO())._vencimientos())
+
+    def test_enviar_correos_lista_los_fallidos_y_valida_los_ids(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from backend.models import NotificacionCorreo
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA)
+        fila = NotificacionCorreo.objects.create(
+            postulacion=p, tipo='comprobante_envio', destinatario='v@example.com', asunto='a', cuerpo='c',
+            estado_envio=NotificacionCorreo.FALLIDO, intentos=10, ultimo_error='SMTPAuthenticationError: 535')
+        salida = StringIO()
+        call_command('enviar_correos', '--listar', stdout=salida)
+        self.assertIn(f'#{fila.pk}', salida.getvalue())
+        self.assertIn('Fallido', salida.getvalue())
+        self.assertIn('SMTPAuthenticationError: 535', salida.getvalue())
+        with self.assertRaisesMessage(CommandError, 'No existen los correos: 999999'):
+            call_command('enviar_correos', '--reintentar', '999999', stdout=StringIO())
+
+    def test_el_vencimiento_sigue_si_una_postulacion_falla(self):
+        from io import StringIO
+        from unittest import mock
+        from django.core.management import call_command
+        from django.db import DatabaseError
+        from backend.management.commands import expire_subsanaciones as comando
+        # The demo data asks for corrections one day after the envío: 16 days ago
+        envio = timezone.now() - timezone.timedelta(days=17)
+        primera, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.REQUIERE_SUBSANACION,
+                                          fecha_envio=envio)
+        otro = User.objects.create_user(username='otro', email='o@example.com', password='x', rut='2')
+        segunda, _, _ = crear_postulacion(otro, self.concurso, estado=estados.REQUIERE_SUBSANACION,
+                                          fecha_envio=envio)
+        real = comando.cambiar_estado
+
+        def falla_la_primera(postulacion, *args, **kwargs):
+            if postulacion.pk == primera.pk:
+                raise DatabaseError('fila bloqueada')
+            return real(postulacion, *args, **kwargs)
+
+        salida = StringIO()
+        with mock.patch.object(comando, 'cambiar_estado', falla_la_primera), \
+                self.assertLogs('backend.management.commands.expire_subsanaciones', 'ERROR'):
+            call_command('expire_subsanaciones', stdout=salida)
+        self.assertIn('1 postulación declarada no admisible', salida.getvalue())
+        self.assertIn('1 con error', salida.getvalue())
+        primera.refresh_from_db()
+        segunda.refresh_from_db()
+        self.assertEqual((primera.estado, segunda.estado), (estados.REQUIERE_SUBSANACION, estados.NO_ADMISIBLE))
+
+    def test_la_api_dice_si_el_correo_del_estado_actual_salio(self):
+        from rest_framework.test import APIClient
+        from backend import correo
+        from backend.maquina_estados import cambiar_estado
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.EN_REVISION)
+        client = APIClient()
+        client.force_authenticate(self.inspector)
+        url = f'/api/postulaciones/{p.id}/'
+        self.assertIsNone(client.get(url).data['correo_postulante'])  # 'en revisión' sends no email
+        cambiar_estado(p, estados.ADMISIBLE, self.inspector)  # queued (the test transaction never commits)
+        self.assertEqual(client.get(url).data['correo_postulante']['estado_envio'], 'pendiente')
+        listado = client.get('/api/postulaciones/').data['results']
+        self.assertEqual(listado[0]['correo_postulante']['estado_envio'], 'pendiente')
+        correo.entregar()
+        datos = client.get(url).data['correo_postulante']
+        self.assertEqual(datos['estado_envio'], 'enviado')
+        self.assertIsNotNone(datos['enviado_en'])
 
 
 def _directiva(telefono='11111111'):
@@ -1247,6 +1446,7 @@ class MigracionFormulariosPostulacionTestCase(TransactionTestCase):
         self.assertEqual(Form2A_.objects.get(user_id=u1.pk).concurso_id, concurso.pk)
 
 
+@AJUSTES_CORREO
 class MaquinaDeEstadosTestCase(TestCase):
     """Single state machine: allowed transitions, history, associated fields, locking and notifications."""
 
@@ -2063,7 +2263,7 @@ class PerfilRevisorTestCase(TestCase):
         self.revisor = cuenta('revisor', created_by=self.jefe, primer_nombre='Ana', primer_apellido='Soto')
         self.otro = cuenta('otro')
         concurso = Concurso.objects.create(nombre='Fondo X', descripcion='d', estado='activo')
-        ahora = timezone.now()
+        self.ahora = ahora = timezone.now()
         cambios = [  # (reviewer, from, to, minutes ago)
             (self.revisor, estados.ENVIADA, estados.EN_REVISION, 50),
             (self.revisor, estados.EN_REVISION, estados.REQUIERE_SUBSANACION, 40),
@@ -2141,7 +2341,9 @@ class PerfilRevisorTestCase(TestCase):
 
     def test_tiempos_de_revision_del_revisor(self):
         from backend.models import HistorialEstado
-        ahora = timezone.now()
+        # The instant of setUp, not a new now(): creating its users takes seconds (password
+        # hashing), and on a busy machine that gap broke the expected times
+        ahora = self.ahora
         p = self.postulaciones[2]  # decided admisible 30 minutes ago: started 40 minutes before
         HistorialEstado.objects.create(postulacion=p, estado_anterior=estados.ENVIADA, estado_nuevo=estados.EN_REVISION,
                                        usuario=self.revisor, fecha=ahora - timezone.timedelta(minutes=70))
@@ -2153,11 +2355,11 @@ class PerfilRevisorTestCase(TestCase):
         tiempos = self.client.get(self.url).data['tiempos']
         self.assertEqual(tiempos['revisiones_medidas'], 2)
         for clave, esperado in (('promedio_segundos', 1500), ('ultima_segundos', 600), ('mejor_segundos', 600)):
-            self.assertAlmostEqual(tiempos[clave], esperado, delta=2)  # setUp and this test call now() apart
+            self.assertAlmostEqual(tiempos[clave], esperado, delta=1)
         self.assertIsNone(tiempos['promedio_ultimas_5_segundos'])  # needs more than 5 to compare
         fila = next(f for f in self.client.get(f'/api/auth/inspectors/{self.revisor.id}/postulaciones/').data['results']
                     if f['postulacion_id'] == p.id)
-        self.assertAlmostEqual(fila['tiempo_revision_segundos'], 2400, delta=2)
+        self.assertAlmostEqual(fila['tiempo_revision_segundos'], 2400, delta=1)
 
     def test_un_revisor_deshabilitado_conserva_su_historial(self):
         self.revisor.is_active = False

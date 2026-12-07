@@ -4,8 +4,11 @@ The ONLY code allowed to change Postulacion.estado.
 cambiar_estado() validates the change against estados.TRANSICIONES (and the
 role / reason some states require), locks the postulación row
 (select_for_update) so two simultaneous decisions can't both win, updates the
-fields tied to the new state, writes a HistorialEstado row and schedules the
-applicant's email after the transaction commits.
+fields tied to the new state and writes a HistorialEstado row. In the same
+transaction it freezes the comprobante of an envío (backend.comprobantes) and
+queues the applicant's emails (backend.notificaciones), which backend.correo
+sends after the commit: the change and its emails are saved together, and the
+change never waits for the mail server.
 """
 import logging
 
@@ -13,7 +16,7 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from . import estados, notificaciones
+from . import comprobantes, estados, notificaciones
 from .models import HistorialEstado, Postulacion
 
 logger = logging.getLogger(__name__)
@@ -146,11 +149,13 @@ def cambiar_estado(postulacion, nuevo_estado, usuario, motivo=None, origen=estad
         else:
             p.save()
 
-        HistorialEstado.objects.create(
+        historial = HistorialEstado.objects.create(
             postulacion=p, estado_anterior=anterior, estado_nuevo=nuevo_estado,
             usuario=usuario, fecha=ahora, motivo=motivo, origen=origen,
         )
-        transaction.on_commit(lambda: _notificar(p, nuevo_estado, es_reenvio))
+        comprobante = _crear_comprobante(p, historial, es_reenvio) if nuevo_estado == estados.ENVIADA else None
+        # Rows of the email outbox, saved with the change; sent after the commit
+        notificaciones.encolar(p, historial, es_reenvio, comprobante)
 
     logger.info(f'Postulacion {p.id}: {anterior} -> {nuevo_estado} ({origen}) por '
                 f'{getattr(usuario, "email", "sistema")}')
@@ -166,16 +171,18 @@ def registrar_creacion(postulacion, usuario):
     )
 
 
-def _notificar(postulacion, nuevo_estado, es_reenvio):
-    if nuevo_estado == estados.ENVIADA:
-        notificaciones.comprobante_envio(postulacion, es_reenvio)
-    elif nuevo_estado == estados.REQUIERE_SUBSANACION:
-        notificaciones.subsanacion_solicitada(postulacion)
-    elif nuevo_estado in estados.RESUELTOS:
-        notificaciones.resultado(postulacion)
-    elif nuevo_estado == estados.ANULADA and postulacion.fecha_envio:
-        # A draft that was never submitted doesn't get an email
-        notificaciones.anulada(postulacion)
+def _crear_comprobante(postulacion, historial, es_reenvio):
+    """
+    Freezes what was sent (backend.comprobantes). It runs in a savepoint: if it
+    fails, the error is logged and the envío is saved anyway, only without a
+    verification code in its email.
+    """
+    try:
+        with transaction.atomic():
+            return comprobantes.crear(postulacion, historial, es_reenvio)
+    except Exception:
+        logger.exception(f'No se pudo crear el comprobante del envío de la postulación {postulacion.id}')
+        return None
 
 
 def _guardar_con_folio(postulacion, intentos=3):

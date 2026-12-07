@@ -74,9 +74,10 @@ def rutas_en(*valores):
 def rutas_referenciadas():
     """
     Paths referenced by any form, plus the snapshots kept in a subsanación's
-    observations (the reviewer may still need the previous document).
+    observations (the reviewer may still need the previous document) and the
+    comprobantes de envío (the record of what was sent keeps its documents).
     """
-    from backend.models import Postulacion
+    from backend.models import ComprobanteEnvio, Postulacion
     from .models import Form2ASubmission, Form2BSubmission
     rutas = set()
     for modelo in (Form2ASubmission, Form2BSubmission):
@@ -86,6 +87,8 @@ def rutas_referenciadas():
     for observaciones in Postulacion.objects.exclude(observaciones_campos={}).values_list(
             'observaciones_campos', flat=True).iterator():
         rutas |= rutas_en(observaciones)
+    for datos in ComprobanteEnvio.objects.values_list('datos', flat=True).iterator():
+        rutas |= rutas_en(datos)
     return rutas
 
 

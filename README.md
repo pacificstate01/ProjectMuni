@@ -63,6 +63,22 @@ stateDiagram-v2
 - **Una revisión, un revisor:** desde ese momento la postulación queda asignada a quien la inició. Los demás revisores la ven "Bloqueada" y la API rechaza sus decisiones (403). El Inspector Jefe y el superadmin nunca quedan bloqueados.
 - Si vencen los 15 días de subsanación sin reenvío, el servicio `scheduler` la declara `no_admisible`. Ese caso se muestra en todas las pantallas y en el correo como **"No admisible por plazo vencido"**, una decisión automática del sistema y no de un revisor. La API lo indica con el campo `vencida_por_plazo`.
 
+### Correos al postulante
+
+| Cuándo | Correo | Estado que informa |
+|---|---|---|
+| Envía la postulación | **Comprobante de envío** | Enviada |
+| Reenvía tras una subsanación | **Comprobante de reenvío** | Enviada |
+| El revisor pide una subsanación | Campos a corregir (con su nombre en el formulario), motivo y plazo | Requiere subsanación |
+| El revisor dictamina | Resultado de admisibilidad | Admisible o No admisible |
+| Vencen los 15 días sin reenvío | Resultado automático | No admisible por plazo vencido |
+| El Inspector Jefe anula una postulación ya enviada | Motivo de la anulación | Anulada |
+
+- Cada correo dice el nuevo estado (`Estado: ...`) y trae el enlace a la postulación. Va a la cuenta registrada del postulante y, en un mensaje aparte, al correo de la institución del F-2.A.
+- El comprobante lleva folio, concurso, institución, proyecto, monto, número de envío, fecha y hora, cantidad de documentos y un **código de verificación**. El código sale de un registro de lo enviado que se guarda en ese momento (`ComprobanteEnvio`). El personal lo comprueba con `python manage.py verificar_comprobante <folio> <código>`. Los documentos de un envío se conservan aunque una subsanación los reemplace.
+- **Si el servidor de correo falla, no se pierde nada.** Cada correo se guarda en la base en la misma transacción que el cambio de estado (`NotificacionCorreo`) y se envía después. El cambio queda registrado siempre y la petición nunca espera al servidor de correo. Si el servidor no responde, el correo se reintenta (1, 3, 9, 27… minutos, hasta 24 h entre intentos, 10 intentos: unos 2,8 días). Lo mismo con una cuota diaria agotada (Gmail) o un bloqueo del servidor. Una dirección que no existe o no recibe correo (rechazo 5xx sobre la dirección o el buzón) falla de inmediato, sin afectar al otro destinatario.
+- En Docker los envía el `scheduler` cada minuto; sin Docker salen apenas termina la acción. `python manage.py enviar_correos --listar` muestra los pendientes y fallidos, y `--reintentar <id>` los vuelve a enviar. La pantalla del revisor muestra si el correo del dictamen ya salió.
+
 ### Reglas principales
 
 - **Concursos:** pasan por `borrador`, `activo`, `finalizado` o `cancelado`. Los dos últimos no se editan ni se reabren. Abren a las 00:00 del día de apertura y cierran a las 23:59 del día de cierre (hora de Chile).
@@ -146,6 +162,8 @@ Crea el superadministrador y muestra una vez su contraseña temporal, que hay qu
 
 Para cargar datos de ejemplo (solo desarrollo): `python manage.py seed_test_data`.
 
+Con `EMAIL_BACKEND=console` los correos se imprimen en la terminal de `runserver`. Para verlos en un buzón, ver [Probar los correos](#probar-los-correos).
+
 ### 3. Frontend
 
 ```bash
@@ -180,7 +198,7 @@ El sitio queda en http://localhost. Las migraciones corren solas al iniciar el b
 |---|---|
 | `frontend` | nginx: sirve React y redirige `/api`. Es el único publicado |
 | `backend` | API con Gunicorn |
-| `scheduler` | Cada hora cierra las subsanaciones vencidas |
+| `scheduler` | Cada minuto envía los correos en cola y cada hora cierra las subsanaciones vencidas. Tiene salida a internet (SMTP), sin puertos publicados |
 | `db` | PostgreSQL, en red interna |
 | `minio` | Archivos, en red interna |
 | `createbuckets` | Crea el bucket privado y termina |
@@ -190,6 +208,63 @@ Para usar Vite contra el backend de Docker, publicarlo en `127.0.0.1:8000`:
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
 ```
+
+### Probar los correos
+
+[Mailpit](https://mailpit.axllent.org/) es un servidor de correo de prueba: recibe todos los correos y los muestra en un buzón web, sin enviar nada a nadie.
+
+**Sin Docker** (`runserver`):
+
+```bash
+docker run -d --name mailpit -p 8025:8025 -p 1025:1025 axllent/mailpit
+```
+
+y en `Backend/.env`:
+
+```env
+EMAIL_BACKEND=smtp
+EMAIL_HOST=localhost
+EMAIL_PORT=1025
+EMAIL_USE_TLS=False
+```
+
+**Con Docker:** Mailpit tiene que estar en la red interna del proyecto (`<carpeta>_interna`, aquí `projectmuni_interna`):
+
+```bash
+docker network connect projectmuni_interna mailpit
+```
+
+y en el `.env` de la raíz `EMAIL_BACKEND=smtp`, `EMAIL_HOST=mailpit`, `EMAIL_PORT=1025` y `EMAIL_USE_TLS=False`. Después, `docker compose up -d` recrea el backend y el scheduler con esos valores.
+
+El buzón queda en http://localhost:8025. En Docker los correos llegan dentro del minuto, porque los envía el scheduler.
+
+#### Probar cada correo desde la aplicación
+
+Cuentas: un postulante (registrado en `/registro`, o uno de `seed_test_data`, contraseña `TestPass123!`, ingreso con su RUT) y una cuenta de revisión que entra por `/admin` (la de `create_users.py` puede revisar y anular). Cada acción debe dejar **un correo en Mailpit por destinatario**: la cuenta y, si el F-2.A trae otro correo válido, la institución.
+
+| Quién | Dónde | Acción | Correo esperado (asunto) |
+|---|---|---|---|
+| Postulante | `/postulacionmenu/<concurso>`, con ambos formularios enviados | **ENVIAR POSTULACIÓN AHORA** | Comprobante de envío |
+| Revisor | `/admin/revisar-postulacion/<id>` | **Iniciar revisión** | Ninguno |
+| Revisor | misma pantalla, revisión iniciada | **Solicitar Subsanación** → **Enviar Solicitud** | Su postulación requiere subsanación |
+| Postulante | `/postulacionmenu/<concurso>`, tras corregir | **Volver a Enviar Postulación** | Comprobante de reenvío |
+| Revisor | misma pantalla, revisión iniciada | **Declarar admisible** o **Declarar no admisible** (con motivo) | Postulación admisible / no admisible |
+| Inspector Jefe | panel o pantalla de revisión, postulación `enviada` | **Anular postulación** (con motivo) | Postulación anulada |
+| Sistema | scheduler, cada hora | subsanación de más de 15 días | Postulación no admisible por plazo vencido |
+
+Para el plazo vencido sin esperar 15 días (solo en desarrollo), se retrocede la fecha y se corre el comando:
+
+```bash
+docker compose exec backend python manage.py shell -c "from django.utils import timezone; from datetime import timedelta; from backend.models import Postulacion; print(Postulacion.objects.filter(codigo_folio='<FOLIO>').update(fecha_subsanacion=timezone.now() - timedelta(days=16)))"
+docker compose exec scheduler python manage.py expire_subsanaciones
+```
+
+Otras comprobaciones:
+
+- **Estado del correo:** en la pantalla del revisor, bajo la decisión, dice si el correo salió ("Se envió el correo al postulante el …"), está en cola, falló o se descartó.
+- **Código del comprobante:** `docker compose exec backend python manage.py verificar_comprobante <FOLIO> <CÓDIGO>` responde "Comprobante válido."
+- **Servidor caído:** `docker stop mailpit`, hacer una acción: responde bien, el estado cambia y el correo queda en cola (`docker compose exec scheduler python manage.py enviar_correos --listar`). Con `docker start mailpit` sale solo en el reintento siguiente (1, 3, 9… minutos), o al momento con `enviar_correos --reintentar <id>`.
+- **Enlace del correo:** con la sesión cerrada, abrir el enlace del correo lleva al inicio de sesión y, al entrar, de vuelta a la postulación.
 
 ## Variables de entorno
 
@@ -202,12 +277,15 @@ En Docker se usa el `.env` de la raíz; sin Docker, `Backend/.env`. **Nunca se s
 | `ALLOWED_HOSTS` | Dominio o IP del sitio |
 | `DJANGO_HTTPS` | `True` cuando haya HTTPS |
 | `CSRF_TRUSTED_ORIGINS`, `CORS_ALLOWED_ORIGINS` | Orígenes permitidos, con `http://` o `https://` |
-| `FRONTEND_URL` | Base de los enlaces de los correos |
+| `FRONTEND_URL` | Base de los enlaces de todos los correos |
 | `DB_ENGINE`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` | Base de datos. Docker fija el motor, el host y el puerto |
 | `USE_MINIO`, `MINIO_ENDPOINT` | Los fija Docker. En local, sin definirlas, se usa el disco |
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`, `MINIO_BUCKET_NAME` | Acceso a los archivos |
-| `EMAIL_BACKEND` | `console` (solo logs) o `smtp` |
+| `EMAIL_BACKEND` | `console` (solo logs) o `smtp`. También acepta la ruta completa de un backend de Django |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL` | Envío de correos |
+| `EMAIL_TIMEOUT` | Segundos de espera por paso con el servidor de correo (10) |
+| `CORREO_ENVIO_INMEDIATO` | `True` sin Docker: los correos salen al terminar la acción. Docker lo fija en `False`: los envía el scheduler |
+| `CORREO_INTERVALO_SEGUNDOS`, `CORREO_MAX_INTENTOS`, `CORREO_ANTIGUEDAD_MAXIMA_DIAS` | Opcionales: cada cuánto revisa la cola el scheduler (60), intentos ante fallas temporales antes de quedar `fallido` (10) y días que puede esperar un correo que nadie intentó enviar (scheduler detenido, respaldo antiguo) antes de descartarse (5) |
 | `VITE_API_URL` | Vacía en producción (mismo dominio). En desarrollo, sin definir usa `http://localhost:8000` |
 | `FRONTEND_BIND` | Puerto publicado (por defecto `80:80`) |
 | `BACKUP_PING_URL` | Opcional: aviso si falla el respaldo |
@@ -227,7 +305,7 @@ npm run lint
 npm run build
 ```
 
-En SQLite se omiten dos pruebas de concurrencia que requieren PostgreSQL.
+En SQLite se omiten tres pruebas de concurrencia que requieren PostgreSQL (CP-22, CP-25 y CP-31). Si `CORS_ALLOWED_ORIGINS` termina en `/`, Django se niega a correr las pruebas (`corsheaders.E014`).
 
 El CI corre en cada pull request a `main`: pruebas y migraciones en PostgreSQL 15, lint y build del frontend, vulnerabilidades en dependencias, y el stack Docker completo con un simulacro de respaldo y restauración.
 
@@ -253,7 +331,10 @@ git pull
 ./scripts/deploy.sh
 curl -fsS https://<dominio>/api/health/
 docker compose exec backend python manage.py verificar_integridad
+docker compose exec scheduler python manage.py sendtestemail <un correo de prueba>
 ```
+
+El último comando confirma que el scheduler llega al servidor de correo.
 
 > **Si el servidor tiene una versión anterior al PR #37:** hay 13 migraciones de datos y una no tiene reversa. Conviene ensayarlas antes sobre una copia de la base y leer la [sección I de CAMBIOS_MODELO.md](docs/CAMBIOS_MODELO.md#i-riesgos-de-hacer-merge-a-main). Además, el `backup.sh` nuevo reemplaza al anterior.
 
@@ -284,6 +365,9 @@ Con Docker, anteponer `docker compose exec backend`.
 |---|---|
 | `python manage.py verificar_integridad` | Compara la base con los archivos. `--purgar` borra los archivos sin referencia: revisar antes el reporte |
 | `python manage.py expire_subsanaciones` | Declara no admisibles las subsanaciones vencidas |
+| `python manage.py enviar_correos` | Envía los correos en cola. `--listar` muestra los pendientes, fallidos y descartados con su error (`--todos` incluye los enviados, `--folio` filtra). `--reintentar <id>` o `--reintentar-fallidos` los vuelve a enviar |
+| `python manage.py verificar_comprobante <folio> [<código>]` | Comprueba el código de un comprobante de envío; sin código, lista los envíos del folio |
+| `python manage.py tareas_programadas` | El proceso del scheduler (correos cada minuto, vencimientos cada hora). `--una-vez` corre cada tarea una vez |
 | `python manage.py seed_test_data` | Datos de ejemplo, solo para desarrollo. `--clear` borra antes los datos de prueba existentes |
 | `docker compose logs -f backend` | Ver los logs |
 | `docker compose ps` | Estado de los servicios |
@@ -297,7 +381,7 @@ Con Docker, anteponer `docker compose exec backend`.
 | `UnicodeEncodeError` en Windows | `$env:PYTHONUTF8 = "1"` antes del comando |
 | Error de CORS en el navegador | Entrar por el mismo origen de `CORS_ALLOWED_ORIGINS` |
 | `DisallowedHost` o error 400 | Agregar el dominio a `ALLOWED_HOSTS` |
-| No llegan correos | Con `EMAIL_BACKEND=console` solo se ven en los logs |
+| No llegan correos | Con `EMAIL_BACKEND=console` solo se ven en los logs. Si no, `python manage.py enviar_correos --listar` muestra el error de cada correo pendiente o fallido |
 
 ## API
 

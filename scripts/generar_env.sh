@@ -30,5 +30,6 @@ sed \
 chmod 600 .env
 
 echo "✅ .env creado para http://$HOST (sin HTTPS, correos solo en los logs)."
-echo "   Para enviar correos reales: EMAIL_BACKEND=smtp y completar EMAIL_HOST_USER / EMAIL_HOST_PASSWORD."
+echo "   Para enviar correos reales: EMAIL_BACKEND=smtp y completar EMAIL_HOST_USER / EMAIL_HOST_PASSWORD"
+echo "   (sin eso, los postulantes no reciben comprobantes ni avisos)."
 echo "   Con HTTPS: DJANGO_HTTPS=True y cambiar http:// por https:// en CSRF_TRUSTED_ORIGINS, FRONTEND_URL y CORS_ALLOWED_ORIGINS."

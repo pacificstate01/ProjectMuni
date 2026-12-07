@@ -119,8 +119,22 @@ const PostularMainPage = () => {
     if (result.isConfirmed) {
       try {
         setEnviando(true);
-        await postulacionAPI.submitPostulacion(concursoId);
-        await Swal.fire('¡Enviada!', 'Tu postulación ha sido enviada exitosamente.', 'success');
+        const { data } = await postulacionAPI.submitPostulacion(concursoId);
+        // Built as DOM nodes (textContent), never as HTML: folio and email come from the API
+        const detalle = document.createElement('div');
+        [
+          isResubmit ? 'Tus correcciones fueron enviadas.' : 'Tu postulación ha sido enviada exitosamente.',
+          data?.codigo_folio && `Folio: ${data.codigo_folio}`,
+          data?.correo_comprobante &&
+            `Te enviamos el comprobante de ${isResubmit ? 'reenvío' : 'envío'} a tu correo registrado ` +
+            `(${data.correo_comprobante}). Puede tardar unos minutos en llegar.`,
+        ].filter(Boolean).forEach((texto) => {
+          const parrafo = document.createElement('p');
+          parrafo.className = 'mt-2';
+          parrafo.textContent = texto;
+          detalle.appendChild(parrafo);
+        });
+        await Swal.fire({ title: isResubmit ? '¡Correcciones enviadas!' : '¡Enviada!', html: detalle, icon: 'success' });
         navigate('/postulaciones');
       } catch (error) {
         console.error('Error submitting:', error);

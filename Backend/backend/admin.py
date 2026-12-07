@@ -1,6 +1,6 @@
 # backend/admin.py
-from django.contrib import admin
-from .models import Concurso, Postulacion, HistorialEstado
+from django.contrib import admin, messages
+from .models import ComprobanteEnvio, Concurso, HistorialEstado, NotificacionCorreo, Postulacion
 
 @admin.register(Concurso)
 class ConcursoAdmin(admin.ModelAdmin):
@@ -34,9 +34,22 @@ class HistorialEstadoInline(admin.TabularInline):
         return False
 
 
+class NotificacionCorreoInline(admin.TabularInline):
+    """Read-only: the emails are written by backend.notificaciones and sent by backend.correo."""
+    model = NotificacionCorreo
+    fields = ('creado', 'tipo', 'destinatario', 'estado_envio', 'intentos', 'enviado_en', 'ultimo_error')
+    readonly_fields = fields
+    extra = 0
+    can_delete = False
+    show_change_link = True
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Postulacion)
 class PostulacionAdmin(admin.ModelAdmin):
-    inlines = [HistorialEstadoInline]
+    inlines = [HistorialEstadoInline, NotificacionCorreoInline]
 
     def has_delete_permission(self, request, obj=None):
         # Only empty drafts can be deleted (Postulacion.delete enforces it too)
@@ -70,3 +83,52 @@ class PostulacionAdmin(admin.ModelAdmin):
             'fields': ('fecha_creacion', 'fecha_actualizacion', 'fecha_envio')
         }),
     )
+
+
+@admin.register(NotificacionCorreo)
+class NotificacionCorreoAdmin(admin.ModelAdmin):
+    """The email outbox. Read-only; "Reintentar envío" puts the selected emails back in the queue."""
+    list_display = ('creado', 'postulacion', 'tipo', 'destinatario', 'estado_envio', 'intentos', 'enviado_en')
+    list_filter = ('estado_envio', 'tipo', 'es_cuenta')
+    search_fields = ('destinatario', 'postulacion__codigo_folio', 'asunto')
+    date_hierarchy = 'creado'
+    list_select_related = ('postulacion__usuario', 'postulacion__concurso')
+    actions = ['reintentar_envio']
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description='Reintentar envío de los correos seleccionados')
+    def reintentar_envio(self, request, queryset):
+        from . import correo
+        ids = list(queryset.values_list('pk', flat=True))
+        encolados = correo.reencolar(ids)
+        resumen = correo.entregar(ids=ids)
+        self.message_user(request, f"{encolados} en cola. Enviados: {resumen['enviados']}, por reintentar: "
+                                   f"{resumen['reintentar']}, fallidos: {resumen['fallidos']}.", messages.INFO)
+
+
+@admin.register(ComprobanteEnvio)
+class ComprobanteEnvioAdmin(admin.ModelAdmin):
+    """What was sent on each envío, frozen. Read-only: it's evidence."""
+    list_display = ('postulacion', 'numero_envio', 'fecha_envio', 'codigo')
+    search_fields = ('postulacion__codigo_folio',)
+    list_select_related = ('postulacion__usuario', 'postulacion__concurso')
+
+    def get_readonly_fields(self, request, obj=None):
+        return [f.name for f in self.model._meta.fields] + ['codigo']
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False  # view only
+
+    def has_delete_permission(self, request, obj=None):
+        return False
