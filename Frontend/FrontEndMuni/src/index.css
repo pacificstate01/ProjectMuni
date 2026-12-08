@@ -8,6 +8,11 @@
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--color-blue-600); }
+  /* Password fields have their own eye button; hide the browser's built-in one so two
+     don't show. One rule per browser: an unknown selector would void the whole rule. */
+  input::-ms-reveal { display: none; }
+  input::-ms-clear { display: none; }
+  input::-moz-reveal { display: none; }
 }
 
 :root {
@@ -86,6 +91,7 @@ select {
      .btn-enlace           acción pequeña dentro de un texto o una tarjeta (texto azul)
    .btn-exito (verde) solo para "Declarar admisible". Tamaños: .btn-grande / .btn-chico.
    Pestañas y selectores: .pestanas > .pestana (+ .pestana-activa la elegida).
+   Preguntas Sí/No sobre la franja azul: .opciones-si-no > .opcion-si-no .opcion-si | .opcion-no.
    ========================================================================== */
 @layer components {
   .btn {
@@ -123,4 +129,18 @@ select {
       transition-colors hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .pestana-activa { @apply bg-white text-blue-700 shadow-sm hover:text-blue-700; }
+
+  /* Yes/no questions on a blue band (F-2.A step 5, F-2.B step 7): green Sí, red No.
+     The chosen one gets a white ring and a check; the other one turns white with colored text. */
+  .opciones-si-no { @apply flex flex-wrap justify-center gap-3; }
+  .opcion-si-no {
+    @apply inline-flex min-w-24 items-center justify-center gap-1.5 rounded-lg px-5 py-2 text-base font-bold
+      text-white shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-300
+      focus-visible:ring-offset-2 focus-visible:ring-offset-blue-800 disabled:cursor-default;
+  }
+  .opcion-si { @apply bg-green-600 hover:bg-green-700 disabled:hover:bg-green-600; }
+  .opcion-no { @apply bg-red-600 hover:bg-red-700 disabled:hover:bg-red-600; }
+  .opcion-elegida { @apply ring-2 ring-white ring-offset-2 ring-offset-blue-800; }
+  .opcion-si.opcion-descartada { @apply bg-white text-green-700 hover:bg-green-50; }
+  .opcion-no.opcion-descartada { @apply bg-white text-red-700 hover:bg-red-50; }
 }

@@ -111,7 +111,7 @@ const Form2BLayout = () => {
     if (!concursoId) console.error("No concursoId found in URL!");
   }, [concursoId]);
 
-  const currentYear = new Date().getFullYear().toString().slice(-2);
+  const currentYear = new Date().getFullYear();
 
   useEffect(() => {
     const handleStepValidation = (event) => {
@@ -413,12 +413,7 @@ const Form2BLayout = () => {
             <p role="alert" className="text-sm mt-1 text-red-700">{errorGuardado}</p>
           )}
           <div className="mt-2 text-blue-800 text-lg font-bold">
-            <span>
-              SUBVENCIONES MUNICIPALES AÑO 20
-            </span>
-            <span className="ml-1">
-              {currentYear}
-            </span>
+            SUBVENCIONES MUNICIPALES AÑO {currentYear}
           </div>
         </div>
         <SubsanacionBanner

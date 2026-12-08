@@ -1081,24 +1081,20 @@ const handleServiciosChange = (value) => {
     <h3 className="text-lg font-bold mb-5">
       ¿El proyecto contempla gasto en prestación de servicios (a honorarios)?<Obligatorio />
     </h3>
-    <Campo name="incluyeServiciosHonorarios" className="pestanas">
-      {/* SI Button */}
-      <button
-        onClick={() => handleServiciosChange(true)}
-        className={`pestana ${incluyeServicios === true ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
-        disabled={incluyeServicios === true}
-      >
-        Sí
-      </button>
-
-      {/* NO Button */}
-      <button
-        onClick={() => handleServiciosChange(false)}
-        className={`pestana ${incluyeServicios === false ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
-        disabled={incluyeServicios === false}
-      >
-        No
-      </button>
+    <Campo name="incluyeServiciosHonorarios" className="opciones-si-no">
+      {[[true, "Sí", "opcion-si"], [false, "No", "opcion-no"]].map(([valor, texto, color]) => (
+        <button
+          key={texto}
+          type="button"
+          onClick={() => handleServiciosChange(valor)}
+          className={`opcion-si-no ${color} ${incluyeServicios === valor ? "opcion-elegida" : incluyeServicios !== null && incluyeServicios !== undefined ? "opcion-descartada" : ""}`}
+          disabled={incluyeServicios === valor}
+          aria-pressed={incluyeServicios === valor}
+        >
+          {incluyeServicios === valor && <span aria-hidden="true">✓</span>}
+          {texto}
+        </button>
+      ))}
     </Campo>
     {/* Bug 1.4: Show error if toggle is unanswered */}
     {getError("incluyeServicios") && (

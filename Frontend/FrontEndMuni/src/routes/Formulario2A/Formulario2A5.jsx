@@ -412,24 +412,20 @@ const Formulario2A5 = () => {
           <h3 className="text-lg font-bold mb-5">
             ¿Ha participado en programas anteriores?
           </h3>
-          <Campo name="haParticipado" className="pestanas">
-            {/* SI Button */}
-            <button
-              onClick={() => handleHaparticipadoChange(true)}
-              className={`pestana ${selectedOption === true ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
-              disabled={selectedOption === true} // Disable if this is the selected one
-            >
-              Si
-            </button>
-
-            {/* NO Button */}
-            <button
-              onClick={() => handleHaparticipadoChange(false)}
-              className={`pestana ${selectedOption === false ? "pestana-activa disabled:opacity-100 disabled:cursor-default" : ""}`}
-              disabled={selectedOption === false} // Disable if this is the selected one
-            >
-              No
-            </button>
+          <Campo name="haParticipado" className="opciones-si-no">
+            {[[true, "Sí", "opcion-si"], [false, "No", "opcion-no"]].map(([valor, texto, color]) => (
+              <button
+                key={texto}
+                type="button"
+                onClick={() => handleHaparticipadoChange(valor)}
+                className={`opcion-si-no ${color} ${selectedOption === valor ? "opcion-elegida" : selectedOption !== null && selectedOption !== undefined ? "opcion-descartada" : ""}`}
+                disabled={selectedOption === valor}
+                aria-pressed={selectedOption === valor}
+              >
+                {selectedOption === valor && <span aria-hidden="true">✓</span>}
+                {texto}
+              </button>
+            ))}
           </Campo>
         </div>
       </div>
