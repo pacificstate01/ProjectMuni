@@ -14,8 +14,9 @@ from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.contrib.auth import authenticate
-from . import bloqueo
-from .models import CustomUser
+from django.db import transaction
+from . import auditoria, bloqueo
+from .models import CustomUser, RegistroCuentaPersonal
 from .serializers import UserRegistrationSerializer, UserSerializer, PasswordChangeSerializer  
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -234,7 +235,9 @@ def create_inspector(request):
         'must_change_password': True,
     }
     try:
-        user = CustomUser.objects.create_user(**inspector_data)
+        with transaction.atomic():
+            user = CustomUser.objects.create_user(**inspector_data)
+            auditoria.registrar(RegistroCuentaPersonal.CREADA, user, actor=request.user)
         return Response({
             'message': 'Cuenta creada exitosamente.',
             'inspector': {
@@ -272,10 +275,7 @@ def _nombre(user):
     return ' '.join(p for p in (user.primer_nombre, user.primer_apellido) if p) or user.email
 
 
-def _rol(user):
-    if user.is_superuser:
-        return 'Superadministrador'
-    return 'Inspector Jefe' if user.can_create_admins else 'Revisor'
+_rol = auditoria.rol
 
 
 def _filtrar_cambios(cambios, params):
@@ -590,9 +590,13 @@ def toggle_inspector_status(request, inspector_id):
 
     previous_status = inspector_to_update.is_active
     inspector_to_update.is_active = not previous_status
-    inspector_to_update.save()
-    if not inspector_to_update.is_active:
-        _cerrar_todas_las_sesiones(inspector_to_update)
+    with transaction.atomic():
+        inspector_to_update.save()
+        if not inspector_to_update.is_active:
+            _cerrar_todas_las_sesiones(inspector_to_update)
+        auditoria.registrar(
+            RegistroCuentaPersonal.ACTIVADA if inspector_to_update.is_active else RegistroCuentaPersonal.DESHABILITADA,
+            inspector_to_update, actor=request.user)
     action = "activada" if inspector_to_update.is_active else "deshabilitada"
     return Response({
         'message': f'Cuenta {action} exitosamente',

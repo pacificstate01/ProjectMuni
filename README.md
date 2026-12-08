@@ -95,6 +95,7 @@ stateDiagram-v2
   No hay opción "Otro". El backend valida estas reglas al enviar.
 - **Archivo e Historial:** el Inspector Jefe archiva los concursos `finalizado` o `cancelado` que no tengan postulaciones sin resultado. Junto con el concurso se archivan sus postulaciones. También puede archivar una postulación con resultado final (`admisible`, `no_admisible` o `anulada`). Lo archivado deja la bandeja principal y pasa al Historial, ordenado por año, que se abre con el selector "Vigentes | Historial" dentro de cada sección. El postulante tiene el mismo selector en "Mis Postulaciones". Se puede desarchivar.
 - **Inicio de sesión:** hasta 10 intentos por minuto desde una misma IP. Además, tras 5 intentos fallidos con una misma cuenta (RUT o correo), esa cuenta queda bloqueada 15 minutos desde cualquier IP, aunque después se escriba la contraseña correcta. Un ingreso correcto reinicia la cuenta. Un RUT o correo que no existe se bloquea igual, para no revelar qué cuentas hay. Opcionales: `LOGIN_MAX_INTENTOS` y `LOGIN_BLOQUEO_MINUTOS` en `settings.py`.
+- **Cuentas de personal:** cada creación, deshabilitación o activación queda registrada (quién, sobre qué cuenta, cuándo) y se consulta en solo lectura en el admin de Django (`/gestion-interna-muni/`, "Registro de cuentas de personal").
 - **Revisión medida:** el tiempo de revisión va desde "Iniciar revisión" (`en_revision`) hasta la decisión (admisible, no admisible o subsanación). Al decidir, el revisor ve cuánto tardó.
 
 ## Instalación local

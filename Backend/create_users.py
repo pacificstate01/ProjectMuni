@@ -24,7 +24,9 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'BackendMuni.settings')
 django.setup()
 
 from django.contrib.auth.password_validation import validate_password
-from users.models import CustomUser
+from django.db import transaction
+from users import auditoria
+from users.models import CustomUser, RegistroCuentaPersonal
 from users.serializers import _validate_rut_dv
 
 
@@ -63,18 +65,20 @@ def create_admin():
         password = secrets.token_urlsafe(16) + 'aA1@'  # always meets the password policy
     validate_password(password)
 
-    admin = CustomUser.objects.create_superuser(username=email, email=email, password=password)
-    if rut_completo:
-        admin.identification_type = 'rut'
-        admin.rut = rut
-        admin.rut_verificador = rut_dv
-        admin.rut_completo = rut_completo
-    admin.is_inspector = True
-    admin.can_create_admins = True
-    admin.must_change_password = True
-    admin.primer_nombre = 'Superadministrador'
-    admin.primer_apellido = ''
-    admin.save()
+    with transaction.atomic():
+        admin = CustomUser.objects.create_superuser(username=email, email=email, password=password)
+        if rut_completo:
+            admin.identification_type = 'rut'
+            admin.rut = rut
+            admin.rut_verificador = rut_dv
+            admin.rut_completo = rut_completo
+        admin.is_inspector = True
+        admin.can_create_admins = True
+        admin.must_change_password = True
+        admin.primer_nombre = 'Superadministrador'
+        admin.primer_apellido = ''
+        admin.save()
+        auditoria.registrar(RegistroCuentaPersonal.CREADA, admin, origen='create_users.py')
 
     print(f'✅ Superadministrador creado: {admin.email}')
     print('   El Inspector Jefe de la municipalidad se crea desde el panel, con esta cuenta.')
