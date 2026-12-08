@@ -8,8 +8,11 @@
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--color-blue-600); }
-  /* Password fields have their own eye button; hide Edge's built-in one so two don't show. */
-  input::-ms-reveal, input::-ms-clear { display: none; }
+  /* Password fields have their own eye button; hide the browser's built-in one so two
+     don't show. One rule per browser: an unknown selector would void the whole rule. */
+  input::-ms-reveal { display: none; }
+  input::-ms-clear { display: none; }
+  input::-moz-reveal { display: none; }
 }
 
 :root {
