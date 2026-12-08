@@ -12,10 +12,10 @@ export const Obligatorio = () => (
   </>
 );
 
-// Legend at the top of a form: a small red box only as wide as its text.
+// Legend at the top of a form: a small red box only as wide as its text, centered.
 // Screen readers already hear "obligatorio" on each field, so they skip it.
 export const LeyendaObligatorios = ({ className = "" }) => (
-  <p className={`w-fit text-sm text-gray-700 bg-red-50 border border-red-200 rounded-md px-3 py-1.5 ${className}`} aria-hidden="true">
+  <p className={`mx-auto w-fit text-sm text-gray-700 bg-red-50 border border-red-200 rounded-md px-4 py-2 ${className}`} aria-hidden="true">
     <span className="text-red-600 font-bold">*</span> Campo obligatorio
   </p>
 );
