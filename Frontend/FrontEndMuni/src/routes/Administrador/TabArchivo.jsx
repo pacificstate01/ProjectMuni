@@ -118,7 +118,7 @@ const TabArchivo = ({ adminUser, titulo = "Historial", modo = "concursos" }) => 
       setFiltroConcurso("");
       cargarConcursos();
     } catch (err) {
-      Swal.fire("Error", err.response?.data?.error || "No se pudo desarchivar el concurso.", "error");
+      Swal.fire({ title: "Error", text: err.response?.data?.error || "No se pudo desarchivar el concurso.", icon: "error" });
     }
   };
 
@@ -136,7 +136,7 @@ const TabArchivo = ({ adminUser, titulo = "Historial", modo = "concursos" }) => 
       Swal.fire("Desarchivada", "La postulación volvió a las vigentes.", "success");
       setRecarga((n) => n + 1);
     } catch (err) {
-      Swal.fire("Error", err.response?.data?.error || "No se pudo desarchivar la postulación.", "error");
+      Swal.fire({ title: "Error", text: err.response?.data?.error || "No se pudo desarchivar la postulación.", icon: "error" });
     }
   };
 

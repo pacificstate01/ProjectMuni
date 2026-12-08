@@ -113,7 +113,7 @@ export const anularConMotivo = async (Swal, adminAPI, postulacionId) => {
     await Swal.fire("Anulada", "La postulación fue anulada.", "success");
     return true;
   } catch (error) {
-    Swal.fire("Error", error.response?.data?.error || "No se pudo anular la postulación.", "error");
+    Swal.fire({ title: "Error", text: error.response?.data?.error || "No se pudo anular la postulación.", icon: "error" });
     return false;
   }
 };
