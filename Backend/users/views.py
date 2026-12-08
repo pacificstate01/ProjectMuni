@@ -3,7 +3,7 @@ from rest_framework.decorators import api_view, authentication_classes, permissi
 from rest_framework.response import Response
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.throttling import AnonRateThrottle
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import AuthenticationFailed, ValidationError
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.exceptions import TokenError
@@ -14,6 +14,7 @@ from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.contrib.auth import authenticate
+from . import bloqueo
 from .models import CustomUser
 from .serializers import UserRegistrationSerializer, UserSerializer, PasswordChangeSerializer  
 from django.contrib.auth.password_validation import validate_password
@@ -31,8 +32,23 @@ class PasswordResetRateThrottle(AnonRateThrottle):
 
 
 class ThrottledTokenObtainPairView(TokenObtainPairView):
-    """Applicant login, limited per IP against password guessing."""
+    """Applicant login, limited per IP and per account (bloqueo) against password guessing."""
     throttle_classes = [LoginRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        identificador = request.data.get('username', '')
+        espera = bloqueo.segundos_bloqueado(identificador)
+        if espera:
+            return bloqueo.respuesta_bloqueo(espera)
+        try:
+            response = super().post(request, *args, **kwargs)
+        except AuthenticationFailed:
+            # Wrong RUT or password: SimpleJWT raises it, DRF turns it into the 401
+            bloqueo.registrar_fallo(identificador)
+            raise
+        if response.status_code == status.HTTP_200_OK:
+            bloqueo.limpiar(identificador)
+        return response
 
 
 def _jefes_activos():
@@ -486,6 +502,12 @@ def admin_login(request):
     rut = request.data.get('rut', '').strip()
     password = request.data.get('password')
 
+    # Locked after repeated failures with this account, even for the right password
+    identificador = email or rut
+    espera = bloqueo.segundos_bloqueado(identificador)
+    if espera:
+        return bloqueo.respuesta_bloqueo(espera)
+
     user = None
     if email:
         user = CustomUser.objects.filter(email__iexact=email).first()
@@ -496,12 +518,14 @@ def admin_login(request):
     if user is None or not user.is_inspector:
         # Dummy check so response time is constant whether user exists or not
         hashers_check_password(password or '', make_password('dummy-constant-salt'))
+        bloqueo.registrar_fallo(identificador)
         return Response(
             {'error': 'Credenciales inválidas o la cuenta no es de un funcionario.'},
             status=status.HTTP_401_UNAUTHORIZED
         )
 
     if user.check_password(password):
+        bloqueo.limpiar(identificador)
         # Only reveal that the account is disabled once the password is proven correct
         if not user.is_active:
             return Response(
@@ -527,6 +551,7 @@ def admin_login(request):
             'access': str(refresh.access_token),
         })
 
+    bloqueo.registrar_fallo(identificador)
     return Response(
         {'error': 'Credenciales inválidas o la cuenta no es de un funcionario.'},
         status=status.HTTP_401_UNAUTHORIZED

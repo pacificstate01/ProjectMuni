@@ -1,4 +1,6 @@
 import re
+import time
+from unittest import mock
 
 from django.core import mail
 from django.core.cache import cache
@@ -174,12 +176,93 @@ class SesionesYRecuperacionTestCase(TestCase):
                 self.assertNotIn('token', str(r.data).lower())
 
     def test_login_limitado_por_intentos(self):
-        respuestas = [self._login('incorrecta') for _ in range(11)]
+        # A different account each time: this is the per-IP limit, not the per-account lock
+        respuestas = [self.client.post('/api/auth/token/', {'username': f'1000000{i:02d}', 'password': 'x'}, format='json')
+                      for i in range(11)]
         self.assertEqual([r.status_code for r in respuestas[:10]], [401] * 10)
         self.assertEqual(respuestas[10].status_code, 429)
         # Spanish message: DRF's translation says "regulada (throttled)"
         self.assertRegex(str(respuestas[10].data['detail']),
                          r'^Demasiadas solicitudes\. Intente nuevamente en \d+ (segundos?|minutos?)\.$')
+
+class BloqueoPorCuentaTestCase(TestCase):
+    """After 5 failed logins with an account, it is locked 15 minutes, from any IP and even with the right password."""
+
+    CLAVE = 'Clave-Segura-2026'
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        CustomUser.objects.create_user(username='123456785', email='vecino@example.com', password=self.CLAVE)
+        CustomUser.objects.create_user(username='jefe@muni.cl', email='jefe@muni.cl', password=self.CLAVE,
+                                       is_inspector=True, rut_completo='99999999K')
+        self.ip = 0
+
+    def _otra_ip(self):
+        # Each attempt from another IP: the per-IP limit never kicks in
+        self.ip += 1
+        return {'HTTP_X_FORWARDED_FOR': f'10.0.0.{self.ip}'}
+
+    def postulante(self, password, username='123456785'):
+        return self.client.post('/api/auth/token/', {'username': username, 'password': password},
+                                format='json', **self._otra_ip())
+
+    def funcionario(self, password, **identificador):
+        return self.client.post('/api/auth/admin/login/', {**identificador, 'password': password},
+                                format='json', **self._otra_ip())
+
+    def test_cinco_fallos_bloquean_aunque_la_clave_sea_correcta(self):
+        self.assertEqual([self.postulante('mala').status_code for _ in range(5)], [401] * 5)
+        r = self.postulante(self.CLAVE)
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(r.data['detail'], 'Demasiados intentos fallidos con esta cuenta. Intente nuevamente en 15 minutos.')
+        self.assertEqual(r['Retry-After'], '900')
+        self.assertNotIn('access', r.data)
+
+    def test_un_ingreso_correcto_reinicia_la_cuenta(self):
+        for _ in range(4):
+            self.postulante('mala')
+        self.assertEqual(self.postulante(self.CLAVE).status_code, 200)
+        for _ in range(4):
+            self.postulante('mala')
+        self.assertEqual(self.postulante(self.CLAVE).status_code, 200)
+
+    def test_el_bloqueo_vence(self):
+        for _ in range(5):
+            self.postulante('mala')
+        ahora = time.time()
+        with mock.patch('users.bloqueo.time.time', return_value=ahora + 14 * 60):
+            self.assertEqual(self.postulante(self.CLAVE).status_code, 429)
+        with mock.patch('users.bloqueo.time.time', return_value=ahora + 15 * 60 + 1):
+            self.assertEqual(self.postulante(self.CLAVE).status_code, 200)
+
+    def test_solo_se_bloquea_la_cuenta_atacada(self):
+        CustomUser.objects.create_user(username='111111111', email='otra@example.com', password=self.CLAVE)
+        for _ in range(5):
+            self.postulante('mala')
+        self.assertEqual(self.postulante(self.CLAVE, username='111111111').status_code, 200)
+
+    def test_una_cuenta_inexistente_responde_igual(self):
+        # Same answers as a real account: the lock doesn't reveal which accounts exist
+        inexistente = [self.postulante('mala', username='222222222').status_code for _ in range(6)]
+        existente = [self.postulante('mala').status_code for _ in range(6)]
+        self.assertEqual(inexistente, existente)
+        self.assertEqual(existente, [401] * 5 + [429])
+
+    def test_funcionario_por_correo_sin_importar_mayusculas(self):
+        for correo in ('jefe@muni.cl', 'JEFE@muni.cl', ' Jefe@Muni.cl ', 'jefe@MUNI.CL', 'jefe@muni.cl'):
+            self.assertEqual(self.funcionario('mala', email=correo).status_code, 401)
+        r = self.funcionario(self.CLAVE, email='jefe@muni.cl')
+        self.assertEqual(r.status_code, 429)
+        self.assertIn('15 minutos', r.data['error'])
+
+    def test_funcionario_por_rut(self):
+        for _ in range(5):
+            self.funcionario('mala', rut='99999999K')
+        self.assertEqual(self.funcionario(self.CLAVE, rut='99999999k').status_code, 429)
+        # The lock is per identifier as typed: the email login of the same account still works
+        self.assertEqual(self.funcionario(self.CLAVE, email='jefe@muni.cl').status_code, 200)
+
 
 class RegistroPostulanteTestCase(TestCase):
     """Sign-up: Spanish messages under each field, and RUT / passport / email never repeated."""
