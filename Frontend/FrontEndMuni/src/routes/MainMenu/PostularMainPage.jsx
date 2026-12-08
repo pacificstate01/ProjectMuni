@@ -138,7 +138,7 @@ const PostularMainPage = () => {
         navigate('/postulaciones');
       } catch (error) {
         console.error('Error submitting:', error);
-        Swal.fire('Error', error.response?.data?.error || 'Hubo un error al enviar la postulación.', 'error');
+        Swal.fire({ title: 'Error', text: error.response?.data?.error || 'Hubo un error al enviar la postulación.', icon: 'error' });
       } finally {
         setEnviando(false);
       }
@@ -173,7 +173,7 @@ const PostularMainPage = () => {
       const draftId = formType === "2A" ? formsStatus.form2A.draftId : formsStatus.form2B.draftId;
       handleContinueDraft(formType, draftId);
     } catch (err) {
-      Swal.fire("No se pudo abrir el formulario", err.response?.data?.error || "Intente nuevamente.", "error");
+      Swal.fire({ title: "No se pudo abrir el formulario", text: err.response?.data?.error || "Intente nuevamente.", icon: "error" });
     }
   };
 

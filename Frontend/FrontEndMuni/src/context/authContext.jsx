@@ -39,7 +39,8 @@ export const AuthProvider = ({ children }) => {
         errorMessage = "RUT o contraseña incorrectos.";
       }
       if (error.response?.status === 429) {
-        errorMessage = "Demasiados intentos de inicio de sesión. Espere un minuto e intente nuevamente.";
+        // The server says how long to wait: a minute (per IP) or longer (account locked)
+        errorMessage = error.response.data?.detail || "Demasiados intentos de inicio de sesión. Intente nuevamente más tarde.";
       }
       return { success: false, error: errorMessage };
     }

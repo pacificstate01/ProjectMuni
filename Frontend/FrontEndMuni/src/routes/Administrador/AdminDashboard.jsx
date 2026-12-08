@@ -186,9 +186,9 @@ const AdminDashboard = () => {
     try {
       await adminAPI.archivarConcurso(concurso.id);
       setConcursos((lista) => lista.filter((c) => c.id !== concurso.id));
-      Swal.fire('Archivado', `El concurso quedó en el Historial ${concurso.anio}.`, 'success');
+      Swal.fire({ title: 'Archivado', text: `El concurso quedó en el Historial ${concurso.anio}.`, icon: 'success' });
     } catch (error) {
-      Swal.fire('No se pudo archivar', error.response?.data?.error || 'Intente nuevamente.', 'error');
+      Swal.fire({ title: 'No se pudo archivar', text: error.response?.data?.error || 'Intente nuevamente.', icon: 'error' });
     }
   };
 
@@ -209,7 +209,7 @@ const AdminDashboard = () => {
       Swal.fire('Archivada', 'La postulación pasó al Historial.', 'success');
       cargarPostulaciones();
     } catch (error) {
-      Swal.fire('No se pudo archivar', error.response?.data?.error || 'Intente nuevamente.', 'error');
+      Swal.fire({ title: 'No se pudo archivar', text: error.response?.data?.error || 'Intente nuevamente.', icon: 'error' });
     }
   };
 
@@ -257,7 +257,7 @@ const AdminDashboard = () => {
         recargarConcursos();
       } catch (error) {
         console.error("Error closing concurso:", error);
-        Swal.fire('Error', error.response?.data?.message || 'No se pudo cerrar el concurso.', 'error');
+        Swal.fire({ title: 'Error', text: error.response?.data?.message || 'No se pudo cerrar el concurso.', icon: 'error' });
       }
     }
   };
@@ -302,10 +302,10 @@ const AdminDashboard = () => {
               : insp
           )
         );
-        Swal.fire('Listo', `Cuenta ${action === 'activar' ? 'activada' : 'deshabilitada'} correctamente.`, 'success');
+        Swal.fire({ title: 'Listo', text: `Cuenta ${action === 'activar' ? 'activada' : 'deshabilitada'} correctamente.`, icon: 'success' });
       } catch (error) {
         console.error("Error toggling inspector status:", error);
-        Swal.fire('Error', error.response?.data?.error || 'Error al cambiar el estado de la cuenta.', 'error');
+        Swal.fire({ title: 'Error', text: error.response?.data?.error || 'Error al cambiar el estado de la cuenta.', icon: 'error' });
       }
     }
   };

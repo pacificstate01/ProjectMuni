@@ -47,3 +47,35 @@ class CustomUser(AbstractUser):
         # How Django names it in its own messages ("Ya existe usuario con este ...")
         verbose_name = 'usuario'
         verbose_name_plural = 'usuarios'
+
+class RegistroCuentaPersonal(models.Model):
+    """
+    Audit trail of the staff accounts: who created, disabled or enabled each
+    one, and when. Append-only (users.auditoria writes it, in the same
+    transaction as the change). Names are copied as text, so a row still says
+    who it was if an account is deleted later.
+    """
+    CREADA = 'creada'
+    DESHABILITADA = 'deshabilitada'
+    ACTIVADA = 'activada'
+    ACCIONES = [(CREADA, 'Creada'), (DESHABILITADA, 'Deshabilitada'), (ACTIVADA, 'Activada')]
+
+    fecha = models.DateTimeField(auto_now_add=True, db_index=True)
+    accion = models.CharField(max_length=20, choices=ACCIONES)
+    # Who did it; empty for a server command (create_users.py)
+    actor = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name='acciones_sobre_cuentas')
+    actor_descripcion = models.CharField(max_length=255)
+    cuenta = models.ForeignKey(CustomUser, on_delete=models.SET_NULL, null=True, blank=True,
+                               related_name='registro_de_cuenta')
+    cuenta_descripcion = models.CharField(max_length=255)
+    rol = models.CharField(max_length=30)  # the account's role at that moment
+
+    class Meta:
+        db_table = 'registro_cuenta_personal'
+        ordering = ['-fecha', '-id']
+        verbose_name = 'registro de cuenta de personal'
+        verbose_name_plural = 'registro de cuentas de personal'
+
+    def __str__(self):
+        return f'{self.fecha:%d-%m-%Y %H:%M} {self.actor_descripcion}: {self.accion} {self.cuenta_descripcion}'

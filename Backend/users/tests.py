@@ -1,11 +1,19 @@
 import re
+import secrets
+import time
+from unittest import mock
 
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from .models import CustomUser
+from .models import CustomUser, RegistroCuentaPersonal
+
+
+def clave_de_prueba():
+    """A password made at run time that meets the policy: no password is written in the code."""
+    return secrets.token_urlsafe(12) + 'aA1@'
 
 
 class SesionesYRecuperacionTestCase(TestCase):
@@ -174,12 +182,175 @@ class SesionesYRecuperacionTestCase(TestCase):
                 self.assertNotIn('token', str(r.data).lower())
 
     def test_login_limitado_por_intentos(self):
-        respuestas = [self._login('incorrecta') for _ in range(11)]
+        # A different account each time: this is the per-IP limit, not the per-account lock
+        respuestas = [self.client.post('/api/auth/token/', {'username': f'1000000{i:02d}', 'password': 'x'}, format='json')
+                      for i in range(11)]
         self.assertEqual([r.status_code for r in respuestas[:10]], [401] * 10)
         self.assertEqual(respuestas[10].status_code, 429)
         # Spanish message: DRF's translation says "regulada (throttled)"
         self.assertRegex(str(respuestas[10].data['detail']),
                          r'^Demasiadas solicitudes\. Intente nuevamente en \d+ (segundos?|minutos?)\.$')
+
+class BloqueoPorCuentaTestCase(TestCase):
+    """After 5 failed logins with an account, it is locked 15 minutes, from any IP and even with the right password."""
+
+    CLAVE = clave_de_prueba()
+
+    def setUp(self):
+        cache.clear()
+        self.client = APIClient()
+        CustomUser.objects.create_user(username='123456785', email='vecino@example.com', password=self.CLAVE)
+        CustomUser.objects.create_user(username='jefe@muni.cl', email='jefe@muni.cl', password=self.CLAVE,
+                                       is_inspector=True, rut_completo='99999999K')
+        self.ip = 0
+
+    def _otra_ip(self):
+        # Each attempt from another IP: the per-IP limit never kicks in
+        self.ip += 1
+        return {'HTTP_X_FORWARDED_FOR': f'10.0.0.{self.ip}'}
+
+    def postulante(self, password, username='123456785'):
+        return self.client.post('/api/auth/token/', {'username': username, 'password': password},
+                                format='json', **self._otra_ip())
+
+    def funcionario(self, password, **identificador):
+        return self.client.post('/api/auth/admin/login/', {**identificador, 'password': password},
+                                format='json', **self._otra_ip())
+
+    def test_cinco_fallos_bloquean_aunque_la_clave_sea_correcta(self):
+        self.assertEqual([self.postulante('mala').status_code for _ in range(5)], [401] * 5)
+        r = self.postulante(self.CLAVE)
+        self.assertEqual(r.status_code, 429)
+        self.assertEqual(r.data['detail'], 'Demasiados intentos fallidos con esta cuenta. Intente nuevamente en 15 minutos.')
+        self.assertEqual(r['Retry-After'], '900')
+        self.assertNotIn('access', r.data)
+
+    def test_un_ingreso_correcto_reinicia_la_cuenta(self):
+        for _ in range(4):
+            self.postulante('mala')
+        self.assertEqual(self.postulante(self.CLAVE).status_code, 200)
+        for _ in range(4):
+            self.postulante('mala')
+        self.assertEqual(self.postulante(self.CLAVE).status_code, 200)
+
+    def test_el_bloqueo_vence(self):
+        for _ in range(5):
+            self.postulante('mala')
+        ahora = time.time()
+        with mock.patch('users.bloqueo.time.time', return_value=ahora + 14 * 60):
+            self.assertEqual(self.postulante(self.CLAVE).status_code, 429)
+        with mock.patch('users.bloqueo.time.time', return_value=ahora + 15 * 60 + 1):
+            self.assertEqual(self.postulante(self.CLAVE).status_code, 200)
+
+    def test_solo_se_bloquea_la_cuenta_atacada(self):
+        CustomUser.objects.create_user(username='111111111', email='otra@example.com', password=self.CLAVE)
+        for _ in range(5):
+            self.postulante('mala')
+        self.assertEqual(self.postulante(self.CLAVE, username='111111111').status_code, 200)
+
+    def test_una_cuenta_inexistente_responde_igual(self):
+        # Same answers as a real account: the lock doesn't reveal which accounts exist
+        inexistente = [self.postulante('mala', username='222222222').status_code for _ in range(6)]
+        existente = [self.postulante('mala').status_code for _ in range(6)]
+        self.assertEqual(inexistente, existente)
+        self.assertEqual(existente, [401] * 5 + [429])
+
+    def test_funcionario_por_correo_sin_importar_mayusculas(self):
+        for correo in ('jefe@muni.cl', 'JEFE@muni.cl', ' Jefe@Muni.cl ', 'jefe@MUNI.CL', 'jefe@muni.cl'):
+            self.assertEqual(self.funcionario('mala', email=correo).status_code, 401)
+        r = self.funcionario(self.CLAVE, email='jefe@muni.cl')
+        self.assertEqual(r.status_code, 429)
+        self.assertIn('15 minutos', r.data['error'])
+
+    def test_funcionario_por_rut(self):
+        for _ in range(5):
+            self.funcionario('mala', rut='99999999K')
+        self.assertEqual(self.funcionario(self.CLAVE, rut='99999999k').status_code, 429)
+        # The lock is per identifier as typed: the email login of the same account still works
+        self.assertEqual(self.funcionario(self.CLAVE, email='jefe@muni.cl').status_code, 200)
+
+
+class AuditoriaCuentasPersonalTestCase(TestCase):
+    """Every creation, disabling and enabling of a staff account leaves a row: who, which account, when."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.jefe = CustomUser.objects.create_user(
+            username='jefe@muni.cl', email='jefe@muni.cl', password='x', primer_nombre='Patricio',
+            primer_apellido='Vega', is_inspector=True, can_create_admins=True)
+
+    def filas(self):
+        return list(RegistroCuentaPersonal.objects.order_by('id').values_list(
+            'accion', 'cuenta_descripcion', 'rol', 'actor_descripcion'))
+
+    def crear_revisor(self):
+        return self.client.post('/api/auth/inspectors/create/', {
+            'email': 'camila@muni.cl', 'password': clave_de_prueba(), 'rut': '22222222', 'rut_verificador': '2',
+            'primer_nombre': 'Camila', 'primer_apellido': 'Rojas'}, format='json')
+
+    def test_crear_deshabilitar_y_activar_desde_el_panel(self):
+        self.client.force_authenticate(self.jefe)
+        self.assertEqual(self.crear_revisor().status_code, 201)
+        revisor = CustomUser.objects.get(email='camila@muni.cl')
+        alternar = f'/api/auth/inspectors/{revisor.id}/toggle-status/'
+        self.assertEqual(self.client.patch(alternar).status_code, 200)
+        self.assertEqual(self.client.patch(alternar).status_code, 200)
+
+        jefe = 'Patricio Vega (jefe@muni.cl) [Inspector Jefe]'
+        self.assertEqual(self.filas(), [
+            ('creada', 'Camila Rojas (camila@muni.cl)', 'Revisor', jefe),
+            ('deshabilitada', 'Camila Rojas (camila@muni.cl)', 'Revisor', jefe),
+            ('activada', 'Camila Rojas (camila@muni.cl)', 'Revisor', jefe),
+        ])
+        fila = RegistroCuentaPersonal.objects.first()
+        self.assertEqual((fila.actor, fila.cuenta), (self.jefe, revisor))
+
+    def test_un_intento_rechazado_no_deja_registro(self):
+        revisor = CustomUser.objects.create_user(username='r@muni.cl', email='r@muni.cl', password='x', is_inspector=True)
+        self.client.force_authenticate(revisor)
+        self.assertEqual(self.crear_revisor().status_code, 403)
+        self.assertEqual(self.client.patch(f'/api/auth/inspectors/{self.jefe.id}/toggle-status/').status_code, 403)
+        self.assertEqual(self.filas(), [])
+
+    def test_el_registro_sobrevive_al_borrar_las_cuentas(self):
+        self.client.force_authenticate(self.jefe)
+        self.crear_revisor()
+        CustomUser.objects.filter(email='camila@muni.cl').delete()
+        self.jefe.delete()
+        fila = RegistroCuentaPersonal.objects.get()
+        self.assertEqual((fila.actor, fila.cuenta), (None, None))
+        self.assertEqual(fila.cuenta_descripcion, 'Camila Rojas (camila@muni.cl)')
+        self.assertIn('jefe@muni.cl', fila.actor_descripcion)
+
+    def test_cambio_desde_el_admin_de_django(self):
+        from django.contrib.admin.sites import site
+        from django.test import RequestFactory
+        superadmin = CustomUser.objects.create_superuser(username='su@muni.cl', email='su@muni.cl', password='x')
+        request = RequestFactory().post('/')
+        request.user = superadmin
+        modelo_admin = site._registry[CustomUser]
+
+        self.jefe.is_active = False
+        modelo_admin.save_model(request, self.jefe, mock.Mock(changed_data=['is_active']), change=True)
+        self.jefe.primer_nombre = 'Pato'  # another field: no row
+        modelo_admin.save_model(request, self.jefe, mock.Mock(changed_data=['primer_nombre']), change=True)
+
+        self.assertEqual(self.filas(), [('deshabilitada', 'Patricio Vega (jefe@muni.cl)', 'Inspector Jefe',
+                                         'su@muni.cl [Superadministrador]')])
+        self.assertFalse(CustomUser.objects.get(pk=self.jefe.pk).is_active)
+
+    def test_el_registro_no_se_edita_en_el_admin(self):
+        superadmin = CustomUser.objects.create_superuser(username='su@muni.cl', email='su@muni.cl', password='x')
+        self.client.force_login(superadmin)
+        self.client.force_authenticate(self.jefe)
+        self.crear_revisor()
+        fila = RegistroCuentaPersonal.objects.get()
+        base = '/gestion-interna-muni/users/registrocuentapersonal/'
+        self.assertEqual(self.client.get(base).status_code, 200)
+        self.assertEqual(self.client.get(f'{base}add/').status_code, 403)
+        self.assertEqual(self.client.post(f'{base}{fila.id}/delete/', {'post': 'yes'}).status_code, 403)
+        self.assertTrue(RegistroCuentaPersonal.objects.filter(pk=fila.pk).exists())
+
 
 class RegistroPostulanteTestCase(TestCase):
     """Sign-up: Spanish messages under each field, and RUT / passport / email never repeated."""

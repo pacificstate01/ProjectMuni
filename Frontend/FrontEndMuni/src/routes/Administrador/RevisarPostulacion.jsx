@@ -207,8 +207,11 @@ const RevisarPostulacion = () => {
       await adminAPI.evaluatePostulacion(id, { accion: ACCIONES.INICIAR_REVISION });
     } catch (error) {
       // Another reviewer started it first: the reload shows who has it
-      await Swal.fire("No se pudo iniciar la revisión",
-        error.response?.data?.error || "Otra persona ya comenzó a revisar esta postulación.", "warning");
+      await Swal.fire({
+        title: "No se pudo iniciar la revisión",
+        text: error.response?.data?.error || "Otra persona ya comenzó a revisar esta postulación.",
+        icon: "warning",
+      });
     }
     loadData();
   };

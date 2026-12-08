@@ -203,6 +203,19 @@ Registro congelado de lo enviado en cada envío; su SHA-256 es el código de ver
 | `creado` | DateTimeField | no |  | auto_now_add; blank |
 - **Única** `comprobante_unico_por_envio`: (`postulacion`, `numero_envio`).
 
+### A.10 `users.RegistroCuentaPersonal` (tabla `registro_cuenta_personal`, migración users 0007)
+Auditoría de las cuentas de personal: quién creó, deshabilitó o activó cada una, y cuándo. Solo se agregan filas.
+| Campo | Tipo | Nulo | Default | Restricciones / notas |
+|---|---|---|---|---|
+| `id` | BigAutoField | no |  | PK |
+| `fecha` | DateTimeField | no |  | auto_now_add; índice |
+| `accion` | CharField(20) | no |  | `creada`, `deshabilitada` o `activada` |
+| `actor` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL; vacío para un comando del servidor (`create_users.py`) |
+| `actor_descripcion` | CharField(255) | no |  | "Nombre (correo) [rol]" o el comando, copiado como texto |
+| `cuenta` | ForeignKey | sí |  | → CustomUser on_delete=SET_NULL |
+| `cuenta_descripcion` | CharField(255) | no |  | "Nombre (correo)", copiado como texto |
+| `rol` | CharField(30) | no |  | Rol de la cuenta en ese momento |
+
 ### Notas
 
 - `CustomUser` es el modelo de usuario. No cambió en esta rama; se incluye porque aparece en todas las relaciones.
@@ -232,6 +245,8 @@ Registro congelado de lo enviado en cada envío; su SHA-256 es el código de ver
 | NotificacionCorreo | HistorialEstado (el cambio que lo generó) | N : 0..1 | `historial` | CASCADE |
 | ComprobanteEnvio | Postulacion | N : 1 (uno por envío) | `postulacion` | PROTECT |
 | ComprobanteEnvio | HistorialEstado (el envío) | 0..1 : 1 | `historial` (OneToOne) | CASCADE |
+| RegistroCuentaPersonal | CustomUser (quién lo hizo) | N : 0..1 (`NULL` = comando) | `actor` | SET_NULL |
+| RegistroCuentaPersonal | CustomUser (la cuenta) | N : 0..1 | `cuenta` | SET_NULL |
 
 ```mermaid
 erDiagram
@@ -248,6 +263,7 @@ erDiagram
     Postulacion ||--o{ NotificacionCorreo : "correos"
     HistorialEstado ||--o| ComprobanteEnvio : "envío"
     Postulacion ||--o{ ComprobanteEnvio : "comprobantes"
+    CustomUser |o--o{ RegistroCuentaPersonal : "actor / cuenta"
 ```
 
 Correos y comprobantes se borran en cascada con su fila de historial, para que `seed_test_data --clear` (que borra el historial de los datos de prueba) siga funcionando. En la aplicación nunca se borra un historial, y la FK del comprobante a la postulación es `PROTECT`, como la del historial.
@@ -727,3 +743,17 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 - Un enlace de un correo abierto sin sesión vuelve a su página después de iniciar sesión.
 
 **Fuera de alcance:** el correo de recuperación de contraseña se sigue enviando dentro de la petición. Su enlace lleva un token válido por dos horas, que no debe quedar guardado en una tabla ni en los respaldos.
+
+## O. Seguridad: diálogos, bloqueo de inicio de sesión y auditoría de cuentas
+
+**Mensajes de la API como texto.** `Swal.fire(título, html, icono)` interpreta el segundo argumento como HTML. Los diálogos que mostraban un error de la API (o un dato del concurso) usan ahora `Swal.fire({ title, text, icon })`. La regla `no-restricted-syntax` de `eslint.config.js` rechaza un segundo argumento que no sea un texto fijo.
+
+**Bloqueo por cuenta** (`users/bloqueo.py`).
+- Se suma al límite por IP (10 por minuto): tras `LOGIN_MAX_INTENTOS` (5) fallos con un mismo RUT o correo en `LOGIN_BLOQUEO_MINUTOS` (15), ese identificador queda bloqueado 15 minutos desde cualquier IP, aunque la contraseña sea correcta. Responde 429 con `Retry-After`.
+- Un ingreso correcto borra el conteo. Un identificador inexistente se cuenta y se bloquea igual, para no revelar qué cuentas existen.
+- Los conteos viven en la caché compartida (base de datos), la misma para todos los workers.
+- Aplica al login de postulantes (`/api/auth/token/`) y al de funcionarios (`/api/auth/admin/login/`).
+
+**Auditoría de cuentas de personal** (`users/auditoria.py`, tabla A.10).
+- Registra la creación (panel y `create_users.py`) y cada vez que se deshabilita o activa una cuenta (panel y admin de Django), en la misma transacción que el cambio.
+- Se consulta en el admin de Django (`/gestion-interna-muni/`, "Registro de cuentas de personal"), en solo lectura: no se pueden agregar, editar ni borrar filas.
