@@ -9,7 +9,7 @@ from datetime import timedelta
 from django.http import HttpResponse
 from django.utils import timezone
 from django.db import models
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, F, OuterRef, Q
 from django.db.models.functions import TruncMonth
 from django.contrib.auth import get_user_model
 
@@ -19,10 +19,34 @@ from rest_framework.response import Response
 
 from .models import Concurso, HistorialEstado, Postulacion
 from . import estados
+from .rut import formatear_rut
 from subvencion.models import Form2ASubmission, Form2BSubmission
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+MESES = ('Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic')
+
+# Postulaciones that reached the municipality and weren't annulled: the "Total recibidas" of the panel
+RECIBIDAS = (estados.ENVIADA, estados.EN_REVISION, estados.REQUIERE_SUBSANACION,
+             estados.ADMISIBLE, estados.NO_ADMISIBLE)
+
+
+def _mes_anio(fecha):
+    """'Dic 2026' (strftime('%b') would give the English 'Dec')."""
+    return f'{MESES[fecha.month - 1]} {fecha.year}'
+
+
+def _fecha_hora(valor):
+    """A stored datetime in Chile's time, as the screens show it: 'dd-mm-aaaa HH:MM'."""
+    return timezone.localtime(valor).strftime('%d-%m-%Y %H:%M') if valor else ''
+
+
+def _con_vencidas(queryset):
+    """Annotates _vencida_por_plazo, so etiqueta_estado costs no query per row."""
+    return queryset.annotate(_vencida_por_plazo=Exists(HistorialEstado.objects.filter(
+        postulacion=OuterRef('pk'), estado_nuevo=estados.NO_ADMISIBLE,
+        origen=estados.ORIGEN_SISTEMA_VENCIMIENTO)))
 
 
 NO_AUTORIZADO = {'error': 'La analítica solo está disponible para el Inspector Jefe y el superadministrador.'}
@@ -156,16 +180,31 @@ def analytics_dashboard(request):
     # Percentages for all states
     def pct(n): return round((n / total_postulaciones * 100), 1) if total_postulaciones > 0 else 0
 
+    # The admissibility rates are "of the total evaluated", as the panel says: only
+    # postulaciones with a verdict count (drafts or ones still under review don't)
+    evaluadas = admisibles + no_admisibles
+    def pct_evaluadas(n): return round(n / evaluadas * 100, 1) if evaluadas else 0
+
+    # Received postulaciones that needed corrections at least once (subsanación),
+    # also those already corrected: the "Índice de errores"
+    recibidas = base_qs.filter(estado__in=RECIBIDAS)
+    con_subsanacion = recibidas.filter(Exists(HistorialEstado.objects.filter(
+        postulacion=OuterRef('pk'), estado_nuevo=estados.REQUIERE_SUBSANACION))).count()
+    total_recibidas = recibidas.count()
+
     return Response({
         'total_postulaciones': total_postulaciones,
+        'total_recibidas': total_recibidas,
         'admisibles': admisibles,
         'no_admisibles': no_admisibles,
         'enviadas_pendientes': enviadas,
         'requiere_subsanacion': requiere_subsanacion,
         'borrador': borrador,
         'en_revision': en_revision,
-        'tasa_admisibilidad': pct(admisibles),
-        'tasa_no_admisibilidad': pct(no_admisibles),
+        'con_subsanacion': con_subsanacion,
+        'tasa_errores': round(con_subsanacion / total_recibidas * 100, 1) if total_recibidas else 0,
+        'tasa_admisibilidad': pct_evaluadas(admisibles),
+        'tasa_no_admisibilidad': pct_evaluadas(no_admisibles),
         'tasa_enviadas': pct(enviadas),
         'tasa_subsanacion': pct(requiere_subsanacion),
         'tasa_borrador': pct(borrador),
@@ -273,13 +312,55 @@ def timeline(request):
     result = [
         {
             'month': item['month'].strftime('%Y-%m'),
-            'month_label': item['month'].strftime('%b %Y'),
+            'month_label': _mes_anio(item['month']),
             'count': item['count']
         }
         for item in monthly_data
     ]
 
     return Response(result)
+
+
+LIMITE_DETALLE = 500
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def postulaciones_del_grafico(request):
+    """
+    The postulaciones behind a slice of the "Distribución de estados" chart:
+    ?estado= plus the same filters as every other chart (concurso, years,
+    fecha_desde / fecha_hasta, all by creation date), so the list has exactly
+    the postulaciones the slice counted. At most LIMITE_DETALLE rows; `total`
+    says how many there are.
+    """
+    if not _puede_ver_analitica(request.user):
+        return Response(NO_AUTORIZADO, status=403)
+    qs = _filter_postulaciones(Postulacion.objects.select_related('usuario', 'concurso'), request)
+    estado = request.query_params.get('estado')
+    if estado:
+        qs = qs.filter(estado=estado)
+    qs = _con_vencidas(qs).order_by(F('fecha_envio').desc(nulls_last=True), '-fecha_creacion', '-id')
+    total = qs.count()
+    filas = [{
+        'id': p.id,
+        'codigo_folio': p.codigo_folio,
+        'estado': p.estado,
+        'estado_label': p.etiqueta_estado,
+        'concurso_nombre': p.concurso.nombre,
+        'nombre_institucion': p.nombre_institucion,
+        'rut_institucion': formatear_rut(p.rut_institucion),
+        'usuario_nombre': _nombre_usuario(p.usuario),
+        'fecha_envio': p.fecha_envio,
+        'fecha_creacion': p.fecha_creacion,
+    } for p in qs[:LIMITE_DETALLE]]
+    return Response({'total': total, 'limite': LIMITE_DETALLE, 'resultados': filas})
+
+
+def _nombre_usuario(usuario):
+    if usuario is None:
+        return ''
+    return f"{usuario.primer_nombre or ''} {usuario.primer_apellido or ''}".strip() or usuario.razon_social or usuario.email
 
 
 @api_view(['GET'])
@@ -388,11 +469,13 @@ def export_csv(request):
 
     # Same filters as the dashboard, so the file matches what is on screen
     queryset = _filter_postulaciones(Postulacion.objects.select_related('usuario', 'concurso'), request)
-    queryset = queryset.order_by('-fecha_creacion')
+    queryset = _con_vencidas(queryset).order_by('-fecha_creacion')
 
-    # Build CSV response
-    response = HttpResponse(content_type='text/csv')
+    # Build CSV response. The BOM tells Excel it's UTF-8 (without it "Institución"
+    # opens as "InstituciÃ³n"); dates in Chile's time, as on screen.
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="postulaciones_export.csv"'
+    response.write('﻿')
 
     writer = csv.writer(response)
     writer.writerow([
@@ -403,27 +486,21 @@ def export_csv(request):
     ])
 
     for p in queryset:
-        nombre = ''
-        if p.usuario:
-            nombre = f"{p.usuario.primer_nombre or ''} {p.usuario.primer_apellido or ''}".strip()
-            if not nombre:
-                nombre = p.usuario.email
-
         writer.writerow([_celda(v) for v in [
             p.id,
             p.codigo_folio or '',
             p.concurso.nombre if p.concurso else '',
             p.usuario.email if p.usuario else '',
-            nombre,
+            _nombre_usuario(p.usuario),
             p.nombre_institucion,
-            p.rut_institucion,
+            formatear_rut(p.rut_institucion),
             p.titulo_proyecto,
             p.monto_solicitado if p.monto_solicitado is not None else '',
-            p.get_estado_display() if hasattr(p, 'get_estado_display') else p.estado,
+            p.etiqueta_estado,
             'Sí' if p.form2a_completado else 'No',
             'Sí' if p.form2b_completado else 'No',
-            p.fecha_creacion.strftime('%Y-%m-%d %H:%M') if p.fecha_creacion else '',
-            p.fecha_envio.strftime('%Y-%m-%d %H:%M') if p.fecha_envio else '',
+            _fecha_hora(p.fecha_creacion),
+            _fecha_hora(p.fecha_envio),
             p.comentarios_admin or ''
         ]])
 
@@ -449,7 +526,7 @@ def export_excel(request):
 
     # Same filters as the dashboard, so the file matches what is on screen
     queryset = _filter_postulaciones(Postulacion.objects.select_related('usuario', 'concurso'), request)
-    queryset = queryset.order_by('-fecha_creacion')
+    queryset = _con_vencidas(queryset).order_by('-fecha_creacion')
 
     # Create workbook
     wb = Workbook()
@@ -481,31 +558,31 @@ def export_excel(request):
         cell.alignment = header_alignment
         cell.border = thin_border
 
-    # Data rows
+    # Data rows. Dates are real Excel dates in Chile's time (they sort and filter),
+    # shown as on screen: dd-mm-aaaa hh:mm
     data_alignment = Alignment(vertical='center', wrap_text=True)
-    for row_num, p in enumerate(queryset, 2):
-        nombre = ''
-        if p.usuario:
-            nombre = f"{p.usuario.primer_nombre or ''} {p.usuario.primer_apellido or ''}".strip()
-            if not nombre:
-                nombre = p.usuario.email
+    columnas_fecha = {headers.index('Fecha Creación') + 1, headers.index('Fecha Envío') + 1}
 
+    def _fecha_excel(valor):
+        return timezone.localtime(valor).replace(tzinfo=None) if valor else ''
+
+    for row_num, p in enumerate(queryset, 2):
         row_data = [
             p.id,
             getattr(p, 'codigo_folio', '') or '',
             p.concurso.nombre if p.concurso else '',
-            getattr(p.concurso, 'tipo', '') if p.concurso else '',
+            p.concurso.get_tipo_display() if p.concurso else '',
             p.usuario.email if p.usuario else '',
-            nombre,
+            _nombre_usuario(p.usuario),
             p.nombre_institucion,
-            p.rut_institucion,
+            formatear_rut(p.rut_institucion),
             p.titulo_proyecto,
             p.monto_solicitado,
-            p.get_estado_display() if hasattr(p, 'get_estado_display') else p.estado,
+            p.etiqueta_estado,
             'Sí' if p.form2a_completado else 'No',
             'Sí' if p.form2b_completado else 'No',
-            p.fecha_creacion.strftime('%Y-%m-%d %H:%M') if p.fecha_creacion else '',
-            p.fecha_envio.strftime('%Y-%m-%d %H:%M') if p.fecha_envio else '',
+            _fecha_excel(p.fecha_creacion),
+            _fecha_excel(p.fecha_envio),
             p.comentarios_admin or ''
         ]
 
@@ -513,6 +590,8 @@ def export_excel(request):
             cell = ws.cell(row=row_num, column=col_num, value=_celda(value))
             cell.alignment = data_alignment
             cell.border = thin_border
+            if col_num in columnas_fecha and value:
+                cell.number_format = 'dd-mm-yyyy hh:mm'
 
     # Auto-width columns
     for col in ws.columns:

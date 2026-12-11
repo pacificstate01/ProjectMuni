@@ -2,8 +2,9 @@ import React, { useEffect, useState } from "react";
 import { adminAPI } from "../../services/api";
 import { useNavigate } from "react-router-dom";
 import Swal from '../../utils/swal';
-import { calculateRutVerificationDigit, soloLetras, sinEspacios } from "../../utils/formHelpers";
+import { errorRut, soloLetras, sinEspacios, REQUISITOS_PASSWORD } from "../../utils/formHelpers";
 import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
+import CampoRut from "../../components/forms/CampoRut";
 
 const CreateInspectorForm = () => {
   const navigate = useNavigate();
@@ -37,30 +38,18 @@ const CreateInspectorForm = () => {
 
   const handleInputChange = (e) => {
     const { name, value, type, checked } = e.target;
+    // Names only take letters; the email no spaces
+    const filtro = name === 'primer_nombre' || name === 'primer_apellido' ? soloLetras
+      : name === 'email' ? sinEspacios : null;
+    setFormData((prev) => ({
+      ...prev,
+      [name]: type === "checkbox" ? checked : filtro ? filtro(value) : value,
+    }));
+  };
 
-    if (name === 'rut') {
-      const rutValue = value.replace(/\D/g, '').slice(0, 8);
-      const formatted = rutValue.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-      const dv = calculateRutVerificationDigit(rutValue);
-      setFormData((prev) => ({
-        ...prev,
-        [name]: formatted,
-        rut_verificador: dv
-      }));
-    }
-    else if (name === 'rut_verificador') {
-      // DV is auto-calculated, ignore manual input
-      return;
-    }
-    else {
-      // Names only take letters; the email no spaces
-      const filtro = name === 'primer_nombre' || name === 'primer_apellido' ? soloLetras
-        : name === 'email' ? sinEspacios : null;
-      setFormData((prev) => ({
-        ...prev,
-        [name]: type === "checkbox" ? checked : filtro ? filtro(value) : value,
-      }));
-    }
+  // The RUT is typed as number + verification digit, checked as it is written and again on the server
+  const handleRutChange = ({ cuerpo, dv }) => {
+    setFormData((prev) => ({ ...prev, rut: cuerpo, rut_verificador: dv }));
   };
 
   const onCancel = () => {
@@ -75,27 +64,9 @@ const CreateInspectorForm = () => {
     setShowConfirmPassword(!showConfirmPassword);
   };
 
-  const validatePassword = (password) => {
-    const errors = [];
-
-    if (password.length < 8) {
-      errors.push("Al menos 8 caracteres");
-    }
-    if (!/(?=.*[a-z])/.test(password)) {
-      errors.push("Al menos una letra minúscula");
-    }
-    if (!/(?=.*[A-Z])/.test(password)) {
-      errors.push("Al menos una letra mayúscula");
-    }
-    if (!/(?=.*\d)/.test(password)) {
-      errors.push("Al menos un número");
-    }
-    if (!/(?=.*[@$!%*?&])/.test(password)) {
-      errors.push("Al menos un carácter especial (@$!%*?&)");
-    }
-
-    return errors;
-  };
+  // The same requirements as every other password field (utils/formHelpers.js)
+  const validatePassword = (password) =>
+    REQUISITOS_PASSWORD.filter((req) => !req.cumple(password)).map((req) => req.texto.toLowerCase());
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -128,32 +99,12 @@ const CreateInspectorForm = () => {
       return;
     }
 
-    if (!cleanRut) {
+    // The RUT: 7 or 8 digits and the verification digit that corresponds to them
+    const problemaRut = cleanRut ? errorRut(formData.rut, formData.rut_verificador) : "El RUT es requerido";
+    if (problemaRut) {
       Swal.fire({
           title: "Error",
-          text: "El RUT es requerido",
-          icon: "error",
-          confirmButtonColor: "#d33"
-      });
-      setLoading(false);
-      return;
-    }
-
-    if (cleanRut.length < 7 || cleanRut.length > 8) {
-      Swal.fire({
-          title: "Error",
-          text: "El RUT debe tener 7 u 8 dígitos",
-          icon: "error",
-          confirmButtonColor: "#d33"
-      });
-      setLoading(false);
-      return;
-    }
-
-    if (!formData.rut_verificador) {
-      Swal.fire({
-          title: "Error",
-          text: "El dígito verificador (DV) es requerido",
+          text: problemaRut,
           icon: "error",
           confirmButtonColor: "#d33"
       });
@@ -345,40 +296,14 @@ const CreateInspectorForm = () => {
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-              <div className="col-span-2">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  RUT * (7 u 8 dígitos)
-                </label>
-                <input
-                  type="text"
-                  name="rut"
-                  value={formData.rut}
-                  onChange={handleInputChange}
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  placeholder="12.345.678"
-                  maxLength="10"
-                  required
-                  disabled={loading}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  DV * (1 dígito)
-                </label>
-                <input
-                  type="text"
-                  name="rut_verificador"
-                  value={formData.rut_verificador}
-                  readOnly
-                  className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none bg-gray-100 cursor-not-allowed"
-                  placeholder="-"
-                  maxLength="1"
-                  required
-                />
-                <p className="text-xs text-gray-500 mt-1">Auto-calculado</p>
-              </div>
-            </div>
+            <CampoRut
+              label="RUT"
+              cuerpo={formData.rut}
+              dv={formData.rut_verificador}
+              onChange={handleRutChange}
+              disabled={loading}
+              required
+            />
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
@@ -459,11 +384,9 @@ const CreateInspectorForm = () => {
             <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
               <h4 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h4>
               <ul className="text-xs text-blue-700 space-y-1">
-                <li className={formData.password.length >= 8 ? 'text-green-600' : ''}>✓ Al menos 8 caracteres</li>
-                <li className={/(?=.*[a-z])/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos una letra minúscula</li>
-                <li className={/(?=.*[A-Z])/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos una letra mayúscula</li>
-                <li className={/(?=.*\d)/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos un número</li>
-                <li className={/(?=.*[@$!%*?&])/.test(formData.password) ? 'text-green-600' : ''}>✓ Al menos un carácter especial (@$!%*?&)</li>
+                {REQUISITOS_PASSWORD.map((req) => (
+                  <li key={req.texto} className={req.cumple(formData.password) ? 'text-green-600' : ''}>✓ {req.texto}</li>
+                ))}
               </ul>
             </div>
 

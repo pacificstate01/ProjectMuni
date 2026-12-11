@@ -191,9 +191,9 @@ const RevisarPostulacion = () => {
   const iniciarRevision = async () => {
     const { isConfirmed } = await Swal.fire({
       title: "¿Iniciar la revisión?",
-      html: `<p>Al comenzar empezará a correr un <b>cronómetro</b> que mide tu tiempo de revisión de esta postulación.</p>
+      html: `<p>Al comenzar empezará a correr un <b>cronómetro</b> que mide su tiempo de revisión de esta postulación.</p>
              <p class="mt-3">Una vez iniciado <b>no se detiene</b> hasta que tomes una decisión: admisible, no admisible o solicitar subsanación.</p>
-             <p class="mt-3">¿Estás seguro de que quieres revisarla ahora?</p>`,
+             <p class="mt-3">¿Está seguro de que quiere revisarla ahora?</p>`,
       icon: "question",
       showCancelButton: true,
       confirmButtonText: "Sí, iniciar revisión",
@@ -254,7 +254,7 @@ const RevisarPostulacion = () => {
   // --- DECLARE ADMISIBLE WITH SWEETALERT ---
   const handleAdmisible = async () => {
     if (hasObservations) {
-        Swal.fire("Acción no permitida", "No puedes declarar admisible una postulación si has ingresado observaciones. Debes declararla no admisible o solicitar subsanación.", "warning");
+        Swal.fire("Acción no permitida", "No puede declarar admisible una postulación con observaciones. Debe declararla no admisible o solicitar subsanación.", "warning");
         return;
     }
     if (pendientesVerificar > 0) {
@@ -308,14 +308,14 @@ const RevisarPostulacion = () => {
       }
       
       if (!isNoAdmisible && !unlock2A && !unlock2B) {
-          Swal.fire("Atención", "Para pedir una subsanación debes marcar al menos un campo como incorrecto. Solo se desbloquean los formularios con campos marcados.", "warning");
+          Swal.fire("Atención", "Para pedir una subsanación debe marcar al menos un campo como incorrecto. Solo se desbloquean los formularios con campos marcados.", "warning");
           return;
       }
 
       // FINAL CONFIRMATION MODAL
       const confirmResult = await Swal.fire({
           title: isNoAdmisible ? '¿Declarar no admisible?' : '¿Enviar Solicitud de Corrección?',
-          text: "¿Estás seguro de que deseas proceder con esta acción? Revisa que los comentarios sean correctos.",
+          text: "¿Está seguro de que desea continuar con esta acción? Revise que los comentarios sean correctos.",
           icon: 'warning',
           showCancelButton: true,
           confirmButtonColor: isNoAdmisible ? '#d33' : '#eab308',
@@ -447,7 +447,7 @@ const RevisarPostulacion = () => {
                              <textarea 
                                  className="w-full text-sm p-3 border border-yellow-300 rounded focus:ring-2 focus:ring-yellow-500 focus:outline-none bg-white"
                                  rows="3"
-                                 placeholder="Escribe el problema o corrección requerida aquí..."
+                                 placeholder="Escriba el problema o la corrección requerida..."
                                  value={stepComments[fullStepKey] || ""}
                                  onChange={(e) => handleSaveComment(stepName, e.target.value)}
                                  autoFocus
@@ -510,7 +510,9 @@ const RevisarPostulacion = () => {
             Volver al Panel
         </button>
         <div className="text-right">
-          <h1 className="text-2xl font-bold text-gray-900">Revisión #{postulacion.id}</h1>
+          <h1 className="text-2xl font-bold text-gray-900">
+            {postulacion.codigo_folio ? `Revisión · Folio ${postulacion.codigo_folio}` : `Revisión #${postulacion.id}`}
+          </h1>
           <span className={`px-2 py-1 rounded text-xs font-bold uppercase ${postulacion.estado === ESTADOS.ENVIADA ? 'bg-blue-100 text-blue-800' : 'bg-gray-100'}`}>{etiquetaEstado(postulacion.estado)}</span>
         </div>
       </div>
@@ -766,7 +768,7 @@ const RevisarPostulacion = () => {
                         <div className="ml-3 w-full">
                             <h3 className="text-sm font-medium text-yellow-800">Evaluación Pausada</h3>
                             <div className="mt-2 text-sm text-yellow-700">
-                                <p>Esperando correcciones del usuario. No puedes dictaminar hasta que se reenvíe el formulario.</p>
+                                <p>Esperando correcciones del usuario. No puede dictaminar hasta que se reenvíe el formulario.</p>
                                 <EstadoCorreo correo={postulacion.correo_postulante} />
                                 {postulacion.comentarios_admin && (
                                     <div className="mt-4 p-3 bg-white bg-opacity-60 rounded border border-yellow-200 text-yellow-900">
@@ -804,7 +806,7 @@ const RevisarPostulacion = () => {
                     <button 
                         onClick={handleAdmisible}
                         disabled={bloqueaAdmisible}
-                        title={hasObservations ? "No puedes declarar admisible si hay observaciones" : pendientesVerificar > 0 ? "Verifica todas las correcciones antes de declarar admisible" : ""}
+                        title={hasObservations ? "No puede declarar admisible si hay observaciones" : pendientesVerificar > 0 ? "Verifique todas las correcciones antes de declarar admisible" : ""}
                         className="btn btn-exito btn-grande"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
@@ -886,7 +888,7 @@ const RevisarPostulacion = () => {
                             </div>
                             <p className="text-xs text-gray-600 mt-3">
                                 Se desbloquean solo los formularios con campos marcados como <strong>Incorrecto</strong>, y el postulante
-                                podrá corregir únicamente esos campos. Para desbloquear un formulario, marca al menos uno de sus campos.
+                                podrá corregir únicamente esos campos. Para desbloquear un formulario, marque al menos uno de sus campos.
                             </p>
                         </div>
                     )}
@@ -934,8 +936,8 @@ const RevisarPostulacion = () => {
                         {Object.entries(stepComments).filter(([_, comment]) => comment.trim() !== "").length === 0 ? (
                             <div className="text-sm text-gray-500 italic p-4 bg-gray-50 rounded border border-dashed">
                                 {Object.keys(fieldIssues).length > 0
-                                    ? "No has agregado observaciones escritas por paso (solo campos marcados)."
-                                    : "No has agregado anotaciones específicas por paso durante la revisión."}
+                                    ? "No agregó observaciones escritas por paso (solo campos marcados)."
+                                    : "No agregó anotaciones específicas por paso durante la revisión."}
                             </div>
                         ) : (
                             <div className="space-y-4">

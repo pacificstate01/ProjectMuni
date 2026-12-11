@@ -4,7 +4,7 @@ import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import Swal, { avisar } from "../../utils/swal";
 import SelectorArchivos from "../../components/forms/SelectorArchivos";
-import { FORMATOS_ARCHIVO, errorFormatoArchivo } from "../../utils/formHelpers";
+import { FORMATOS_ARCHIVO, errorFormatoArchivo, textoLibre } from "../../utils/formHelpers";
 import { errorCoincidenciaMontos, toNumber } from "../../utils/formValidators";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B7 = () => {
@@ -222,9 +222,6 @@ const handleServiciosChange = (value) => {
   }, [concursoId]);
 
   // --- 5. HELPERS (VALIDATION & FORMATTING) ---
-  const validateText = (value) =>
-    value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
-
   const validateInteger = (value) => value.replace(/[^0-9]/g, "");
 
   const calculateValorTotal = (cantidad, precioUnitario) => {
@@ -343,10 +340,11 @@ const handleServiciosChange = (value) => {
     const nuevoPresupuesto = [...localFormData.presupuesto];
     let cleanedValue = value;
 
-    if (field === "detalle") cleanedValue = validateText(value);
+    if (field === "detalle") cleanedValue = textoLibre(value);
     // Cantidad and precio are whole numbers; prices are CLP (no decimals,
-    // "." is only the thousands separator shown in the input).
-    else cleanedValue = validateInteger(value);
+    // "." is only the thousands separator shown in the input). At most the
+    // digits the server takes: 9 for the quantity, 15 for the price.
+    else cleanedValue = validateInteger(value).slice(0, field === "cantidad" ? 9 : 15);
 
     nuevoPresupuesto[categoriaIndex].items[itemIndex][field] = cleanedValue;
 
@@ -376,7 +374,7 @@ const handleServiciosChange = (value) => {
   const handleJustificacionChange = (seccion, value) => {
     const newJustificacion = {
       ...localFormData[seccion],
-      descripcion: validateText(value),
+      descripcion: textoLibre(value),
     };
     const newFormData = { ...localFormData, [seccion]: newJustificacion };
 
@@ -857,6 +855,8 @@ const handleServiciosChange = (value) => {
                                         : ""
                                     }`}
                                     placeholder="0"
+                                    inputMode="numeric"
+                                    maxLength={9}
                                     style={{ color: "#000" }}
                                   />
                                   {getError(

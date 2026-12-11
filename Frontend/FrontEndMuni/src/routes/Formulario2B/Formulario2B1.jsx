@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useOutletContext } from "react-router-dom";
 import { useForm } from "../../context/numero_context";
 import { Obligatorio } from "../../components/forms/Obligatorio";
+import { textoLibre } from "../../utils/formHelpers";
 
 const Formulario2B1 = () => {
   const { updateStepFormData, getFormData } = useForm();
@@ -56,9 +57,6 @@ const Formulario2B1 = () => {
   }, [localFormData, errors]);
 
  
-  const validateText = (value) => {
-    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
-  };
 
   const validateForm = () => {
     const newErrors = {};
@@ -101,7 +99,7 @@ const Formulario2B1 = () => {
   };
 
   const handleInputChange = (field, value) => {
-    const cleanedValue = validateText(value);
+    const cleanedValue = textoLibre(value);
     
     const newFormData = {
       ...localFormData,
@@ -139,14 +137,14 @@ const Formulario2B1 = () => {
         <div className="border border-gray-300 rounded-lg overflow-hidden">
           {/* Section Header */}
           <div className="bg-blue-800 text-white px-4 py-2">
-            <h3 className="text-lg font-bold">I. PROGRAMA O PROYECTO</h3>
+            <h3 className="text-lg font-bold">1. PROGRAMA O PROYECTO</h3>
           </div>
           
           <div className="p-6 space-y-6">
             {/* 1. TÍTULO */}
             <Campo name="titulo">
               <label className="block text-sm font-bold text-gray-700 mb-2">
-                1. TÍTULO:<Obligatorio />
+                1.1 TÍTULO:<Obligatorio />
               </label>
               <input
                 type="text"
@@ -167,10 +165,10 @@ const Formulario2B1 = () => {
               </div>
             </Campo>
 
-            {/* 2. DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA */}
+            {/* 1.2 DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA */}
             <div className="space-y-4">
               <h4 className="text-sm font-bold text-gray-700">
-                2. DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA:
+                1.2 DESCRIPCIÓN Y JUSTIFICACIÓN DEL PROBLEMA:
               </h4>
               
               {/* Question 1 */}

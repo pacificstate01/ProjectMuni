@@ -1,30 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
-import { useOutletContext } from "react-router-dom"; 
+import { useOutletContext } from "react-router-dom";
 import SmartFileInput from '../../components/forms/SmartFileInput';
-import { soloLetras, sanitizeText } from "../../utils/formHelpers";
+import { useCampoBloqueado } from "../../context/SubsanacionContext";
+import { soloLetras, soloDireccion } from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
+import { DOCUMENTOS_PASO6, documentosObligatorios } from "../../constants/documentosForm2A";
 
-// Documents that must be attached (same list as subvencion/reglas.py DOCUMENTOS_OBLIGATORIOS)
-const DOCUMENTOS_OBLIGATORIOS = [1, 2, 3, 4, 5, 8, 13, 14];
 const Formulario2A6 = () => {
   const { concursoId } = useOutletContext();
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
+  const bloqueado = useCampoBloqueado();
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const stepData = getFormData('form2A').paso6 || {};
   const dbData = stepData.formData || {};    // URLs from Database
   const contextFiles = stepData.files || {}; // New File Objects
+  // Step 5's answer decides whether the rendiciones (and their online constancia) apply
+  const haParticipado = getFormData('form2A').paso5?.formData?.haParticipado;
 
   const [localFormData, setLocalFormData] = useState({
-    concurso_id: concursoId, 
+    concurso_id: concursoId,
     no_residente: dbData?.no_residente ?? false,
     comuna_actual: "",
     domicilio_actual: "",
-    documentos: {}, 
+    documentos: {},
     fecha_presentacion: { dia: '', mes: '', año: '' },
     representante_legal: '',
-    ...dbData 
+    ...dbData
   });
 
   const [errors, setErrors] = useState({});
@@ -48,7 +51,7 @@ const Formulario2A6 = () => {
     };
     window.addEventListener('validateStep', handleValidateStep);
     return () => window.removeEventListener('validateStep', handleValidateStep);
-  }, [localFormData, contextFiles, dbData]); // Depend on everything
+  }, [localFormData, contextFiles, dbData, haParticipado]); // Depend on everything
 
 
 
@@ -65,7 +68,7 @@ const Formulario2A6 = () => {
   // 2. Simplified File Handler
   const handleFileChange = (docNumber, file) => {
     const fieldName = `doc${docNumber}`;
-    
+
     // Update Context (Source of Truth for New Files)
     updateStepFile('form2A', 'paso6', fieldName, file);
 
@@ -80,7 +83,7 @@ const Formulario2A6 = () => {
   };
 
   const handleTextChange = (field, valor) => {
-    const value = field === "comuna_actual" ? soloLetras(valor) : sanitizeText(valor);
+    const value = field === "comuna_actual" ? soloLetras(valor) : soloDireccion(valor);
     setLocalFormData(prev => ({ ...prev, [field]: value }));
     updateStepFormData('form2A', 'paso6', field, value);
     if (errors[field]) setErrors(prev => ({ ...prev, [field]: null }));
@@ -89,12 +92,9 @@ const Formulario2A6 = () => {
   const validateForm = () => {
     const newErrors = {};
     if (!concursoId) newErrors.concurso_id = "ID del concurso no encontrado";
-    
-  
 
-    // Removed: 6 (constancia publicación - now optional), 9 (cotizaciones - moved to F2B), 11 (informe comisión - removed)
-    
-    DOCUMENTOS_OBLIGATORIOS.forEach(docNumber => {
+    // The same list the server asks for (subvencion/reglas.py)
+    documentosObligatorios(haParticipado, (campo) => bloqueado(campo)).forEach(docNumber => {
       const fieldName = `doc${docNumber}`;
       const hasNew = contextFiles[fieldName];
       const hasOld = dbData[fieldName] || (dbData.documentos && dbData.documentos[fieldName]);
@@ -103,9 +103,6 @@ const Formulario2A6 = () => {
         newErrors[fieldName] = "Documento requerido";
       }
     });
-
-    // Date Validation (Removed per user request)
-    // Representative Validation (Removed per user request)
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -118,32 +115,43 @@ const Formulario2A6 = () => {
   };
   const getError = (field) => errors[field];
 
-  // 4. Refactored Component to use SmartFileInput
-  const FileUploadWithLabel = ({ docNumber, label, isOptional = false }) => {
-    const fieldName = `doc${docNumber}`;
+  // One row of the checklist: the upload box and what the document is
+  const FileUploadWithLabel = ({ doc }) => {
+    const fieldName = `doc${doc.n}`;
     const error = getError(fieldName);
-    
+    // Documents 6 and 7 are about earlier municipal funds: they don't apply to an
+    // organization that, in step 5, says it hasn't taken part in programs before
+    const noCorresponde = doc.soloSiParticipo && haParticipado === false;
+    const obligatorio = !doc.opcional && !noCorresponde;
+
     // Resolve URL from DB (handle both flat and nested structures to be safe)
     const currentUrl = dbData[fieldName] || (dbData.documentos ? dbData.documentos[fieldName] : null);
 
     return (
-      <tr className="hover:bg-gray-50">
+      <tr className={noCorresponde ? "bg-gray-50" : "hover:bg-gray-50"}>
         <td className="border border-gray-300 p-4 w-1/3">
-           <SmartFileInput 
-              label="" 
+          {noCorresponde ? (
+            <p className="text-sm text-gray-500 italic">
+              No corresponde: en el paso 5 indicó que la organización no ha participado en programas anteriores.
+            </p>
+          ) : (
+            <SmartFileInput
+              label=""
               name={fieldName}
               currentFileUrl={currentUrl}
               newFile={contextFiles[fieldName]}
-              onChange={(name, file) => handleFileChange(docNumber, file)}
+              onChange={(_campo, file) => handleFileChange(doc.n, file)}
               maxSize = {MAX_FILE_SIZE}
               onError = {handleFileError}
-           />
-           {error && <p className="text-lg text-red-500 mt-1">{error}</p>}
-           {isOptional && <p className="text-xs text-gray-500 italic mt-1">Opcional</p>}
+            />
+          )}
+          {error && <p className="text-lg text-red-500 mt-1">{error}</p>}
         </td>
-        <td className="border border-gray-300 px-4 py-3 align-middle text-sm text-gray-700">
-          {label}
-          {DOCUMENTOS_OBLIGATORIOS.includes(docNumber) && <Obligatorio />}
+        <td className={`border border-gray-300 px-4 py-3 align-middle text-sm ${noCorresponde ? "text-gray-400" : "text-gray-700"}`}>
+          {doc.texto}
+          {obligatorio && <Obligatorio />}
+          {doc.opcional && !noCorresponde && <span className="ml-2 text-xs font-semibold text-gray-500">(Opcional)</span>}
+          {doc.nota && !noCorresponde && <p className="text-xs text-gray-500 mt-1">{doc.nota}</p>}
         </td>
       </tr>
     );
@@ -151,7 +159,7 @@ const Formulario2A6 = () => {
 
   return (
     <div className="w-full mx-auto p-6 bg-white space-y-8">
-      
+
       {/* Non-Resident Info */}
       <div className={`border rounded-lg p-6 ${getError('no_residente_info') ? 'border-red-500 bg-red-50' : 'border-gray-300'}`}>
         <h2 className="text-lg font-bold mb-4">VI.- INSTITUCIONES QUE NO TENGAN DOMICILIO EN LA COMUNA<Obligatorio /></h2>
@@ -159,7 +167,7 @@ const Formulario2A6 = () => {
           <p className="text-sm text-gray-600 mb-2">
             ¿La institución tiene domicilio en la comuna?
           </p>
-          
+
           <Campo name="no_residente" className="space-y-3">
           {/* Opción 1: Sí tiene */}
           <label className="flex items-center space-x-3 cursor-pointer">
@@ -172,7 +180,7 @@ const Formulario2A6 = () => {
             />
             <span className="text-gray-700">Sí tiene domicilio en la comuna</span>
           </label>
-          
+
           {/* Opción 2: No tiene */}
           <label className="flex items-center space-x-3 cursor-pointer">
             <input
@@ -198,6 +206,7 @@ const Formulario2A6 = () => {
                     value={localFormData.comuna_actual || ""}
                     onChange={(e) => handleTextChange("comuna_actual", e.target.value)}
                     placeholder="Ej: Putre"
+                    maxLength={100}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ color: "#000" }}
                   />
@@ -209,6 +218,7 @@ const Formulario2A6 = () => {
                     value={localFormData.domicilio_actual || ""}
                     onChange={(e) => handleTextChange("domicilio_actual", e.target.value)}
                     placeholder="Ej: Calle Baquedano 123"
+                    maxLength={255}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                     style={{ color: "#000" }}
                   />
@@ -222,9 +232,13 @@ const Formulario2A6 = () => {
       {/* Documents Table */}
       <div className="text-black border border-gray-300 rounded-lg overflow-hidden">
         <h2 className="text-blue-800 text-lg font-bold p-4 bg-gray-50 border-b border-gray-300">
-          ANTECEDENTES OBLIGATORIOS QUE ADJUNTA:
+          ANTECEDENTES QUE ADJUNTA:
         </h2>
-        <div className="overflow-x-auto">
+        <p className="px-4 pt-3 text-sm text-gray-600">
+          Los documentos con <span className="text-red-600 font-bold">*</span> son obligatorios; los marcados
+          «(Opcional)» puede adjuntarlos si los tiene.
+        </p>
+        <div className="overflow-x-auto p-4 pt-3">
           <table className="min-w-full text-sm">
             <thead className="bg-gray-50">
               <tr>
@@ -233,16 +247,7 @@ const Formulario2A6 = () => {
               </tr>
             </thead>
             <tbody>
-              <FileUploadWithLabel docNumber={1} label="1. Fotocopia del RUT de la organización postulante." />
-              <FileUploadWithLabel docNumber={2} label="2. Fotocopia de la Cédula de Identidad del representante legal." />
-              <FileUploadWithLabel docNumber={3} label="3. Documento que acredite domicilio de la organización postulante." />
-              <FileUploadWithLabel docNumber={14} label="4. Certificado que acredite que tanto la Personalidad Jurídica..." />
-              <FileUploadWithLabel docNumber={4} label="5. Certificado de inscripción en el Registro de Personas Jurídicas..." />
-              <FileUploadWithLabel docNumber={5} label="6. Documento que acredite haber presentado rendiciones..." />
-              <FileUploadWithLabel docNumber={6} label="7. Constancia de publicación en un sitio electrónico... (Solo aplica para instituciones con antigüedad)" isOptional={true} />
-              <FileUploadWithLabel docNumber={7} label="8. Copia de instrumento bancario o financiero..." />
-              <FileUploadWithLabel docNumber={8} label="9. Copia de los Estatutos de la organización..." />
-              <FileUploadWithLabel docNumber={13} label="10. Antecedentes varios según estime la organización." />
+              {DOCUMENTOS_PASO6.map((doc) => <FileUploadWithLabel key={doc.n} doc={doc} />)}
             </tbody>
           </table>
         </div>

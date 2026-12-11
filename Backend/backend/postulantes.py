@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from . import estados
 from .maquina_estados import SISTEMA_EMAIL
 from .models import HistorialEstado, Postulacion
+from .rut import formatear_rut, rut_compacto
 
 User = get_user_model()
 
@@ -39,9 +40,10 @@ def _nombre(user):
 
 
 def _identificacion(user):
+    """'12.345.678-K' (as every screen shows a RUT) or 'Pasaporte AB123456'."""
     if user.identification_type == 'passport':
         return f'Pasaporte {user.passport}' if user.passport else ''
-    return user.rut_completo or ''
+    return formatear_rut(user.rut_completo)
 
 
 class PaginacionPostulantes(PageNumberPagination):
@@ -60,12 +62,17 @@ def lista_postulantes(request):
         ultima_actividad=Max('postulaciones__fecha_actualizacion'),
     ).order_by('-date_joined', '-id')
     for palabra in request.query_params.get('search', '').split():
-        qs = qs.filter(
+        filtro = (
             Q(primer_nombre__icontains=palabra) | Q(segundo_nombre__icontains=palabra)
             | Q(primer_apellido__icontains=palabra) | Q(segundo_apellido__icontains=palabra)
             | Q(razon_social__icontains=palabra) | Q(rut_completo__icontains=palabra)
             | Q(rut__icontains=palabra) | Q(passport__icontains=palabra) | Q(email__icontains=palabra)
         )
+        # A RUT typed with dots or hyphen ("12.345.678-K") against the stored "12345678K"
+        compacto = rut_compacto(palabra)
+        if compacto:
+            filtro |= Q(rut_completo__icontains=compacto)
+        qs = qs.filter(filtro)
     paginador = PaginacionPostulantes()
     pagina = paginador.paginate_queryset(qs, request)
     return paginador.get_paginated_response([{

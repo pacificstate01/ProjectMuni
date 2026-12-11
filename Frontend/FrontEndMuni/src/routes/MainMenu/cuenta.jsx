@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from '../../context/authContext';
 import { authAPI } from '../../services/api';
-import { REQUISITOS_PASSWORD, soloLetras, sinEspacios } from '../../utils/formHelpers';
+import { REQUISITOS_PASSWORD, soloLetras, sinEspacios, isValidEmail } from '../../utils/formHelpers';
 import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
 
 const Cuenta = () => {
@@ -14,6 +14,7 @@ const Cuenta = () => {
     primer_apellido: "",
     segundo_apellido: "",
     email: "",
+    emailConfirmacion: "",
     cambiarClave: false,
     claveActual: "",
     nuevaClave: "",
@@ -47,7 +48,7 @@ const Cuenta = () => {
     const { name, value, type, checked } = e.target;
     // Names only take letters; the email no spaces
     const filtro = ['primer_nombre', 'segundo_nombre', 'primer_apellido', 'segundo_apellido'].includes(name) ? soloLetras
-      : name === 'email' ? sinEspacios : null;
+      : name === 'email' || name === 'emailConfirmacion' ? sinEspacios : null;
     setFormData(prev => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : filtro ? filtro(value) : value
@@ -75,7 +76,7 @@ const Cuenta = () => {
       "The password is too similar to the username.":
         "La contraseña es muy similar al nombre de usuario.",
       "Enter a valid email address.":
-        "Ingrese una dirección de correo electrónico válida.",
+        "Ingresa un correo electrónico válido (ej: nombre@correo.cl).",
       "Authentication credentials were not provided.":
         "Credenciales de autenticación no proporcionadas.",
       "Current password is incorrect.":
@@ -95,86 +96,99 @@ const Cuenta = () => {
     return errorTranslations[error] || error;
   };
 
+  const esNatural = user?.person_type === 'natural';
+  // A new email is typed twice, as at sign-up: every notification goes there
+  const emailCambiado = formData.email.trim().toLowerCase() !== (user?.email || "").toLowerCase();
+
+  // The same rules as the sign-up (the server checks them again)
+  const problemaDelFormulario = () => {
+    if (esNatural) {
+      if (!formData.primer_nombre.trim()) return "Ingresa tu primer nombre.";
+      if (!formData.primer_apellido.trim()) return "Ingresa tu primer apellido.";
+      if (!formData.segundo_apellido.trim()) return "Ingresa tu segundo apellido.";
+    }
+    if (!isValidEmail(formData.email)) return "Ingresa un correo electrónico válido (ej: nombre@correo.cl).";
+    if (emailCambiado && formData.email.trim().toLowerCase() !== formData.emailConfirmacion.trim().toLowerCase()) {
+      return "Los correos electrónicos no coinciden: escribe el nuevo correo dos veces.";
+    }
+    if (formData.cambiarClave) {
+      if (!formData.claveActual) return "Ingresa tu contraseña actual.";
+      const faltantes = REQUISITOS_PASSWORD.filter((req) => !req.cumple(formData.nuevaClave));
+      if (faltantes.length > 0) {
+        return `La nueva contraseña debe tener: ${faltantes.map((req) => req.texto.toLowerCase()).join(", ")}.`;
+      }
+      if (formData.nuevaClave !== formData.confirmarClave) return "Las contraseñas no coinciden.";
+    }
+    return "";
+  };
+
+  const mensajeDeError = (error) => {
+    const errorData = error.response?.data;
+    if (!errorData) return "Error de conexión. Intenta nuevamente.";
+    if (typeof errorData === 'object') {
+      if (errorData.detail) return translateErrorMessage(errorData.detail);
+      const primero = errorData[Object.keys(errorData)[0]];
+      return translateErrorMessage(Array.isArray(primero) ? primero[0] : primero);
+    }
+    return "Error al actualizar los datos.";
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setErrorMessage("");
     setSuccessMessage("");
 
+    // Everything is checked before saving anything: a wrong password field no longer
+    // leaves the names saved and the password unchanged
+    const problema = problemaDelFormulario();
+    if (problema) {
+      setErrorMessage(problema);
+      return;
+    }
+
+    setLoading(true);
     try {
-
-      const updateData = {
-        primer_nombre: formData.primer_nombre,
-        segundo_nombre: formData.segundo_nombre,
-        primer_apellido: formData.primer_apellido,
-        segundo_apellido: formData.segundo_apellido,
-        email: formData.email,
-      };
-
-
-      const response = await authAPI.updateProfile(updateData);
-
-
-      if (formData.cambiarClave) {
-        if (formData.nuevaClave !== formData.confirmarClave) {
-          setErrorMessage("Las contraseñas no coinciden");
-          setLoading(false);
-          return;
-        }
-
-        const faltantes = REQUISITOS_PASSWORD.filter((req) => !req.cumple(formData.nuevaClave));
-        if (faltantes.length > 0) {
-          setErrorMessage(`La nueva contraseña debe tener: ${faltantes.map((req) => req.texto.toLowerCase()).join(", ")}.`);
-          setLoading(false);
-          return;
-        }
-
-        await authAPI.changePassword({
-          current_password: formData.claveActual,
-          new_password: formData.nuevaClave,
-          confirm_password: formData.confirmarClave
+      const updateData = { email: formData.email.trim() };
+      if (esNatural) {
+        Object.assign(updateData, {
+          primer_nombre: formData.primer_nombre,
+          segundo_nombre: formData.segundo_nombre,
+          primer_apellido: formData.primer_apellido,
+          segundo_apellido: formData.segundo_apellido,
         });
       }
-
-
+      let response;
+      try {
+        response = await authAPI.updateProfile(updateData);
+      } catch (error) {
+        console.error('Error updating profile:', error);
+        setErrorMessage(mensajeDeError(error));
+        return;
+      }
       updateUser(response.data);
 
+      if (formData.cambiarClave) {
+        try {
+          await authAPI.changePassword({
+            current_password: formData.claveActual,
+            new_password: formData.nuevaClave,
+            confirm_password: formData.confirmarClave
+          });
+        } catch (error) {
+          setErrorMessage(`Tus datos se guardaron, pero la contraseña no se cambió: ${mensajeDeError(error)}`);
+          return;
+        }
+      }
+
       setSuccessMessage("¡Datos actualizados correctamente!");
-
-
       setFormData(prev => ({
         ...prev,
+        emailConfirmacion: "",
         cambiarClave: false,
         claveActual: "",
         nuevaClave: "",
         confirmarClave: ""
       }));
-
-    } catch (error) {
-      console.error('Error updating profile:', error);
-      const errorData = error.response?.data;
-
-      if (errorData) {
-
-        if (typeof errorData === 'object') {
-
-          const firstErrorKey = Object.keys(errorData)[0];
-          let errorMessage = errorData[firstErrorKey];
-
-
-          if (Array.isArray(errorMessage)) {
-            errorMessage = errorMessage[0];
-          }
-
-          setErrorMessage(translateErrorMessage(errorMessage));
-        } else if (errorData.detail) {
-          setErrorMessage(translateErrorMessage(errorData.detail));
-        } else {
-          setErrorMessage(translateErrorMessage("Error al actualizar los datos"));
-        }
-      } else {
-        setErrorMessage(translateErrorMessage("Error de conexión. Intente nuevamente."));
-      }
     } finally {
       setLoading(false);
     }
@@ -214,7 +228,7 @@ const Cuenta = () => {
               <div>
                 <h1 className="text-2xl font-bold">Secretaría Comunal de Planificación</h1>
                 <p className="text-blue-100 text-sm mt-1">
-                  Autenticación {user && `| ${getFullName()}`}
+                  Mi cuenta {user && `| ${getFullName()}`}
                 </p>
               </div>
             </div>
@@ -338,7 +352,7 @@ const Cuenta = () => {
                 </div>
                 <div>
                   <label className="block text-gray-700 text-sm font-bold mb-2">
-                    Segundo Apellido
+                    Segundo Apellido{esNatural && <Obligatorio />}
                   </label>
                   <input
                     type="text"
@@ -346,6 +360,8 @@ const Cuenta = () => {
                     value={formData.segundo_apellido}
                     onChange={handleInputChange}
                     className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    required={esNatural}
+                    maxLength={100}
                     disabled={user?.person_type === 'juridica'}
                   />
                 </div>
@@ -353,7 +369,7 @@ const Cuenta = () => {
 
               <div>
                 <label className="block text-gray-700 text-sm font-bold mb-2">
-                  E-Mail<Obligatorio />
+                  Correo electrónico<Obligatorio />
                 </label>
                 <input
                   type="email"
@@ -361,9 +377,33 @@ const Cuenta = () => {
                   value={formData.email}
                   onChange={handleInputChange}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  maxLength={254}
                   required
                 />
+                <p className="text-gray-500 text-xs mt-1">
+                  Aquí llegan los avisos de tus postulaciones (envío, subsanaciones y resultados).
+                </p>
               </div>
+
+              {emailCambiado && (
+                <div>
+                  <label className="block text-gray-700 text-sm font-bold mb-2">
+                    Confirma el nuevo correo electrónico<Obligatorio />
+                  </label>
+                  <input
+                    type="email"
+                    name="emailConfirmacion"
+                    value={formData.emailConfirmacion}
+                    onChange={handleInputChange}
+                    onPaste={(e) => e.preventDefault()}
+                    autoComplete="off"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    maxLength={254}
+                    placeholder="Escríbelo otra vez"
+                    required
+                  />
+                </div>
+              )}
 
               {/* Razon Social for Persona Jurídica */}
               {user?.person_type === 'juridica' && (
@@ -423,7 +463,7 @@ const Cuenta = () => {
                         value={formData.claveActual}
                         onChange={handleInputChange}
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
-                        placeholder="Ingrese su contraseña actual"
+                        placeholder="Ingresa tu contraseña actual"
                         required
                       />
                       <button
@@ -457,7 +497,7 @@ const Cuenta = () => {
                         value={formData.nuevaClave}
                         onChange={handleInputChange}
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
-                        placeholder="Ingrese la nueva contraseña"
+                        placeholder="Ingresa la nueva contraseña"
                         required
                       />
                       <button
@@ -506,7 +546,7 @@ const Cuenta = () => {
                         value={formData.confirmarClave}
                         onChange={handleInputChange}
                         className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent pr-10"
-                        placeholder="Repita la nueva contraseña"
+                        placeholder="Repite la nueva contraseña"
                         required
                       />
                       <button

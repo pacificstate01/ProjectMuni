@@ -3,11 +3,20 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/authContext";
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import Swal from '../utils/swal';
-import { formatRut } from "../utils/formHelpers";
+import { formatRut, soloPasaporte } from "../utils/formHelpers";
 import { destinoRecordado, destinoSeguro, olvidarDestino } from "../utils/destinoLogin";
 import { Obligatorio } from "../components/forms/Obligatorio";
+import SelectorOpciones from "../components/forms/SelectorOpciones";
+
+// The account is found by what the applicant registered with: a RUT (stored as
+// "12345678K") or a passport (letters and digits, in capitals, as the sign-up keeps it)
+const TIPOS = {
+  rut: { texto: "RUT", placeholder: "12.345.678-9", maxLength: 12, vacio: "Ingresa tu RUT." },
+  passport: { texto: "Pasaporte", placeholder: "N° de pasaporte", maxLength: 20, vacio: "Ingresa tu número de pasaporte." },
+};
 
 const Login = () => {
+  const [tipo, setTipo] = useState("rut");
   const [userrut, setUserrut] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState({});
@@ -34,24 +43,33 @@ const Login = () => {
 
 
 
+  const cambiarTipo = (nuevo) => {
+    setTipo(nuevo);
+    setUserrut("");
+    setErrors({});
+  };
+
+  const cambiarIdentificador = (valor) =>
+    setUserrut(tipo === "rut" ? formatRut(valor) : soloPasaporte(valor).slice(0, TIPOS.passport.maxLength));
+
   const handleLogin = async (e) => {
     e.preventDefault();
 
     if (!userrut.trim()) {
-      setErrors({ userrut: "RUT requerido" });
+      setErrors({ userrut: TIPOS[tipo].vacio });
       return;
     }
     if (!password.trim()) {
-      setErrors({ password: "Contraseña requerida" });
+      setErrors({ password: "Ingresa tu contraseña." });
       return;
     }
     setErrors({});
 
     setLoading(true);
     try {
-      // Clean RUT of formatting (dots, dashes) before sending to backend
-      const cleanRut = userrut.replace(/[^0-9kK]/g, "");
-      const result = await login(cleanRut, password);
+      // A RUT goes without its dots and hyphen ("12345678K"), as the account stores it
+      const identificador = tipo === "rut" ? userrut.replace(/[^0-9kK]/g, "").toUpperCase() : soloPasaporte(userrut);
+      const result = await login(identificador, password, TIPOS[tipo].texto);
 
       if (result.success) {
         // Back to the page that asked to log in (e.g. the link of an email), also when an
@@ -62,7 +80,7 @@ const Login = () => {
       } else {
         Swal.fire({
           title: "Error de Inicio de Sesión",
-          text: result.error || "RUT o contraseña incorrectos.",
+          text: result.error || `${TIPOS[tipo].texto} o contraseña incorrectos.`,
           icon: "error",
           confirmButtonColor: "#d33"
         });
@@ -133,21 +151,32 @@ const Login = () => {
 
               <form onSubmit={handleLogin}>
                 <div className="mb-4">
+                  <p className="block text-gray-700 text-sm font-bold mb-2">Ingresas con</p>
+                  <div className="mb-3">
+                    <SelectorOpciones
+                      nombre="Ingresas con"
+                      opciones={[{ valor: "rut", texto: "RUT" }, { valor: "passport", texto: "Pasaporte" }]}
+                      valor={tipo}
+                      onChange={cambiarTipo}
+                      disabled={loading}
+                    />
+                  </div>
                   <label
                     className="block text-gray-700 text-sm font-bold mb-2"
                     htmlFor="username"
                   >
-                    RUT<Obligatorio />
+                    {tipo === "rut" ? "RUT" : "N° de pasaporte"}<Obligatorio />
                   </label>
                   <input
-                    onChange={(e) => setUserrut(formatRut(e.target.value))}
+                    onChange={(e) => cambiarIdentificador(e.target.value)}
                     value={userrut}
                     className="shadow appearance-none border bg-white border-gray-300 rounded w-full py-3 px-4 text-gray-700 leading-tight focus:outline-none focus:shadow-outline focus:ring-2 focus:ring-blue-500 transition-colors"
                     id="username"
                     type="text"
-                    placeholder="Ingresa tu RUT o pasaporte"
+                    placeholder={TIPOS[tipo].placeholder}
                     disabled={loading}
-                    maxLength={12}
+                    maxLength={TIPOS[tipo].maxLength}
+                    autoComplete="username"
                   />
                   {errors.userrut && (
                     <p className="text-red-500 text-sm mt-1">
@@ -171,6 +200,7 @@ const Login = () => {
                       type={showPassword ? "text" : "password"}
                       placeholder="Ingresa tu contraseña"
                       disabled={loading}
+                      autoComplete="current-password"
                     />
                     <button
                       type="button"
@@ -212,18 +242,18 @@ const Login = () => {
                   onClick={handleNavigation("/registro")}
                   className="text-blue-600 font-semibold hover:underline cursor-pointer"
                 >
-                  Ingresa aquí »
+                  Regístrate aquí »
                 </a>
               </div>
               <div className="bg-gray-50 p-4 rounded-lg text-center transition-colors hover:bg-gray-100">
                 <p className="text-gray-700 mb-2">
-                  ¿Olvidó su contraseña?
+                  ¿Olvidaste tu contraseña?
                 </p>
                 <a
                   onClick={handleForgotPassword}
                   className="text-blue-600 font-semibold hover:underline cursor-pointer"
                 >
-                  Recuperar clave »
+                  Recuperar contraseña »
                 </a>
               </div>
             </div>
@@ -248,14 +278,14 @@ const Login = () => {
                     d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
                   />
                 </svg>
-                Postulaciones 2026
+                Cómo postular
               </h3>
               <ul className="list-disc pl-5 space-y-2 text-gray-700">
-                <li>Paso 1: Marca RUT según corresponda.</li>
-                <li>Paso 2: Ingresa Rut y contraseña.</li>
+                <li>Paso 1: Elige RUT o Pasaporte, según con cuál te registraste.</li>
+                <li>Paso 2: Ingresa tu RUT o pasaporte y tu contraseña.</li>
                 <li>Paso 3: Completa o actualiza tu perfil.</li>
                 <li>
-                  Paso 4: Ingresa a Concursos Disponibles y elige el concurso al
+                  Paso 4: Ingresa a Concursos Abiertos y elige el concurso al
                   que deseas postular.
                 </li>
               </ul>

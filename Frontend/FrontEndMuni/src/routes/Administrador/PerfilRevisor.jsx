@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import { formatFecha, formatFechaHora, formatDuracion } from "../../utils/formHelpers";
+import { formatFecha, formatFechaHora, formatDuracion, formatearRut } from "../../utils/formHelpers";
 import CampoFecha from "../../components/forms/CampoFecha";
 
 const POR_PAGINA = 20;
@@ -172,7 +172,7 @@ const PerfilRevisor = () => {
               </div>
               <dl className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-3 text-sm">
                 <div><dt className="text-gray-500">Correo electrónico</dt><dd className="text-gray-800">{cuenta.email}</dd></div>
-                <div><dt className="text-gray-500">RUT</dt><dd className="text-gray-800">{cuenta.rut_completo || "—"}</dd></div>
+                <div><dt className="text-gray-500">RUT</dt><dd className="text-gray-800">{formatearRut(cuenta.rut_completo) || "—"}</dd></div>
                 <div><dt className="text-gray-500">Creado por</dt><dd className="text-gray-800">{cuenta.creado_por || "—"}</dd></div>
                 <div><dt className="text-gray-500">Fecha de creación</dt><dd className="text-gray-800">{formatFecha(cuenta.fecha_creacion) || "—"}</dd></div>
                 <div><dt className="text-gray-500">Último acceso</dt><dd className="text-gray-800">{formatFechaHora(cuenta.ultimo_acceso) || "Nunca"}</dd></div>
@@ -211,7 +211,7 @@ const PerfilRevisor = () => {
             </div>
 
             {/* Statistics: each card filters the table below */}
-            <p className="text-xs text-gray-500 mb-2">Haz clic en una tarjeta para ver esas postulaciones.</p>
+            <p className="text-xs text-gray-500 mb-2">Haga clic en una tarjeta para ver esas postulaciones.</p>
             <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
               {TARJETAS.map((t) => (
                 <button

@@ -6,7 +6,8 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const login = async (userIdentifier, password) => {
+  // `etiqueta` names what the applicant typed ("RUT" or "Pasaporte"), for the error message
+  const login = async (userIdentifier, password, etiqueta = "RUT") => {
     try {
       const response = await authAPI.login({
         username: userIdentifier,
@@ -25,7 +26,7 @@ export const AuthProvider = ({ children }) => {
       if (userData.is_superuser || userData.is_inspector || userData.can_create_admins) {
         localStorage.removeItem('access_token');
         localStorage.removeItem('refresh_token');
-        return { success: false, error: "Esta cuenta pertenece al Inspector Jefe o a un revisor. Ingrese por el acceso de funcionarios." };
+        return { success: false, error: "Esta cuenta pertenece al Inspector Jefe o a un revisor: ingresa por el acceso de funcionarios." };
       }
       
       setUser(userData);
@@ -35,12 +36,12 @@ export const AuthProvider = ({ children }) => {
       return { success: true, user: userData };
     } catch (error) {
       let errorMessage = error.response?.data?.detail || 'Error de autenticación';
-      if (errorMessage === "No active account found with the given credentials") {
-        errorMessage = "RUT o contraseña incorrectos.";
+      if (errorMessage === "No active account found with the given credentials" || error.response?.status === 401) {
+        errorMessage = `${etiqueta} o contraseña incorrectos.`;
       }
       if (error.response?.status === 429) {
         // The server says how long to wait: a minute (per IP) or longer (account locked)
-        errorMessage = error.response.data?.detail || "Demasiados intentos de inicio de sesión. Intente nuevamente más tarde.";
+        errorMessage = error.response.data?.detail || "Demasiados intentos de inicio de sesión. Se puede volver a intentar más tarde.";
       }
       return { success: false, error: errorMessage };
     }

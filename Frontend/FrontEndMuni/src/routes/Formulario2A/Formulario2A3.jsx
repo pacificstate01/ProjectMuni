@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useState, useEffect } from "react";
 import { useForm } from "../../context/numero_context";
 import { Obligatorio } from "../../components/forms/Obligatorio";
+import { textoLibre } from "../../utils/formHelpers";
 
 const Formulario2A3 = () => {
   const { concursoId } = useOutletContext();
@@ -105,7 +106,7 @@ const Formulario2A3 = () => {
   };
 
   const handleCollaborationChange = (e) => {
-    const text = e.target.value;
+    const text = textoLibre(e.target.value);
     const newFormData = {
       ...localFormData,
       colaboracion_municipal: text,

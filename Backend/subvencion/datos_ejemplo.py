@@ -37,6 +37,9 @@ def _miembro(cargo, nombre, cuerpo, telefono):
 
 
 def form2a(institucion, monto, banco=None, tipo_cuenta=None):
+    from datetime import timedelta
+    from django.utils import timezone
+    hace_un_mes = (timezone.localdate() - timedelta(days=30)).isoformat()  # certificate: at most 180 days old
     rut, rut_body, rut_dv = _rut(random.randint(70_000_000, 79_999_999))
     rut_rep, rut_rep_body, rut_rep_dv = _rut(11_111_111)
     telefono = str(random.randint(10_000_000, 99_999_999))  # the 8 digits after +56 9
@@ -50,7 +53,7 @@ def form2a(institucion, monto, banco=None, tipo_cuenta=None):
             'correo': correo, 'correo_confirmacion': correo,
             'banco': banco or random.choice(BANCOS), 'tipo_cuenta': tipo_cuenta or random.choice(TIPOS_CUENTA),
             'numero_cuenta': str(random.randint(100000000, 999999999)), 'objetivos': f'Objetivos de {institucion}',
-            'certificado_numero': str(random.randint(1, 999)), 'certificado_fecha': '2026-01-01',
+            'certificado_numero': str(random.randint(1, 999)), 'certificado_fecha': hace_un_mes,
             'certificado_institucion': 'Registro Civil',
             'directiva': [
                 _miembro('Presidente', 'Representante', 11_111_111, telefono),
@@ -59,9 +62,10 @@ def form2a(institucion, monto, banco=None, tipo_cuenta=None):
             ],
         },
         'paso2_data': {'nombre': 'Representante', 'rut': rut_rep, 'rut_body': rut_rep_body, 'rut_dv': rut_rep_dv,
-                       'domicilio': 'Arica',
+                       'domicilio': 'Calle 18 de Septiembre 1234', 'comuna': 'Arica',
                        'telefono': telefono, 'correo': correo, 'correo_confirmacion': correo},
-        'paso3_data': {'areas_destino': [random.choice(AREAS)], 'colaboracion_municipal': 'Colaboración'},
+        'paso3_data': {'areas_destino': [random.choice(AREAS)],
+                       'colaboracion_municipal': 'Apoya las actividades comunitarias de la municipalidad'},
         'paso4_data': {'monto_total': _clp(monto), 'numero_cuotas': '1',
                        'plazo_maximo': '10 días hábiles antes de la siguiente cuota.',
                        'programa_caja': {'enero': _clp(monto)}},
@@ -71,19 +75,28 @@ def form2a(institucion, monto, banco=None, tipo_cuenta=None):
 
 
 def form2b(titulo, monto):
+    # Texts as long as the F-2.B screens ask (reglas.LARGOS_2B)
     return {
-        'paso1_data': {'titulo': titulo, 'pregunta1': 'Diagnóstico', 'pregunta2': 'Problema',
-                       'pregunta3': 'Solución', 'pregunta4': 'Impacto'},
-        'paso2_data': {'objetivoGeneral': f'Ejecutar {titulo}', 'objetivosEspecificos': ['Objetivo específico']},
+        'paso1_data': {'titulo': titulo,
+                       'pregunta1': 'Faltan espacios de encuentro y actividades para los vecinos del sector.',
+                       'pregunta2': 'Los vecinos no tienen dónde reunirse ni actividades cerca de sus casas.',
+                       'pregunta3': 'Fortalece la vida comunitaria y la participación de los vecinos.',
+                       'pregunta4': 'El sector seguiría sin actividades y con poca participación vecinal.'},
+        'paso2_data': {'objetivoGeneral': f'Ejecutar el proyecto {titulo} con los vecinos del sector',
+                       'objetivosEspecificos': ['Realizar talleres mensuales para los vecinos']},
         'paso3_data': {'numeroBeneficiariosDirectos': str(random.randint(10, 200)),
-                       'caracteristicasBeneficiariosDirectos': 'Vecinos',
+                       'caracteristicasBeneficiariosDirectos': 'Vecinos y vecinas del sector, de todas las edades',
                        'numeroBeneficiariosIndirectos': str(random.randint(50, 500)),
-                       'caracteristicasBeneficiariosIndirectos': 'Comunidad'},
-        'paso4_data': {'criteriosSeleccionados': ['genero'], 'accionGenero': 'Participación equitativa'},
-        'paso5_data': {'actividades': [{'actividad': 'Actividad principal', 'fechaInicio': '2026-03',
-                                        'fechaTermino': '2026-06', 'responsable': 'Directiva'}]},
-        'paso6_data': {'resultados': [{'resultado': 'Resultado', 'nivelExito': '80',
-                                       'mediosVerificacion': 'Registro'}]},
+                       'caracteristicasBeneficiariosIndirectos': 'Familias y comunidad del barrio y sus alrededores'},
+        'paso4_data': {'criteriosSeleccionados': ['genero'],
+                       'accionGenero': 'Participación equitativa de hombres y mujeres en cada taller'},
+        'paso5_data': {'actividades': [{'actividad': 'Actividad principal del proyecto', 'fechaInicio': '2026-03',
+                                        'fechaTermino': '2026-06', 'responsable': 'Directiva'}],
+                       'planDifusion': {'registroFotografico': 'Fotografías de cada actividad realizada',
+                                        'mediosDifusion': 'Redes sociales y afiches en la sede vecinal',
+                                        'hitoComunicacional': 'Ceremonia de cierre abierta a la comunidad'}},
+        'paso6_data': {'resultados': [{'resultado': 'Vecinos participan en los talleres', 'nivelExito': '80',
+                                       'mediosVerificacion': 'Listas de asistencia firmadas'}]},
         'paso7_data': {'presupuesto': [{'categoria': 'Otros (especificar).', 'items': [
             {'detalle': 'Gasto', 'cantidad': '1', 'precioUnitario': str(monto), 'valorTotal': str(monto)}]}],
             'incluyeServiciosHonorarios': False},

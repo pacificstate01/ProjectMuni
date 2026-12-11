@@ -116,7 +116,10 @@ class EnvioForm2BTestCase(TestCase):
                            'numeroBeneficiariosIndirectos': '120', 'caracteristicasBeneficiariosIndirectos': 'y' * 30},
             'paso4_data': {'criteriosSeleccionados': ['genero'], 'accionGenero': 'Acción de género del proyecto'},
             'paso5_data': {'actividades': [{'actividad': 'Taller inicial', 'fechaInicio': '2026-11',
-                                            'fechaTermino': '2026-12', 'responsable': 'Directiva'}]},
+                                            'fechaTermino': '2026-12', 'responsable': 'Directiva'}],
+                           'planDifusion': {'registroFotografico': 'Fotos de cada taller y del cierre',
+                                            'mediosDifusion': 'Redes sociales de la junta de vecinos',
+                                            'hitoComunicacional': 'Ceremonia de cierre con los vecinos'}},
             'paso6_data': {'resultados': [{'resultado': 'Resultado esperado', 'nivelExito': '80',
                                            'mediosVerificacion': 'Lista de asistencia'}]},
             'paso7_data': {'presupuesto': [{'categoria': 'Materiales', 'items': [

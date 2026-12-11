@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import { Obligatorio } from "../../components/forms/Obligatorio";
+import { textoLibre } from "../../utils/formHelpers";
 const Formulario2B2 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
@@ -51,9 +52,6 @@ const Formulario2B2 = () => {
   }, [localFormData, errors]);
 
   // Validation functions
-  const validateText = (value) => {
-    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
-  };
 
   const validateForm = () => {
     const newErrors = {};
@@ -94,7 +92,7 @@ const Formulario2B2 = () => {
   };
 
   const handleInputChange = (field, value, index = null) => {
-    const cleanedValue = validateText(value);
+    const cleanedValue = textoLibre(value);
     
     if (field === 'objetivoGeneral') {
       const newFormData = {

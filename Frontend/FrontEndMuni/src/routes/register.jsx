@@ -6,8 +6,10 @@ import Swal from "../utils/swal";
 import { authAPI } from "../services/api";
 import {
   calculateRutVerificationDigit, soloLetras, soloPasaporte, sinEspacios, REQUISITOS_PASSWORD,
+  formatearCuerpoRut, dvTecleado, separarRut, isValidEmail,
 } from "../utils/formHelpers";
 import { Obligatorio, LeyendaObligatorios } from "../components/forms/Obligatorio";
+import Selector from "../components/forms/SelectorOpciones";
 
 // Characters each field accepts while typing
 const FILTROS = {
@@ -28,44 +30,23 @@ const CAMPO_DEL_SERVIDOR = {
   repetir_contraseña: "repetirContraseña",
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-// The applicant types the RUT's digits; its check digit is calculated: "12.345.678" -> { cuerpo, dv: "5" }
-const partesRut = (rut) => {
-  const cuerpo = rut.replace(/\D/g, "");
-  return { cuerpo, dv: cuerpo.length >= 7 ? calculateRutVerificationDigit(cuerpo) : "" };
+// The applicant types the RUT's number ("12.345.678") and its verification digit ("5"):
+// what is wrong with them, or "" when the digit corresponds to the number
+const problemaRut = (rut, dv) => {
+  const digitos = rut.replace(/\D/g, "");
+  if (!digitos) return "Ingresa tu RUT.";
+  if (digitos.length < 7) return "El RUT debe tener 7 u 8 dígitos antes del guion.";
+  if (!dv) return "Escribe el dígito verificador (el número o la K después del guion).";
+  return calculateRutVerificationDigit(digitos) === dv ? "" : "El dígito verificador no corresponde a este RUT: revísalo.";
 };
-const rutValido = (rut) => {
-  const { cuerpo } = partesRut(rut);
-  return cuerpo.length >= 7 && cuerpo.length <= 8;
-};
-// "12345678" -> "12.345.678" while typing (at most 8 digits)
-const formatCuerpoRut = (valor) => valor.replace(/\D/g, "").slice(0, 8).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 
-// Two-option switch (RUT / Pasaporte, Persona natural / jurídica)
-const Selector = ({ opciones, valor, onChange, nombre }) => (
-  <div role="radiogroup" aria-label={nombre} className="grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
-    {opciones.map((o) => (
-      <button
-        key={o.valor}
-        type="button"
-        role="radio"
-        aria-checked={valor === o.valor}
-        onClick={() => onChange(o.valor)}
-        className={`rounded-lg px-3 py-2 text-sm font-medium transition ${
-          valor === o.valor ? "bg-white text-blue-700 shadow-sm" : "text-gray-600 hover:text-gray-900"
-        }`}
-      >
-        {o.texto}
-      </button>
-    ))}
-  </div>
-);
-
+const colorInput = (error, ok) =>
+  error ? "border-red-400 bg-red-50/40 focus:ring-red-300" : ok ? "border-green-400 focus:ring-green-300" : "border-gray-300 focus:ring-blue-400";
 const claseInput = (error, ok) =>
-  `w-full rounded-lg border px-3.5 py-2.5 text-gray-900 placeholder-gray-400 transition focus:outline-none focus:ring-2 ${
-    error ? "border-red-400 bg-red-50/40 focus:ring-red-300" : ok ? "border-green-400 focus:ring-green-300" : "border-gray-300 focus:ring-blue-400"
-  }`;
+  `w-full rounded-lg border px-3.5 py-2.5 text-gray-900 placeholder-gray-400 transition focus:outline-none focus:ring-2 ${colorInput(error, ok)}`;
+// The RUT's verification-digit box, beside its number
+const claseDv = (error, ok) =>
+  `w-14 shrink-0 rounded-lg border px-2 py-2.5 text-center font-semibold uppercase text-gray-900 placeholder-gray-400 transition focus:outline-none focus:ring-2 ${colorInput(error, ok)}`;
 
 // Label + input + message (error in red, or a confirmation in green)
 const Campo = ({ id, etiqueta, obligatorio, error, ok, ayuda, pie, children }) => (
@@ -104,6 +85,7 @@ const Registro = () => {
   const [form, setForm] = useState({
     identificationType: "rut",
     rut: "",
+    rutDv: "",
     passport: "",
     personType: "natural",
     primerNombre: "",
@@ -128,11 +110,8 @@ const Registro = () => {
   // Field-by-field rules (the backend checks the same again)
   const validarCampo = (campo, f = form) => {
     switch (campo) {
-      case "rut": {
-        if (f.identificationType !== "rut") return "";
-        if (!f.rut) return "Ingresa tu RUT.";
-        return rutValido(f.rut) ? "" : "El RUT debe tener 7 u 8 dígitos (sin el dígito verificador).";
-      }
+      case "rut":
+        return f.identificationType === "rut" ? problemaRut(f.rut, f.rutDv) : "";
       case "passport":
         if (f.identificationType !== "passport") return "";
         if (!f.passport) return "Ingresa tu número de pasaporte.";
@@ -147,7 +126,7 @@ const Registro = () => {
         return f.personType === "juridica" && !f.razonSocial.trim() ? "Ingresa la razón social de la organización." : "";
       case "email":
         if (!f.email) return "Ingresa tu correo electrónico.";
-        return EMAIL_RE.test(f.email) ? "" : "Ingresa un correo electrónico válido (ej: nombre@correo.cl).";
+        return isValidEmail(f.email) ? "" : "Ingresa un correo electrónico válido (ej: nombre@correo.cl).";
       case "emailConfirmacion":
         if (!f.emailConfirmacion) return "Repite tu correo electrónico.";
         return f.emailConfirmacion.toLowerCase() === f.email.toLowerCase() ? "" : "Los correos no coinciden.";
@@ -177,36 +156,51 @@ const Registro = () => {
     setErrores((e) => ({ ...e, [campo]: validarCampo(campo) }));
   };
 
+  // The RUT's two boxes are one field. Once the digit is there, its message is checked
+  // at every change, so a wrong digit shows at once (the server checks it again).
+  const cambiarRut = (rut, rutDv) => {
+    const siguiente = { ...form, rut, rutDv };
+    setForm(siguiente);
+    if (rutDv || tocados.rut || errores.rut) setErrores((e) => ({ ...e, rut: validarCampo("rut", siguiente) }));
+  };
+  // A whole RUT pasted ("12.345.678-5") fills both boxes; a plain number is pasted as usual
+  const pegarRut = (e) => {
+    const partes = separarRut(e.clipboardData.getData("text"));
+    if (!partes.cuerpo || !partes.dv) return;
+    e.preventDefault();
+    cambiarRut(partes.cuerpo, partes.dv);
+  };
+
   // Is the RUT / passport / email free? Asked once it is valid, so the warning comes before submitting
   useEffect(() => {
     const consultas = {};
-    if (form.identificationType === "rut" && rutValido(form.rut)) {
-      const { cuerpo, dv } = partesRut(form.rut);
-      Object.assign(consultas, { rut: cuerpo, dv });
+    if (form.identificationType === "rut" && !problemaRut(form.rut, form.rutDv)) {
+      Object.assign(consultas, { rut: form.rut.replace(/\D/g, ""), dv: form.rutDv });
     }
     if (form.identificationType === "passport" && form.passport.length >= 5) consultas.passport = form.passport;
-    if (EMAIL_RE.test(form.email)) consultas.email = form.email;
+    if (isValidEmail(form.email)) consultas.email = form.email;
     if (Object.keys(consultas).length === 0) return undefined;
     const t = setTimeout(() => {
       authAPI.disponibilidadRegistro(consultas)
         .then(({ data }) => setDisponibilidad({
-          rut: data.rut && { ...data.rut, valor: form.rut },
+          rut: data.rut && { ...data.rut, valor: `${form.rut}-${form.rutDv}` },
           passport: data.passport && { ...data.passport, valor: form.passport },
           email: data.email && { ...data.email, valor: form.email },
         }))
         .catch(() => {});  // only a hint: the registration checks again
     }, 450);
     return () => clearTimeout(t);
-  }, [form.identificationType, form.rut, form.passport, form.email]);
+  }, [form.identificationType, form.rut, form.rutDv, form.passport, form.email]);
 
-  // The server's answer applies only to the value it was asked about
+  // The server's answer applies only to the value it was asked about (the RUT: number and digit)
+  const valorActual = (campo) => (campo === "rut" ? `${form.rut}-${form.rutDv}` : form[campo]);
   const ocupado = (campo) => {
     const d = disponibilidad[campo];
-    return d && d.valor === form[campo] && !d.disponible ? d.mensaje : "";
+    return d && d.valor === valorActual(campo) && !d.disponible ? d.mensaje : "";
   };
   const libre = (campo) => {
     const d = disponibilidad[campo];
-    return Boolean(d && d.valor === form[campo] && d.disponible);
+    return Boolean(d && d.valor === valorActual(campo) && d.disponible);
   };
 
   const errorDe = (campo) => errores[campo] || ocupado(campo);
@@ -235,7 +229,6 @@ const Registro = () => {
     }
 
     setEnviando(true);
-    const { cuerpo, dv } = partesRut(form.rut);
     const esRut = form.identificationType === "rut";
     const natural = form.personType === "natural";
     const resultado = await register({
@@ -243,8 +236,8 @@ const Registro = () => {
       contraseña: form.contraseña,
       repetir_contraseña: form.repetirContraseña,
       identification_type: form.identificationType,
-      rut: esRut ? cuerpo : "",
-      rut_verificador: esRut ? dv : "",
+      rut: esRut ? form.rut.replace(/\D/g, "") : "",
+      rut_verificador: esRut ? form.rutDv : "",
       passport: esRut ? "" : form.passport,
       person_type: form.personType,
       primer_nombre: natural ? form.primerNombre.trim() : "",
@@ -331,15 +324,17 @@ const Registro = () => {
             {esRut ? (
               <Campo id="rut" etiqueta="RUT" obligatorio error={errorDe("rut")}
                 ok={!errorDe("rut") && libre("rut") ? "RUT válido y disponible" : ""} pie={ocupado("rut") && <YaTieneCuenta />}
-                ayuda="Escribe los números; el dígito verificador se calcula solo.">
+                ayuda="Escribe el número y, a la derecha, su dígito verificador (0 a 9 o K).">
                 <div className="flex items-center gap-2">
-                  <input {...props("rut")} onChange={(e) => cambiar("rut", formatCuerpoRut(e.target.value))}
-                    inputMode="numeric" autoComplete="off" placeholder="12.345.678" maxLength={10}
+                  <input {...props("rut")} onChange={(e) => cambiarRut(formatearCuerpoRut(e.target.value), form.rutDv)}
+                    onPaste={pegarRut} inputMode="numeric" autoComplete="off" placeholder="12.345.678" maxLength={10}
                     className={claseInput(errorDe("rut"), libre("rut"))} />
                   <span className="text-gray-400" aria-hidden="true">-</span>
-                  <input value={partesRut(form.rut).dv} readOnly tabIndex={-1} aria-label="Dígito verificador (se calcula solo)"
-                    placeholder="DV" title="Se calcula solo"
-                    className="w-14 shrink-0 rounded-lg border border-gray-300 bg-gray-100 px-2 py-2.5 text-center font-semibold text-gray-700" />
+                  <input name="rutDv" value={form.rutDv} aria-label="Dígito verificador"
+                    onChange={(e) => cambiarRut(form.rut, dvTecleado(e.target.value, e.target.selectionStart, form.rutDv))}
+                    onPaste={pegarRut} onBlur={() => salir("rut")} disabled={enviando}
+                    aria-invalid={Boolean(errorDe("rut"))} maxLength={2} autoComplete="off" placeholder="DV"
+                    className={claseDv(errorDe("rut"), libre("rut"))} />
                 </div>
               </Campo>
             ) : (

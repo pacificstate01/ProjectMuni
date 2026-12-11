@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { EyeIcon, EyeSlashIcon } from "@heroicons/react/24/outline";
 import { authAPI } from "../services/api";
 import { REQUISITOS_PASSWORD } from "../utils/formHelpers";
@@ -35,14 +35,19 @@ const PasswordInput = ({ id, label, value, onChange, disabled }) => {
   );
 };
 
-// Step 2 of password recovery: the link from the email lands here
+// Step 2 of password recovery: the link from the email lands here. A staff
+// account's link carries ?personal=1 (usted, and back to /admin); the server's
+// answer confirms it after the change.
 const RestablecerPassword = () => {
   const { uid, token } = useParams();
+  const [params] = useSearchParams();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const [personal, setPersonal] = useState(params.get("personal") === "1");
+  const t = (tu, usted) => (personal ? usted : tu);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -58,10 +63,12 @@ const RestablecerPassword = () => {
     setError("");
     setLoading(true);
     try {
-      await authAPI.confirmPasswordReset({ uid, token, new_password: password, confirm_password: confirm });
+      const { data } = await authAPI.confirmPasswordReset({ uid, token, new_password: password, confirm_password: confirm });
+      setPersonal(Boolean(data?.es_personal));
       setDone(true);
     } catch (err) {
-      setError(err.response?.data?.error || "No se pudo restablecer la contraseña. Intente nuevamente.");
+      setError(err.response?.data?.error || t("No se pudo restablecer la contraseña. Intenta nuevamente.",
+                                              "No se pudo restablecer la contraseña. Intente nuevamente."));
     } finally {
       setLoading(false);
     }
@@ -74,10 +81,11 @@ const RestablecerPassword = () => {
         {done ? (
           <>
             <p className="text-gray-600 mb-6">
-              Su contraseña fue actualizada. Por seguridad se cerraron todas las sesiones abiertas.
+              {t("Tu contraseña fue actualizada.", "Su contraseña fue actualizada.")} Por seguridad se cerraron todas
+              las sesiones abiertas.
             </p>
-            <Link to="/" className="text-blue-600 font-semibold hover:underline">
-              Ir al inicio de sesión »
+            <Link to={personal ? "/admin" : "/"} className="text-blue-600 font-semibold hover:underline">
+              {personal ? "Ir al acceso de funcionarios »" : "Ir al inicio de sesión »"}
             </Link>
           </>
         ) : (
@@ -96,7 +104,7 @@ const RestablecerPassword = () => {
               <p className="text-red-500 text-sm mt-3">
                 {error}{" "}
                 {error.includes("expiró") && (
-                  <Link to="/recuperar" className="underline">
+                  <Link to={personal ? "/recuperar?personal=1" : "/recuperar"} className="underline">
                     Solicitar un nuevo enlace
                   </Link>
                 )}

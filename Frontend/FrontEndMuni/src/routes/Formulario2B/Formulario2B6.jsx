@@ -3,6 +3,7 @@ import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import { Obligatorio } from "../../components/forms/Obligatorio";
+import { textoLibre } from "../../utils/formHelpers";
 const Formulario2B6 = () => {
   const { updateStepFormData, getFormData } = useForm();
   
@@ -54,9 +55,6 @@ const Formulario2B6 = () => {
   }, [localFormData, errors]);
 
   // Validation functions
-  const validateText = (value) => {
-    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, '');
-  };
 
   const validateForm = () => {
     const newErrors = {};
@@ -118,7 +116,7 @@ const Formulario2B6 = () => {
     if (field === 'nivelExito') {
       processedValue = value.replace(/[^0-9]/g, '');
     } else {
-      processedValue = validateText(value);
+      processedValue = textoLibre(value);
     }
 
     nuevosResultados[index] = {

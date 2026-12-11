@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import Swal from '../../utils/swal';
+import { REQUISITOS_PASSWORD } from "../../utils/formHelpers";
 
 const ChangePasswordPage = () => {
   const navigate = useNavigate();
@@ -22,15 +23,9 @@ const ChangePasswordPage = () => {
     setShowPassword((prev) => ({ ...prev, [field]: !prev[field] }));
   };
 
-  const validatePassword = (password) => {
-    const errors = [];
-    if (password.length < 8) errors.push("al menos 8 caracteres");
-    if (!/(?=.*[a-z])/.test(password)) errors.push("una letra minúscula");
-    if (!/(?=.*[A-Z])/.test(password)) errors.push("una letra mayúscula");
-    if (!/(?=.*\d)/.test(password)) errors.push("un número");
-    if (!/(?=.*[@$!%*?&])/.test(password)) errors.push("un carácter especial (@$!%*?&)");
-    return errors;
-  };
+  // The same requirements as every other password field (utils/formHelpers.js)
+  const validatePassword = (password) =>
+    REQUISITOS_PASSWORD.filter((req) => !req.cumple(password)).map((req) => req.texto.toLowerCase());
 
   const handleChange = (e) => {
     setFormData({
@@ -77,7 +72,7 @@ const ChangePasswordPage = () => {
 
       await Swal.fire({
         title: "¡Contraseña actualizada!",
-        text: "Tu contraseña ha sido actualizada exitosamente.",
+        text: "Su contraseña ha sido actualizada exitosamente.",
         icon: "success",
         confirmButtonColor: "#10B981",
       });
@@ -91,7 +86,7 @@ const ChangePasswordPage = () => {
       } else if (err.response?.data?.new_password) {
         setError(err.response.data.new_password[0]);
       } else {
-        setError("Error al cambiar la contraseña. Verifica tu contraseña actual.");
+        setError("Error al cambiar la contraseña. Verifique su contraseña actual.");
       }
     } finally {
       setLoading(false);
@@ -112,7 +107,7 @@ const ChangePasswordPage = () => {
           Actualización Requerida
         </h2>
         <p className="mt-2 text-center text-sm text-gray-600 max-w-sm mx-auto">
-          Por razones de seguridad, debes cambiar tu contraseña predeterminada antes de continuar.
+          Por razones de seguridad, debe cambiar su contraseña predeterminada antes de continuar.
         </p>
       </div>
 
@@ -146,7 +141,7 @@ const ChangePasswordPage = () => {
                   value={formData.current_password}
                   onChange={handleChange}
                   className="appearance-none block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm pr-10"
-                  placeholder="Tu contraseña temporal"
+                  placeholder="Su contraseña temporal"
                 />
                 <button
                   type="button"
@@ -204,11 +199,9 @@ const ChangePasswordPage = () => {
             <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
               <h4 className="text-sm font-medium text-blue-800 mb-2">Requisitos de la contraseña:</h4>
               <ul className="text-xs text-blue-700 space-y-1">
-                <li className={formData.new_password.length >= 8 ? 'text-green-600 font-bold' : ''}>✓ Al menos 8 caracteres</li>
-                <li className={/(?=.*[a-z])/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos una letra minúscula</li>
-                <li className={/(?=.*[A-Z])/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos una letra mayúscula</li>
-                <li className={/(?=.*\d)/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos un número</li>
-                <li className={/(?=.*[@$!%*?&])/.test(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ Al menos un carácter especial (@$!%*?&)</li>
+                {REQUISITOS_PASSWORD.map((req) => (
+                  <li key={req.texto} className={req.cumple(formData.new_password) ? 'text-green-600 font-bold' : ''}>✓ {req.texto}</li>
+                ))}
               </ul>
             </div>
 

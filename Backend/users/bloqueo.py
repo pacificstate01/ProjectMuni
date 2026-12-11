@@ -73,6 +73,7 @@ def respuesta_bloqueo(segundos):
     """429 with the wait, in the same shape for both logins ("detail" and "error")."""
     minutos = max(1, math.ceil(segundos / 60))
     espera = '1 minuto' if minutos == 1 else f'{minutos} minutos'
-    mensaje = f'Demasiados intentos fallidos con esta cuenta. Intente nuevamente en {espera}.'
+    # Impersonal: both logins show it (the applicant's says tú, the staff's usted)
+    mensaje = f'Demasiados intentos fallidos con esta cuenta. Se puede volver a intentar en {espera}.'
     return Response({'detail': mensaje, 'error': mensaje}, status=status.HTTP_429_TOO_MANY_REQUESTS,
                     headers={'Retry-After': str(segundos)})

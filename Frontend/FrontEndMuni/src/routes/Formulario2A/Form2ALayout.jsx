@@ -5,6 +5,7 @@ import Swal from "../../utils/swal";
 import { formsAPI } from "../../services/api";
 import { ESTADOS } from "../../constants/estados";
 import useAutoguardado from "../../hooks/useAutoguardado";
+import useAnioConcurso from "../../hooks/useAnioConcurso";
 
 import { SubsanacionProvider } from "../../context/SubsanacionContext";
 import SubsanacionBanner, { pasoCorregido } from "../../components/forms/SubsanacionBanner";
@@ -33,7 +34,8 @@ const Form2ALayout = () => {
   const [soloLectura, setSoloLectura] = useState(false); // already sent: nothing to save
   const stepValidationRef = useRef({});
 
-  const currentYear = new Date().getFullYear();
+  // The concurso's year, not today's: a form opened in January still belongs to its concurso
+  const anioConcurso = useAnioConcurso(concursoId);
   useEffect(() => {
     const loadSavedData = async () => {
       if (dataLoaded) {
@@ -199,13 +201,14 @@ const Form2ALayout = () => {
           icon: "success",
           confirmButtonColor: "#3085d6",
         });
-        navigate(enSubsanacion ? `/postulacionmenu/${concursoId}` : "/postulaciones");
+        navigate(`/postulacionmenu/${concursoId}`);
       }
     } catch (error) {
       console.error(error);
+      // The server says why (e.g. the concurso closed, or the subsanación deadline passed)
       await Swal.fire({
         title: "Error",
-        text: "Error al guardar el borrador",
+        text: error.response?.data?.detail || "No se pudo guardar el borrador. Intente nuevamente.",
         icon: "error",
       });
     }
@@ -247,7 +250,7 @@ const Form2ALayout = () => {
 
     setTimeout(async () => {
       const allData = getFormData("form2A");
-      const validation = validateForm2A(allData);
+      const validation = validateForm2A(allData, camposObservados);
 
       if (validation.isValid) {
         const result = await Swal.fire({
@@ -368,7 +371,7 @@ const Form2ALayout = () => {
             <p role="alert" className="text-sm mt-1 text-red-700">{errorGuardado}</p>
           )}
           <div className="mt-2 text-blue-800 text-lg font-bold">
-            SUBVENCIONES MUNICIPALES AÑO {currentYear}
+            SUBVENCIONES MUNICIPALES AÑO {anioConcurso}
           </div>
         </div>
 

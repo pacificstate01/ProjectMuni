@@ -3,14 +3,16 @@ import { useState, useEffect } from "react";
 import { useForm } from '../../context/numero_context';
 import SmartFileInput from "../../components/forms/SmartFileInput";
 import CampoTelefono from "../../components/forms/CampoTelefono";
-import { FormInput, FormSection, Campo } from "../../components/forms";
-import { isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, sinEspacios, sanitizeText } from "../../utils/formHelpers";
-import { Obligatorio } from "../../components/forms/Obligatorio";
+import { FormInput, FormSection } from "../../components/forms";
+import CampoRut from "../../components/forms/CampoRut";
+import { useCampoBloqueado } from "../../context/SubsanacionContext";
+import { isValidEmail, isValidPhone, PHONE_ERROR, errorRut, soloLetras, soloDireccion, sinEspacios, textoLibre, tieneLetra } from "../../utils/formHelpers";
 
 const Formulario2A2 = () => {
   const { concursoId } = useOutletContext();
   const MAX_FILE_SIZE = 10 * 1024 * 1024;
   const [errors, setErrors] = useState({});
+  const bloqueado = useCampoBloqueado();
   const { updateStepFormData, updateStepFile, getFormData } = useForm();
    
   // 1. Get Data cleanly from Context
@@ -39,12 +41,21 @@ const Formulario2A2 = () => {
     }
   }, [concursoId]);
 
+  // The representative's comuna starts as Arica (drafts from before it was saved have
+  // none): it's saved like any other field, so the server gets what the screen shows
+  useEffect(() => {
+    if (!dbData.comuna) updateStepFormData('form2A', 'paso2', 'comuna', localFormData.comuna || "Arica");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the step opens
+  }, []);
+
   // Characters each field accepts while typing
-  const FILTROS = { nombre: soloLetras, correo: sinEspacios, correo_confirmacion: sinEspacios };
+  const FILTROS = {
+    nombre: soloLetras, domicilio: soloDireccion, comuna: soloLetras, correo: sinEspacios, correo_confirmacion: sinEspacios,
+  };
 
   const handleInputChange = (e) => {
     const { name } = e.target;
-    const value = (FILTROS[name] || sanitizeText)(e.target.value);
+    const value = (FILTROS[name] || textoLibre)(e.target.value);
     setLocalFormData(prev => ({ ...prev, [name]: value }));
     updateStepFormData('form2A','paso2', name, value);
 
@@ -53,28 +64,17 @@ const Formulario2A2 = () => {
     }
   };
 
-  // Format RUT body and auto-calculate DV
-  const handleRutChange = (value) => {
-    let clean = value.replace(/[^0-9]/g, '');
-    if (clean.length > 8) clean = clean.slice(0, 8);
-    
-    // Format body with dots
-    let formattedBody = '';
-    const reversed = clean.split('').reverse();
-    reversed.forEach((char, i) => {
-      if (i > 0 && i % 3 === 0) formattedBody = '.' + formattedBody;
-      formattedBody = char + formattedBody;
-    });
+  // The RUT as its two boxes (older drafts saved only "rut")
+  const rutCuerpo = localFormData.rut_body || (localFormData.rut || "").split("-")[0];
+  const rutDv = localFormData.rut_dv || (localFormData.rut || "").split("-")[1] || "";
 
-    // Auto-calculate verification digit
-    const dv = clean.length >= 7 ? calculateRutVerificationDigit(clean) : '';
-    const fullRut = dv ? `${formattedBody}-${dv}` : formattedBody;
-
-    const updatedData = { ...localFormData, rut_body: formattedBody, rut_dv: dv, rut: fullRut };
+  // The applicant types the number and the verification digit; validateForm checks them
+  const handleRutChange = ({ cuerpo, dv, rut }) => {
+    const updatedData = { ...localFormData, rut_body: cuerpo, rut_dv: dv, rut };
     setLocalFormData(updatedData);
-    updateStepFormData('form2A', 'paso2', 'rut_body', formattedBody);
+    updateStepFormData('form2A', 'paso2', 'rut_body', cuerpo);
     updateStepFormData('form2A', 'paso2', 'rut_dv', dv);
-    updateStepFormData('form2A', 'paso2', 'rut', fullRut);
+    updateStepFormData('form2A', 'paso2', 'rut', rut);
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
   };
 
@@ -120,12 +120,18 @@ const Formulario2A2 = () => {
     if (!localFormData.nombre?.trim()) newErrors.nombre = "Nombre requerido";
     if (!localFormData.rut?.trim()) newErrors.rut = "RUT requerido";
     if (!localFormData.domicilio?.trim()) newErrors.domicilio = "Domicilio requerido";
+    // Asked from this version on: a subsanación that keeps it locked doesn't ask for it
+    if (!bloqueado("comuna")) {
+      if (!localFormData.comuna?.trim()) newErrors.comuna = "Comuna requerida";
+      else if (!tieneLetra(localFormData.comuna)) newErrors.comuna = "Ingrese el nombre de la comuna";
+    }
     if (!localFormData.telefono?.trim()) newErrors.telefono = "Teléfono requerido";
     if (!localFormData.correo?.trim()) newErrors.correo = "Correo requerido";
     if (!localFormData.correo_confirmacion?.trim()) newErrors.correo_confirmacion = "Confirme su correo";
     
-    // Email validation
-    if (localFormData.correo && !isValidEmail(localFormData.correo)) {
+    // Email: the server's rule. Skipped for an email the reviewer did not flag in a
+    // subsanación (sent before this check existed, and it can't be changed now).
+    if (localFormData.correo && !bloqueado("correo") && !isValidEmail(localFormData.correo)) {
       newErrors.correo = "Correo electrónico inválido";
     }
     // Email confirmation must match
@@ -137,9 +143,10 @@ const Formulario2A2 = () => {
     if (localFormData.telefono?.trim() && !isValidPhone(localFormData.telefono)) {
       newErrors.telefono = PHONE_ERROR;
     }
-    // RUT validation
-    if (localFormData.rut && !isValidRut(localFormData.rut)) {
-      newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
+    // RUT: the number and the verification digit the applicant typed must match
+    if (localFormData.rut && !bloqueado("rut")) {
+      const errorDelRut = errorRut(rutCuerpo, rutDv);
+      if (errorDelRut) newErrors.rut = errorDelRut;
     }
 
     // 3. Smart File Validation
@@ -170,37 +177,18 @@ const Formulario2A2 = () => {
             name="nombre"
             value={localFormData.nombre}
             onChange={handleInputChange}
+            maxLength={150}
             error={getError("nombre")}
             required
           />
-          <Campo name="rut" className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">2. RUT<Obligatorio /></label>
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={localFormData.rut_body || (localFormData.rut || "").split("-")[0]}
-                onChange={(e) => handleRutChange(e.target.value)}
-                placeholder="12.345.678"
-                maxLength={10}
-                className={`flex-1 px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("rut") ? "border-red-500" : "border-gray-300"
-                  }`}
-                style={{ color: "#000" }}
-              />
-              <span className="text-lg font-bold text-gray-500">-</span>
-              <input
-                type="text"
-                value={localFormData.rut_dv || (localFormData.rut || "").split("-")[1] || ""}
-                readOnly
-                className="w-12 px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-center font-bold"
-                style={{ color: "#000" }}
-                placeholder="DV"
-              />
-            </div>
-            {getError("rut") && (
-              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
-            )}
-            <p className="text-xs text-gray-500">El dígito verificador se calcula automáticamente</p>
-          </Campo>
+          <CampoRut
+            label="2. RUT"
+            cuerpo={rutCuerpo}
+            dv={rutDv}
+            onChange={handleRutChange}
+            error={getError("rut")}
+            required
+          />
         </div>
 
         {/* --- SMART FILE INPUT --- */}
@@ -225,18 +213,20 @@ const Formulario2A2 = () => {
             name="domicilio"
             value={localFormData.domicilio}
             onChange={handleInputChange}
+            maxLength={255}
             error={getError("domicilio")}
             required
           />
-          <div className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">5. Comuna:<Obligatorio /></label>
-            <input
-              type="text"
-              value="Arica"
-              disabled
-              className="w-full px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-gray-600 cursor-not-allowed"
-            />
-          </div>
+          <FormInput
+            label="5. Comuna:"
+            name="comuna"
+            value={localFormData.comuna}
+            onChange={handleInputChange}
+            placeholder="Ej: Arica"
+            maxLength={100}
+            error={getError("comuna")}
+            required
+          />
           <CampoTelefono
             label="6. Teléfono (celular):"
             name="telefono"
@@ -252,6 +242,7 @@ const Formulario2A2 = () => {
             value={localFormData.correo}
             onChange={handleInputChange}
             placeholder="ejemplo@correo.cl"
+            maxLength={254}
             error={getError("correo")}
             required
           />
@@ -262,6 +253,7 @@ const Formulario2A2 = () => {
             value={localFormData.correo_confirmacion}
             onChange={handleInputChange}
             placeholder="Reingrese su correo"
+            maxLength={254}
             error={getError("correo_confirmacion")}
             required
           />

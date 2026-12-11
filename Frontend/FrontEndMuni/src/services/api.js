@@ -307,6 +307,9 @@ export const analyticsAPI = {
     const query = new URLSearchParams(params).toString();
     return adminApi.get(`/analytics/form-insights/?${query}`).then((res) => res.data);
   },
+  // The postulaciones behind a slice of the states chart, with the same filters as the charts
+  getPostulacionesDelGrafico: (params = {}) =>
+    adminApi.get("/analytics/postulaciones/", { params }).then((res) => res.data),
   getAnaliticaPostulantes: (params = {}) => adminApi.get("/analytics/postulantes/", { params }).then((res) => res.data),
   getAnaliticaRevisores: (params = {}) => adminApi.get("/analytics/revisores/", { params }).then((res) => res.data),
   exportCSV: (params = {}) => {

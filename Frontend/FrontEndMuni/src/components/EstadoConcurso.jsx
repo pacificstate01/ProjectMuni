@@ -1,4 +1,5 @@
-import { ESTADOS_CONCURSO, etiquetaConcurso } from "../constants/concursos";
+import { ESTADOS_CONCURSO, etiquetaConcurso, fueraDePlazo } from "../constants/concursos";
+import { formatFecha } from "../utils/formHelpers";
 
 const COLORES = {
   [ESTADOS_CONCURSO.BORRADOR]: "bg-yellow-100 text-yellow-800",
@@ -17,8 +18,26 @@ export const EstadoConcursoBadge = ({ estado, prefijo = "" }) => {
   );
 };
 
-/** Aviso destacado cuando el concurso ya está cancelado o finalizado. */
-export const AvisoConcursoCerrado = ({ estado }) => {
+/**
+ * Aviso destacado cuando el concurso ya está cancelado o finalizado, o cuando
+ * sigue activo pero fuera de sus fechas (pasar `concurso` completo para eso).
+ */
+export const AvisoConcursoCerrado = ({ estado, concurso = null }) => {
+  const plazo = fueraDePlazo(concurso);
+  if (plazo === "antes") {
+    return (
+      <div role="status" className="bg-amber-50 text-amber-800 p-4 mb-6 rounded-xl border border-amber-200 text-sm">
+        <strong>Concurso aún no abierto.</strong> Recibe postulaciones desde el {formatFecha(concurso.fecha_apertura)}.
+      </div>
+    );
+  }
+  if (plazo === "despues") {
+    return (
+      <div role="status" className="bg-blue-50 text-blue-800 p-4 mb-6 rounded-xl border border-blue-200 text-sm">
+        <strong>Plazo cerrado.</strong> El concurso recibió postulaciones hasta el {formatFecha(concurso.fecha_cierre)}.
+      </div>
+    );
+  }
   if (estado === ESTADOS_CONCURSO.CANCELADO) {
     return (
       <div role="status" className="bg-red-50 text-red-800 p-4 mb-6 rounded-xl border border-red-200 text-sm">

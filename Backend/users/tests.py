@@ -60,7 +60,7 @@ class SesionesYRecuperacionTestCase(TestCase):
         response = self.client.post('/api/auth/password-reset/', {'email': 'VECINO@example.com'}, format='json')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(mail.outbox), 1)
-        uid, token = re.search(r'/restablecer/([^/]+)/(\S+)', mail.outbox[0].body).groups()
+        uid, token = re.search(r'/restablecer/([^/]+)/([^\s?]+)', mail.outbox[0].body).groups()
 
         response = self.client.post('/api/auth/password-reset/confirm/', {
             'uid': uid, 'token': token, 'new_password': 'Nueva@Clave-2027', 'confirm_password': 'Nueva@Clave-2027',
@@ -74,11 +74,26 @@ class SesionesYRecuperacionTestCase(TestCase):
         }, format='json')
         self.assertEqual(response.status_code, 400)
 
+    def test_restablecer_dice_si_la_cuenta_es_de_personal(self):
+        """The page then links to the right login: /admin for staff, / for applicants."""
+        for es_personal in (False, True):
+            cache.clear()
+            mail.outbox.clear()
+            self.user.is_inspector = es_personal
+            self.user.save()
+            self.client.post('/api/auth/password-reset/', {'email': 'vecino@example.com'}, format='json')
+            uid, token = re.search(r'/restablecer/([^/]+)/([^\s?]+)', mail.outbox[0].body).groups()
+            self.assertEqual('?personal=1' in mail.outbox[0].body, es_personal)
+            clave = clave_de_prueba()
+            response = self.client.post('/api/auth/password-reset/confirm/', {
+                'uid': uid, 'token': token, 'new_password': clave, 'confirm_password': clave}, format='json')
+            self.assertEqual((response.status_code, response.data['es_personal']), (200, es_personal))
+
     def test_contrasenas_sin_complejidad_se_rechazan_en_todos_los_flujos(self):
         self.user.is_inspector = self.user.can_create_admins = True
         self.user.save()
         self.client.post('/api/auth/password-reset/', {'email': 'vecino@example.com'}, format='json')
-        uid, token = re.search(r'/restablecer/([^/]+)/(\S+)', mail.outbox[0].body).groups()
+        uid, token = re.search(r'/restablecer/([^/]+)/([^\s?]+)', mail.outbox[0].body).groups()
 
         def registrar(clave):
             return APIClient().post('/api/auth/register/', {
@@ -123,11 +138,13 @@ class SesionesYRecuperacionTestCase(TestCase):
         jefe_anterior = cuenta('jefe2', can_create_admins=True, is_active=False)
         revisor = cuenta('revisor')
         superadmin = cuenta('super', can_create_admins=True, is_superuser=True)
-        datos = {'password': 'Barco@Lento27', 'rut_verificador': '2', 'primer_nombre': 'Ana', 'primer_apellido': 'Soto'}
+        from subvencion.datos_ejemplo import _dv
+        datos = {'password': clave_de_prueba(), 'primer_nombre': 'Ana', 'primer_apellido': 'Soto'}
 
         def crear(n, jefe=False):
             return self.client.post('/api/auth/inspectors/create/',
                                     {**datos, 'email': f'n{n}@example.com', 'rut': f'2222222{n}',
+                                     'rut_verificador': _dv(f'2222222{n}'),
                                      'can_create_admins': jefe, 'is_superuser': True}, format='json')
 
         def alternar(u):
@@ -189,7 +206,7 @@ class SesionesYRecuperacionTestCase(TestCase):
         self.assertEqual(respuestas[10].status_code, 429)
         # Spanish message: DRF's translation says "regulada (throttled)"
         self.assertRegex(str(respuestas[10].data['detail']),
-                         r'^Demasiadas solicitudes\. Intente nuevamente en \d+ (segundos?|minutos?)\.$')
+                         r'^Demasiadas solicitudes\. Se puede volver a intentar en \d+ (segundos?|minutos?)\.$')
 
 class BloqueoPorCuentaTestCase(TestCase):
     """After 5 failed logins with an account, it is locked 15 minutes, from any IP and even with the right password."""
@@ -221,7 +238,7 @@ class BloqueoPorCuentaTestCase(TestCase):
         self.assertEqual([self.postulante('mala').status_code for _ in range(5)], [401] * 5)
         r = self.postulante(self.CLAVE)
         self.assertEqual(r.status_code, 429)
-        self.assertEqual(r.data['detail'], 'Demasiados intentos fallidos con esta cuenta. Intente nuevamente en 15 minutos.')
+        self.assertEqual(r.data['detail'], 'Demasiados intentos fallidos con esta cuenta. Se puede volver a intentar en 15 minutos.')
         self.assertEqual(r['Retry-After'], '900')
         self.assertNotIn('access', r.data)
 
@@ -304,6 +321,33 @@ class AuditoriaCuentasPersonalTestCase(TestCase):
         ])
         fila = RegistroCuentaPersonal.objects.first()
         self.assertEqual((fila.actor, fila.cuenta), (self.jefe, revisor))
+
+    def test_rut_con_digito_verificador_y_correo_como_en_el_registro(self):
+        self.client.force_authenticate(self.jefe)
+        base = {'password': clave_de_prueba(), 'primer_nombre': 'Camila', 'primer_apellido': 'Rojas'}
+
+        def crear(email, rut, dv):
+            return self.client.post('/api/auth/inspectors/create/',
+                                    {**base, 'email': email, 'rut': rut, 'rut_verificador': dv}, format='json')
+
+        for rut, dv, mensaje in (('22222222', '3', 'dígito verificador'), ('22222222', '', 'dígito verificador'),
+                                 ('222222', '2', '7 u 8 dígitos'), ('123456789', '0', '7 u 8 dígitos')):
+            with self.subTest(rut=rut, dv=dv):
+                respuesta = crear('nueva@muni.cl', rut, dv)
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertIn(mensaje, respuesta.data['error'])
+        self.assertIn('correo', crear('a,b@muni.cl', '22222222', '2').data['error'])
+        self.assertEqual(CustomUser.objects.filter(is_inspector=True).count(), 1)  # only the jefe
+
+        # Stored like an applicant's: digits plus the check digit in capitals; email in lowercase
+        respuesta = crear(' Camila@Muni.cl ', '76.354.771', 'k')
+        self.assertEqual(respuesta.status_code, 201, respuesta.content)
+        revisor = CustomUser.objects.get(email='camila@muni.cl')
+        self.assertEqual((revisor.rut, revisor.rut_verificador, revisor.rut_completo, revisor.username),
+                         ('76354771', 'K', '76354771K', '76354771K'))
+        # The same email in other capitals, or the same RUT written differently, is a repeat
+        self.assertIn('email', crear('CAMILA@muni.cl', '22222222', '2').data['error'])
+        self.assertIn('RUT', crear('otra@muni.cl', '76354771', 'K').data['error'])
 
     def test_un_intento_rechazado_no_deja_registro(self):
         revisor = CustomUser.objects.create_user(username='r@muni.cl', email='r@muni.cl', password='x', is_inspector=True)
@@ -416,3 +460,78 @@ class RegistroPostulanteTestCase(TestCase):
         r = self.client.get(url, {'email': 'libre@example.com', 'rut': '12345678', 'dv': '5', 'passport': 'zz999999'}).data
         self.assertTrue(r['email']['disponible'] and r['rut']['disponible'] and r['passport']['disponible'])
         self.assertFalse(self.client.get(url, {'passport': 'ab123456'}).data['passport']['disponible'])
+
+
+class MiCuentaTestCase(TestCase):
+    """ "Mi cuenta" (PUT /api/auth/user/update/) follows the sign-up's rules."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.user = CustomUser.objects.create_user(
+            username='123456785', email='ana@example.com', password=clave_de_prueba(), rut_completo='123456785',
+            primer_nombre='Ana', primer_apellido='Soto', segundo_apellido='Rojas')
+        self.client.force_authenticate(self.user)
+
+    def _guardar(self, **cambios):
+        datos = {'primer_nombre': 'Ana', 'segundo_nombre': '', 'primer_apellido': 'Soto',
+                 'segundo_apellido': 'Rojas', 'email': 'ana@example.com', **cambios}
+        return self.client.put('/api/auth/user/update/', datos, format='json')
+
+    def test_datos_validos(self):
+        response = self._guardar(segundo_nombre='María', email='  ANA.SOTO@Example.com ')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.user.refresh_from_db()
+        self.assertEqual((self.user.segundo_nombre, self.user.email), ('María', 'ana.soto@example.com'))
+
+    def test_no_se_borran_el_nombre_ni_los_apellidos(self):
+        for campo in ('primer_nombre', 'primer_apellido', 'segundo_apellido'):
+            with self.subTest(campo=campo):
+                response = self._guardar(**{campo: '  '})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('Ingresa tu', str(response.data[campo]))
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.segundo_apellido, 'Rojas')
+
+    def test_solo_letras_en_los_nombres(self):
+        response = self._guardar(primer_nombre='Ana2')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('solo letras', str(response.data['primer_nombre']))
+
+    def test_correo_valido_y_de_nadie_mas(self):
+        CustomUser.objects.create_user(username='otro', email='otro@example.com', password=clave_de_prueba())
+        for correo, mensaje in (('a,b@c.cl', 'correo electrónico válido'), ('sin-arroba.cl', 'correo electrónico válido'),
+                                ('OTRO@example.com', 'Ya existe otra cuenta')):
+            with self.subTest(correo=correo):
+                response = self._guardar(email=correo)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(mensaje, str(response.data['email']))
+
+    def test_persona_juridica_sin_nombres(self):
+        self.user.person_type = 'juridica'
+        self.user.primer_nombre = self.user.primer_apellido = self.user.segundo_apellido = None
+        self.user.razon_social = 'Club Deportivo Norte'
+        self.user.save()
+        response = self._guardar(primer_nombre='Intruso')
+        self.assertEqual(response.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertIsNone(self.user.primer_nombre)
+
+    def test_el_personal_no_tiene_segundo_apellido_obligatorio(self):
+        self.user.is_inspector = True
+        self.user.save()
+        self.assertEqual(self._guardar(segundo_apellido='').status_code, 200)
+
+
+class InicioDeSesionConPasaporteTestCase(TestCase):
+    def test_quien_se_registra_con_pasaporte_puede_entrar_con_el(self):
+        cache.clear()
+        clave = clave_de_prueba()
+        registro = APIClient().post('/api/auth/register/', {
+            'identification_type': 'passport', 'passport': 'ab123456', 'person_type': 'natural',
+            'primer_nombre': 'John', 'primer_apellido': 'Smith', 'segundo_apellido': 'Brown',
+            'email': 'john@example.com', 'contraseña': clave, 'repetir_contraseña': clave,
+        }, format='json')
+        self.assertEqual(registro.status_code, 201, registro.data)
+        # What the login page sends with "Pasaporte" chosen: letters and digits, in capitals
+        login = APIClient().post('/api/auth/token/', {'username': 'AB123456', 'password': clave}, format='json')
+        self.assertEqual(login.status_code, 200)

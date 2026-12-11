@@ -37,17 +37,33 @@ def campo_permitido(campos_paso, key):
     )
 
 
+def _observados(postulacion, form_key):
+    from backend import estados
+
+    if postulacion is None or postulacion.estado != estados.REQUIERE_SUBSANACION:
+        return None
+    return (postulacion.observaciones_campos or {}).get(form_key) or None
+
+
 def get_campos_observados(form_instance, form_key):
     """
     Returns { paso: { field: {...} } } when the form is under field-level
     subsanación, or None when the applicant is not restricted to specific fields.
     """
-    from backend import estados
+    return _observados(form_instance.postulacion, form_key)
 
-    postulacion = form_instance.postulacion
-    if postulacion.estado != estados.REQUIERE_SUBSANACION:
-        return None
-    return (postulacion.observaciones_campos or {}).get(form_key) or None
+
+def campo_editable(postulacion, form_key):
+    """
+    A function (paso, campo) -> bool: whether the applicant can change that field
+    now. Every field outside field-level subsanación; under it, only the flagged
+    fields and their companions. Rules added after forms were already being sent
+    skip the other fields: a value sent before can't be fixed in a locked field.
+    """
+    campos = _observados(postulacion, form_key)
+    if not campos:
+        return lambda paso, campo: True
+    return lambda paso, campo: campo_permitido(campos.get(paso) or {}, campo)
 
 
 def aplicar_bloqueo(instance, validated_data, campos_observados):

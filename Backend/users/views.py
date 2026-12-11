@@ -17,9 +17,14 @@ from django.contrib.auth import authenticate
 from django.db import transaction
 from . import auditoria, bloqueo
 from .models import CustomUser, RegistroCuentaPersonal
-from .serializers import UserRegistrationSerializer, UserSerializer, PasswordChangeSerializer  
+from .serializers import (
+    UserRegistrationSerializer, UserSerializer, PasswordChangeSerializer,
+    _validate_rut_dv, email_registrado, identificacion_registrada, normalizar_rut,
+)
+import re
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.contrib.auth.hashers import make_password, check_password as hashers_check_password
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
@@ -207,22 +212,37 @@ def create_inspector(request):
             {'error': e.messages[0] if e.messages else 'Contraseña no cumple los requisitos de seguridad'},
             status=status.HTTP_400_BAD_REQUEST
         )
-    if CustomUser.objects.filter(email=request.data['email']).exists():
+    # Email and RUT are checked and stored as in an applicant's sign-up
+    # (users.serializers): lowercase email, unique whatever its capitals; a RUT of
+    # 7 or 8 digits with the check digit typed in the form, stored as "12345678K".
+    email = str(request.data['email'] or '').strip().lower()
+    try:
+        validate_email(email)
+    except DjangoValidationError:
+        return Response({'error': 'Ingrese un correo electrónico válido (ej: nombre@muni.cl).'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if email_registrado(email):
         return Response(
             {'error': 'Ya existe un usuario con este email'},
             status=status.HTTP_400_BAD_REQUEST
         )
-    rut = request.data['rut']
-    rut_verificador = request.data.get('rut_verificador', '')
-    rut_completo = f"{rut}{rut_verificador}" if rut_verificador else rut
-    if CustomUser.objects.filter(rut_completo=rut_completo).exists():
+    rut = re.sub(r'[^0-9]', '', str(request.data['rut'] or ''))
+    rut_verificador = str(request.data.get('rut_verificador') or '').strip().upper()
+    if not 7 <= len(rut) <= 8:
+        return Response({'error': 'El RUT debe tener 7 u 8 dígitos antes del guion.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    if not rut_verificador or not _validate_rut_dv(rut, rut_verificador):
+        return Response({'error': 'El RUT no es válido: revise el dígito verificador.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    rut_completo = normalizar_rut(rut, rut_verificador)
+    if identificacion_registrada(rut_completo):
         return Response(
             {'error': 'Ya existe un usuario con este RUT'},
             status=status.HTTP_400_BAD_REQUEST
         )
     inspector_data = {
         'username': rut_completo,
-        'email': request.data['email'],
+        'email': email,
         'password': request.data['password'],
         'rut': rut,
         'rut_verificador': rut_verificador,
@@ -293,10 +313,16 @@ def _filtrar_cambios(cambios, params):
         cambios = cambios.filter(postulacion__codigo_folio__icontains=folio)
     postulante = (params.get('postulante') or '').strip()
     if postulante:
+        from backend.rut import rut_compacto, sin_guion
         filtro = Q()
         for campo in ('nombre_institucion', 'rut_institucion', 'usuario__primer_nombre', 'usuario__primer_apellido',
                       'usuario__segundo_apellido', 'usuario__email', 'usuario__rut_completo'):
             filtro |= Q(**{f'postulacion__{campo}__icontains': postulante})
+        # A RUT typed with dots or without its hyphen finds the institution or the account
+        compacto = rut_compacto(postulante)
+        if compacto:
+            cambios = cambios.annotate(_rut_institucion=sin_guion('postulacion__rut_institucion'))
+            filtro |= Q(_rut_institucion__icontains=compacto) | Q(postulacion__usuario__rut_completo__icontains=compacto)
         cambios = cambios.filter(filtro)
     concurso = params.get('concurso')
     if concurso:
@@ -631,7 +657,9 @@ def password_reset_request(request):
     if user:
         uid = urlsafe_base64_encode(force_bytes(user.pk))
         token = default_token_generator.make_token(user)
-        link = f"{settings.FRONTEND_URL}/restablecer/{uid}/{token}"
+        # Staff sign in at /admin: the page says so and links back there
+        personal = '?personal=1' if (user.is_inspector or user.is_superuser) else ''
+        link = f"{settings.FRONTEND_URL}/restablecer/{uid}/{token}{personal}"
         horas = settings.PASSWORD_RESET_TIMEOUT // 3600
         try:
             send_mail(
@@ -651,7 +679,8 @@ def password_reset_request(request):
 @permission_classes([AllowAny])
 @throttle_classes([PasswordResetRateThrottle])
 def password_reset_confirm(request):
-    invalid = Response({'error': 'El enlace no es válido o ya expiró. Solicite uno nuevo.'}, status=status.HTTP_400_BAD_REQUEST)
+    # Shown to applicants and staff alike: the page offers to ask for a new link
+    invalid = Response({'error': 'El enlace no es válido o ya expiró.'}, status=status.HTTP_400_BAD_REQUEST)
     try:
         user = CustomUser.objects.get(pk=force_str(urlsafe_base64_decode(request.data.get('uid', ''))))
     except (CustomUser.DoesNotExist, ValueError, TypeError, OverflowError):
@@ -671,4 +700,6 @@ def password_reset_confirm(request):
     user.must_change_password = False
     user.save()
     _cerrar_todas_las_sesiones(user)
-    return Response({'detail': 'Contraseña actualizada. Ya puede iniciar sesión.'})
+    # Staff sign in at /admin, applicants at /: the page links to the right one
+    return Response({'detail': 'Contraseña actualizada.',
+                     'es_personal': bool(user.is_inspector or user.is_superuser)})

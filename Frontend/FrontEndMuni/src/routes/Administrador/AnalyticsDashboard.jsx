@@ -8,7 +8,7 @@ import {
   PieChart, Pie, Cell, Label,
   Area, AreaChart,
 } from "recharts";
-import { formatFecha } from "../../utils/formHelpers";
+import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
 import AnaliticaPostulantes from "./analitica/AnaliticaPostulantes";
 import AnaliticaRevisores from "./analitica/AnaliticaRevisores";
 import { duracion, cantidad } from "./analitica/formato";
@@ -53,21 +53,29 @@ const AnalyticsDashboard = () => {
   // Modal State
   const [modalState, setModalState] = useState({ open: false, title: '', estado: '' });
   const [modalData, setModalData] = useState([]);
+  const [modalTotal, setModalTotal] = useState(0);
   const [modalLoading, setModalLoading] = useState(false);
+  const [modalError, setModalError] = useState("");
 
+  // The postulaciones of a slice: the analytics endpoint applies the same filters as the
+  // chart (dates and years of creation), so the list has exactly what the slice counted
   const handlePieClick = async (entry) => {
     setModalState({ open: true, title: `Postulaciones - ${entry.label}`, estado: entry.estado });
     setModalLoading(true);
+    setModalError("");
+    setModalData([]);
     try {
       const params = { estado: entry.estado };
-      if (filterConcurso) params.concurso = filterConcurso; // Depending on API naming
+      if (filterConcurso) params.concurso = filterConcurso;
       if (filterYears.length > 0) params.years = filterYears.join(",");
       if (filterFechaDesde) params.fecha_desde = filterFechaDesde;
       if (filterFechaHasta) params.fecha_hasta = filterFechaHasta;
-      const result = await adminAPI.getPostulaciones(params);
-      setModalData(result?.results || result || []);
+      const result = await analyticsAPI.getPostulacionesDelGrafico(params);
+      setModalData(result?.resultados || []);
+      setModalTotal(result?.total || 0);
     } catch (err) {
       console.error("Error fetching postulaciones for modal:", err);
+      setModalError("No se pudieron cargar las postulaciones. Intente de nuevo.");
     } finally {
       setModalLoading(false);
     }
@@ -246,9 +254,11 @@ const AnalyticsDashboard = () => {
   const totalEvaluadas = admisibles + noAdmisibles; // Todo lo que ya tiene dictamen de admisibilidad
   const totalRecibidas = porRevisar + subsanacion + totalEvaluadas; // El 100% de lo que entró a la Muni (excluye borradores)
 
-  // Indice de Errores (Subsanaciones Históricas)
-  const totalSubsanacionesHistoricas = (formInsights?.subsanacion_by_form?.form2a || 0) + (formInsights?.subsanacion_by_form?.form2b || 0);
-  const tasaErrores = totalRecibidas > 0 ? Math.round((totalSubsanacionesHistoricas / totalRecibidas) * 100) : 0;
+  // Índice de errores: received postulaciones that needed a subsanación at least once
+  // (the server counts it from the history, also the ones already corrected)
+  const tasaErrores = Math.round(dashboard?.tasa_errores || 0);
+  // The chart's center shows the sum of its slices (drafts and annulled ones included)
+  const totalGrafico = statusDist.reduce((suma, d) => suma + (d.count || 0), 0);
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -288,7 +298,9 @@ const AnalyticsDashboard = () => {
           <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center mb-6 gap-4">
             <div>
               <h3 className="text-lg font-bold text-gray-800 tracking-tight">Filtros de Análisis</h3>
-              <p className="text-sm text-gray-500 mt-1">Refina los datos del panel en tiempo real</p>
+              <p className="text-sm text-gray-500 mt-1">
+                Refine los datos del panel en tiempo real. Los años y las fechas cuentan desde que se creó cada postulación.
+              </p>
             </div>
             <div className="flex gap-2">
                 <button onClick={handleExportCSV} disabled={exporting}
@@ -385,7 +397,7 @@ const AnalyticsDashboard = () => {
                           className="hover:opacity-80 transition-opacity"
                         />
                       ))}
-                      <Label value={totalRecibidas} position="center" style={{ fontSize: '36px', fontWeight: 'bold', fill: '#1F2937' }} />
+                      <Label value={totalGrafico} position="center" style={{ fontSize: '36px', fontWeight: 'bold', fill: '#1F2937' }} />
                       <Label value="TOTAL" position="center" dy={24} style={{ fontSize: '10px', fontWeight: 'bold', fill: '#6B7280', letterSpacing: '0.05em' }} />
                     </Pie>
                     <Tooltip formatter={(value, name) => [value, name]} contentStyle={{ borderRadius: "8px", border: "none", boxShadow: "0 4px 6px -1px rgba(0, 0, 0, 0.1)", fontSize: "13px" }} />
@@ -439,7 +451,7 @@ const AnalyticsDashboard = () => {
               <p className="text-xs font-semibold text-orange-800 uppercase tracking-wide mb-1">Índice de Errores</p>
               <div className="flex items-end gap-2">
                 <p className="text-4xl font-bold text-orange-600 tabular-nums leading-none">{tasaErrores}%</p>
-                <p className="text-xs text-orange-700 mb-1">requirieron corrección</p>
+                <p className="text-xs text-orange-700 mb-1">de las recibidas requirió corrección{dashboard?.con_subsanacion ? ` (${cantidad(dashboard.con_subsanacion, "postulación", "postulaciones")})` : ""}</p>
               </div>
             </div>
           </div>
@@ -686,13 +698,20 @@ const AnalyticsDashboard = () => {
                   <div className="animate-spin rounded-full h-10 w-10 border-2 border-gray-300 border-t-sky-600 mb-4"></div>
                   <p className="text-sm text-gray-500 font-medium">Cargando postulaciones...</p>
                 </div>
+              ) : modalError ? (
+                <p role="alert" className="text-center text-sm text-red-700 py-20">{modalError}</p>
               ) : modalData.length > 0 ? (
                 <div className="overflow-x-auto">
+                  {modalTotal > modalData.length && (
+                    <p className="px-5 pt-4 text-xs text-gray-500">
+                      Se muestran las {modalData.length} más recientes de {modalTotal}.
+                    </p>
+                  )}
                   <table className="w-full text-left text-sm text-gray-600">
                     <thead className="text-xs text-gray-500 uppercase bg-gray-100/80 sticky top-0 shadow-sm">
                       <tr>
-                        <th className="px-5 py-4 font-semibold">ID</th>
-                        <th className="px-5 py-4 font-semibold">Fecha Ingreso</th>
+                        <th className="px-5 py-4 font-semibold">Folio</th>
+                        <th className="px-5 py-4 font-semibold">Enviada</th>
                         <th className="px-5 py-4 font-semibold">Concurso</th>
                         <th className="px-5 py-4 font-semibold">Organización / Usuario</th>
                         <th className="px-5 py-4 font-semibold text-right">Acción</th>
@@ -701,21 +720,32 @@ const AnalyticsDashboard = () => {
                     <tbody className="divide-y divide-gray-100">
                       {modalData.map(item => (
                         <tr key={item.id} className="hover:bg-sky-50/30 transition-colors group">
-                          <td className="px-5 py-4 font-medium text-gray-900">#{item.id}</td>
-                          <td className="px-5 py-4 text-gray-500">{formatFecha(item.created_at) || 'Sin fecha'}</td>
+                          <td className="px-5 py-4 font-mono font-medium text-gray-900">{item.codigo_folio || "Sin folio"}</td>
+                          <td className="px-5 py-4 text-gray-500 whitespace-nowrap">
+                            {item.fecha_envio
+                              ? formatFechaHora(item.fecha_envio)
+                              : <span title={`Creada el ${formatFecha(item.fecha_creacion)}`}>Sin enviar</span>}
+                          </td>
                           <td className="px-5 py-4">
                             <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-gray-100 text-gray-700">
                               {item.concurso_nombre || 'Desconocido'}
                             </span>
                           </td>
                           <td className="px-5 py-4">
-                            <p className="text-gray-800 font-medium">{item.institucion_nombre || 'Sin nombre'}</p>
-                            <p className="text-xs text-gray-500 mt-0.5">{item.usuario_nombre}</p>
+                            <p className="text-gray-800 font-medium">{item.nombre_institucion || 'Sin nombre aún'}</p>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              {[item.rut_institucion, item.usuario_nombre].filter(Boolean).join(" · ")}
+                            </p>
                           </td>
                           <td className="px-5 py-4 text-right">
-                            <button onClick={() => navigate(`/admin/evaluar/${item.id}`)} className="btn-enlace inline-flex items-center">
-                              Ver Ficha <span className="ml-1">→</span>
-                            </button>
+                            {/* Never sent (a draft, or annulled as a draft): there is nothing to review */}
+                            {item.fecha_envio ? (
+                              <button onClick={() => navigate(`/admin/revisar-postulacion/${item.id}`)} className="btn-enlace inline-flex items-center">
+                                Ver Ficha <span className="ml-1">→</span>
+                              </button>
+                            ) : (
+                              <span className="text-xs text-gray-400">No enviada</span>
+                            )}
                           </td>
                         </tr>
                       ))}

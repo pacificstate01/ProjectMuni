@@ -1,46 +1,11 @@
 from django.db import transaction
 from rest_framework import serializers
-from .models import Form2ASubmission, Form2BSubmission, DocumentoAdjunto
+from .models import Form2ASubmission, Form2BSubmission
 from backend.models import Concurso, Postulacion
 from backend import estados
 from . import subsanacion, archivos, reglas, esquemas, columnas
 
-class DocumentoAdjuntoSerializer(serializers.ModelSerializer):
-    archivo_url = serializers.SerializerMethodField()
-    tamano_mb = serializers.SerializerMethodField()
-
-    class Meta:
-        model = DocumentoAdjunto
-        fields = ['id', 'postulacion', 'archivo', 'archivo_url', 'nombre_campo', 'fecha_subida', 'tamano_bytes', 'tamano_mb']
-        read_only_fields = ['id', 'fecha_subida', 'tamano_bytes', 'archivo_url']
-
-    def get_archivo_url(self, obj):
-        request = self.context.get('request')
-        if obj.archivo and hasattr(obj.archivo, 'url'):
-            if request is not None:
-                return request.build_absolute_uri(obj.archivo.url)
-            return obj.archivo.url
-        return None
-
-    def get_tamano_mb(self, obj):
-        if obj.tamano_bytes:
-            return round(obj.tamano_bytes / (1024 * 1024), 2)
-        return None
-
-    def validate_archivo(self, value):
-        # Limit to 5MB
-        limit_mb = 5
-        if value.size > limit_mb * 1024 * 1024:
-            raise serializers.ValidationError(f"El archivo es demasiado grande. El límite es de {limit_mb}MB.")
-        
-        # Limit extensions
-        valid_extensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx']
-        ext = value.name.split('.')[-1].lower()
-        if ext not in valid_extensions:
-            raise serializers.ValidationError(f"Extensión no permitida. Formatos válidos: {', '.join(valid_extensions)}")
-            
-        return value
-
+# Uploads are checked in subvencion/views.py (10 MB each; PDF, JPG or PNG, by content)
 
 
 class FormularioSerializerBase(serializers.ModelSerializer):
@@ -241,7 +206,16 @@ class Form2ASubmissionSerializer(FormularioSerializerBase):
         return super().validate(reglas.normalizar_telefonos_form2a(attrs))
 
     def errores_negocio(self, attrs, archivos_nuevos, postulacion):
-        errores = reglas.errores_form2a(attrs, archivos_nuevos)
+        editable = subsanacion.campo_editable(postulacion, self.form_key)
+        errores = reglas.errores_form2a(attrs, archivos_nuevos, editable)
+        # One postulación per organization and concurso, told here already so the F-2.B
+        # isn't filled in for nothing (the envío checks it again: backend/views.py _error_envio).
+        # In a subsanación, only when the reviewer flagged the RUT, as at the re-envío.
+        rut = columnas.normalizar_rut((attrs.get('paso1_data') or {}).get('rut'))
+        concurso = postulacion.concurso_id if postulacion is not None else getattr(attrs.get('concurso'), 'pk', None)
+        if rut and concurso and editable('paso1', 'rut') and Postulacion.enviada_de_la_organizacion(
+                concurso, rut, excluir=postulacion.pk if postulacion is not None else None):
+            errores.append(f'Paso 1: {Postulacion.mensaje_organizacion_repetida(rut)}')
         # If the F-2.B is already complete (locked), its budget can no longer change,
         # so the requested amount here must match it or the pair becomes unfixable.
         if postulacion is not None and postulacion.formulario_completado(self.otro_form_key):
@@ -263,5 +237,6 @@ class Form2BSubmissionSerializer(FormularioSerializerBase):
     def errores_negocio(self, attrs, archivos_nuevos, postulacion):
         form2a = postulacion.formulario(self.otro_form_key) if postulacion is not None else None
         return reglas.errores_form2b(
-            attrs.get('paso7_data'), form2a.paso4_data if form2a else None, archivos_nuevos,
+            attrs, form2a.paso4_data if form2a else None, archivos_nuevos,
+            subsanacion.campo_editable(postulacion, self.form_key),
         )

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { adminAPI } from '../../services/api';
 import Swal from '../../utils/swal';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
@@ -49,10 +49,10 @@ const Admin = () => {
       let errorMsg = err.response?.data?.error || err.response?.data?.detail || 'Error al iniciar sesión. Verifique sus credenciales.';
       if (err.response?.status === 429) {
         // The server says how long to wait: a minute (per IP) or longer (account locked)
-        errorMsg = err.response.data?.detail || "Demasiados intentos de inicio de sesión. Intente nuevamente más tarde.";
+        errorMsg = err.response.data?.detail || "Demasiados intentos de inicio de sesión. Se puede volver a intentar más tarde.";
       }
       if (errorMsg === "No active account found with the given credentials") {
-        errorMsg = "RUT o contraseña incorrectos.";
+        errorMsg = "Correo o contraseña incorrectos.";
       }
 
       Swal.fire({
@@ -148,6 +148,13 @@ const Admin = () => {
                   </button>
                 </div>
               </div>
+            </div>
+
+            <div className="mt-3 text-right">
+              {/* The same recovery as applicants; the page then brings staff back here */}
+              <Link to="/recuperar?personal=1" className="text-sm text-blue-600 font-semibold hover:underline">
+                ¿Olvidó su contraseña?
+              </Link>
             </div>
 
             <div className="flex justify-center space-x-4 mt-8">
