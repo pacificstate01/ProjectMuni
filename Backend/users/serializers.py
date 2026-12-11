@@ -167,7 +167,20 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({campo: RUT_REPETIDO if campo == 'rut' else PASAPORTE_REPETIDO})
 
 
+NOMBRES = ('primer_nombre', 'segundo_nombre', 'primer_apellido', 'segundo_apellido')
+
+
 class UserSerializer(serializers.ModelSerializer):
+    """
+    The account as the app reads it, and "Mi cuenta" (update_user_profile). An
+    update follows the sign-up's rules: names with letters only, a natural
+    person can't erase the first name or the surnames the sign-up asked for,
+    and the email is valid, stored in lowercase and no other account's.
+    """
+    # Plain text: its format is checked in validate_email(), with the sign-up's message
+    email = serializers.CharField(max_length=254, required=False, error_messages={
+        'blank': 'Ingresa tu correo electrónico.'})
+
     class Meta:
         model = CustomUser
         fields = (
@@ -177,21 +190,49 @@ class UserSerializer(serializers.ModelSerializer):
             'primer_apellido', 'segundo_apellido', 'razon_social','is_active', 'can_create_admins','is_inspector','is_superuser', 'must_change_password'
         )
         read_only_fields = (
-            'id', 'username', 'identification_type', 'person_type', 
+            'id', 'username', 'identification_type', 'person_type',
             'rut', 'rut_verificador', 'rut_completo', 'passport', 'razon_social',
             'is_active', 'can_create_admins', 'is_inspector', 'is_superuser', 'must_change_password'
         )
-        # validate_email() checks duplicates with a clear message
-        extra_kwargs = {'email': {'validators': []}}
 
     def validate_email(self, value):
         value = value.strip().lower()
+        try:
+            validate_email(value)
+        except DjangoValidationError:
+            raise serializers.ValidationError('Ingresa un correo electrónico válido (ej: nombre@correo.cl).')
         others = CustomUser.objects.filter(email__iexact=value)
         if self.instance:
             others = others.exclude(pk=self.instance.pk)
         if others.exists():
-            raise serializers.ValidationError('Ya existe un usuario registrado con este correo electrónico.')
+            raise serializers.ValidationError('Ya existe otra cuenta con este correo electrónico.')
         return value
+
+    def validate(self, attrs):
+        user = self.instance
+        if user is None:
+            return attrs
+        if user.person_type != 'natural':
+            # A legal person has no names here (the sign-up leaves them empty)
+            for campo in NOMBRES:
+                attrs.pop(campo, None)
+            return attrs
+        obligatorios = {'primer_nombre': 'tu primer nombre', 'primer_apellido': 'tu primer apellido'}
+        if not (user.is_inspector or user.is_superuser):
+            obligatorios['segundo_apellido'] = 'tu segundo apellido'  # asked at sign-up
+        errores = {}
+        for campo in NOMBRES:
+            if campo not in attrs:
+                continue
+            valor = str(attrs[campo] or '').strip()
+            if not valor and campo in obligatorios:
+                errores[campo] = f'Ingresa {obligatorios[campo]}.'
+            elif valor and not NOMBRE_RE.match(valor):
+                errores[campo] = 'Usa solo letras en los nombres y apellidos.'
+            attrs[campo] = valor or None
+        if errores:
+            raise serializers.ValidationError(errores)
+        return attrs
 
 class PasswordChangeSerializer(serializers.Serializer):
     current_password = serializers.CharField(required=True)

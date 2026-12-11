@@ -4,14 +4,23 @@ import { useForm } from "../../context/numero_context";
 import { FormInput, FormTextarea, FormSelect, FormSection, Campo } from "../../components/forms";
 import CampoFecha from "../../components/forms/CampoFecha";
 import CampoTelefono, { EntradaCelular } from "../../components/forms/CampoTelefono";
+import CampoRut, { EntradaRut } from "../../components/forms/CampoRut";
+import { useCampoBloqueado } from "../../context/SubsanacionContext";
 import { BANCOS, BANCOS_ANTIGUOS, esBancoValido } from "../../constants/bancos";
 import { ENTIDADES_DECRETO, ENTIDADES_ANTIGUAS, esEntidadValida } from "../../constants/entidadesDecreto";
-import { sanitizeText, isValidEmail, isValidRut, isValidPhone, PHONE_ERROR, calculateRutVerificationDigit, soloLetras, soloCodigo, soloCuenta, sinEspacios } from "../../utils/formHelpers";
+import {
+  isValidEmail, isValidPhone, PHONE_ERROR, errorRut, soloLetras, soloNombreInstitucion, soloDireccion,
+  soloCodigo, soloCuenta, sinEspacios, textoLibre, respetaFiltro, tieneLetra, isoLocal,
+} from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 
 // The first three rows of the board are always these cargos; their cargo is shown, not typed
 const CARGOS_FIJOS = ["Presidente", "Tesorero", "Secretario"];
 const FILA_VACIA = { cargo: "", nombre: "", cedula: "", telefono: "" };
+
+// A board member's cédula as its two boxes (older drafts saved only "cedula")
+const cuerpoCedula = (row) => row.cedula_body ?? (row.cedula ? row.cedula.split("-")[0] : "");
+const dvCedula = (row) => row.cedula_dv ?? (row.cedula ? row.cedula.split("-")[1] || "" : "");
 
 /**
  * Puts the saved board rows in shape: the first three are Presidente, Tesorero
@@ -34,6 +43,9 @@ const normalizarDirectiva = (filas) => {
   return [...fijas, ...restantes];
 };
 
+// Same limit as the server (subvencion/reglas.py CERTIFICADO_MAX_DIAS)
+const CERTIFICADO_MAX_DIAS = 180;
+
 const Formulario2A1 = () => {
   const { updateStepFormData, getFormData } = useForm();
 
@@ -42,6 +54,7 @@ const Formulario2A1 = () => {
 
   const [isOpen, setIsOpen] = useState(false);
   const [errors, setErrors] = useState({});
+  const bloqueado = useCampoBloqueado();
   const existingData = getFormData('form2A').paso1;
 
 
@@ -116,28 +129,17 @@ const Formulario2A1 = () => {
     };
   }, [localFormData, errors]);
 
-  const handleRutChange = (value) => {
-    // Strip everything except digits
-    let clean = value.replace(/[^0-9]/g, '');
-    if (clean.length > 8) clean = clean.slice(0, 8);
+  // The RUT as its two boxes (older drafts saved only "rut")
+  const rutCuerpo = localFormData.rut_body || (localFormData.rut || "").split("-")[0];
+  const rutDv = localFormData.rut_dv || (localFormData.rut || "").split("-")[1] || "";
 
-    // Format body with dots
-    let formattedBody = '';
-    const reversed = clean.split('').reverse();
-    reversed.forEach((char, i) => {
-      if (i > 0 && i % 3 === 0) formattedBody = '.' + formattedBody;
-      formattedBody = char + formattedBody;
-    });
-
-    // Auto-calculate verification digit
-    const dv = clean.length >= 7 ? calculateRutVerificationDigit(clean) : '';
-    const fullRut = dv ? `${formattedBody}-${dv}` : formattedBody;
-
-    const updatedData = { ...localFormData, rut_body: formattedBody, rut_dv: dv, rut: fullRut };
+  // The applicant types the number and the verification digit; validateForm checks them
+  const handleRutChange = ({ cuerpo, dv, rut }) => {
+    const updatedData = { ...localFormData, rut_body: cuerpo, rut_dv: dv, rut };
     setLocalFormData(updatedData);
-    updateStepFormData('form2A', 'paso1', 'rut_body', formattedBody);
+    updateStepFormData('form2A', 'paso1', 'rut_body', cuerpo);
     updateStepFormData('form2A', 'paso1', 'rut_dv', dv);
-    updateStepFormData('form2A', 'paso1', 'rut', fullRut);
+    updateStepFormData('form2A', 'paso1', 'rut', rut);
     if (errors.rut) setErrors(prev => ({ ...prev, rut: '' }));
   };
 
@@ -149,8 +151,11 @@ const Formulario2A1 = () => {
     if (errors.telefono) setErrors(prev => ({ ...prev, telefono: '' }));
   };
 
-  // Characters each field accepts while typing; the other text fields go through sanitizeText
+  // Characters each field accepts while typing; the other text fields take free text
   const FILTROS = {
+    institucion: soloNombreInstitucion,
+    certificado_institucion: soloLetras,
+    domicilio: soloDireccion,
     numero_decreto: soloCodigo,
     certificado_numero: soloCodigo,
     numero_cuenta: soloCuenta,
@@ -162,7 +167,7 @@ const Formulario2A1 = () => {
     // Dates and selects are stored as they come
     const sanitizedValue = (field === 'fecha_decreto' || field === 'certificado_fecha' || field === 'tipo_cuenta' || field === 'banco')
       ? value
-      : (FILTROS[field] || sanitizeText)(value);
+      : (FILTROS[field] || textoLibre)(value);
 
     setLocalFormData(prev => ({
       ...prev,
@@ -214,28 +219,16 @@ const Formulario2A1 = () => {
     const newDirectiva = [...localFormData.directiva];
 
     if (field === 'cedula') {
-      let clean = value.replace(/[^0-9]/g, '');
-      if (clean.length > 8) clean = clean.slice(0, 8);
-      
-      let formattedBody = '';
-      const reversed = clean.split('').reverse();
-      reversed.forEach((char, i) => {
-        if (i > 0 && i % 3 === 0) formattedBody = '.' + formattedBody;
-        formattedBody = char + formattedBody;
-      });
-
-      const dv = clean.length >= 7 ? calculateRutVerificationDigit(clean) : '';
-      const fullRut = dv ? `${formattedBody}-${dv}` : formattedBody;
-      
-      newDirectiva[index].cedula_body = formattedBody;
-      newDirectiva[index].cedula_dv = dv;
-      newDirectiva[index].cedula = fullRut;
+      // From EntradaRut: { cuerpo, dv, rut }, the digit typed by the applicant
+      newDirectiva[index].cedula_body = value.cuerpo;
+      newDirectiva[index].cedula_dv = value.dv;
+      newDirectiva[index].cedula = value.rut;
     } else if (field === 'telefono') {
       newDirectiva[index][field] = value;  // already the 8 digits after +56 9
     } else if (field === 'cargo' || field === 'nombre') {
       newDirectiva[index][field] = soloLetras(value);
     } else {
-      newDirectiva[index][field] = sanitizeText(value);
+      newDirectiva[index][field] = textoLibre(value);
     }
 
     const updatedData = {
@@ -300,6 +293,19 @@ const Formulario2A1 = () => {
       }
     });
 
+    // A value saved before these rules existed is reported too. A field the
+    // reviewer did not flag in a subsanación is skipped: it can't be changed.
+    const institucion = localFormData.institucion || "";
+    if (institucion.trim() && !bloqueado("institucion") &&
+      (!respetaFiltro(soloNombreInstitucion, institucion) || !tieneLetra(institucion))) {
+      newErrors.institucion = "Use solo letras; números solo para «N°» (ej: Junta de Vecinos N° 12)";
+    }
+    const certificadoInstitucion = localFormData.certificado_institucion || "";
+    if (certificadoInstitucion.trim() && !bloqueado("certificado_institucion") &&
+      !respetaFiltro(soloLetras, certificadoInstitucion)) {
+      newErrors.certificado_institucion = "Use solo letras (ej: Registro Civil)";
+    }
+
     // Only the bodies that grant legal personality in Chile (a value saved before must be replaced)
     if (localFormData.entidad_decreto && !esEntidadValida(localFormData.entidad_decreto)) {
       newErrors.entidad_decreto = "Seleccione la entidad de la lista";
@@ -316,9 +322,10 @@ const Formulario2A1 = () => {
       newErrors.correo_confirmacion = "Los correos electrónicos no coinciden";
     }
 
-    // RUT validation 
-    if (localFormData.rut && !isValidRut(localFormData.rut)) {
-      newErrors.rut = "Formato de RUT inválido (ej: 12.345.678-9)";
+    // RUT: the number and the verification digit the applicant typed must match
+    if (localFormData.rut && !bloqueado("rut")) {
+      const errorDelRut = errorRut(rutCuerpo, rutDv);
+      if (errorDelRut) newErrors.rut = errorDelRut;
     }
 
     // Phone validation
@@ -331,14 +338,23 @@ const Formulario2A1 = () => {
       newErrors.banco = "Seleccione un banco de la lista (bancos fiscalizados por la CMF)";
     }
 
-    // Certificate date: cannot be older than 6 months (180 days)
-    if (localFormData.certificado_fecha) {
-      const certDate = new Date(localFormData.certificado_fecha);
-      const sixMonthsAgo = new Date();
-      sixMonthsAgo.setDate(sixMonthsAgo.getDate() - 180);
-      if (certDate < sixMonthsAgo) {
+    // Certificate date: at most 180 days old, counted in calendar days as the server does
+    // (the day 180 days ago still counts), and never after today. Dates are "AAAA-MM-DD"
+    // in local time, so comparing the texts compares the days.
+    // Judged while it can be changed: in a subsanación that keeps it locked, a certificate
+    // valid when sent may be older now and can't be replaced (the server skips it too).
+    const hoy = isoLocal();
+    if (localFormData.certificado_fecha && !bloqueado("certificado_fecha")) {
+      const limite = new Date();
+      limite.setDate(limite.getDate() - CERTIFICADO_MAX_DIAS);
+      if (localFormData.certificado_fecha < isoLocal(limite)) {
         newErrors.certificado_fecha = "El certificado no puede tener más de 6 meses de antigüedad (180 días corridos)";
+      } else if (localFormData.certificado_fecha > hoy) {
+        newErrors.certificado_fecha = "La fecha del certificado no puede ser posterior a hoy";
       }
+    }
+    if (localFormData.fecha_decreto && localFormData.fecha_decreto > hoy && !bloqueado("fecha_decreto")) {
+      newErrors.fecha_decreto = "La fecha del decreto o resolución no puede ser posterior a hoy";
     }
 
     // Directiva validation — first 3 mandatory
@@ -351,6 +367,9 @@ const Formulario2A1 = () => {
       }
       if (!row.cedula.trim()) {
         newErrors[`directiva_${index}_cedula`] = "La cédula es obligatoria";
+      } else if (!bloqueado("directiva")) {
+        const errorCedula = errorRut(cuerpoCedula(row), dvCedula(row));
+        if (errorCedula) newErrors[`directiva_${index}_cedula`] = errorCedula;
       }
       if (!row.telefono.trim()) {
         newErrors[`directiva_${index}_telefono`] = "El teléfono es obligatorio";
@@ -377,6 +396,7 @@ const Formulario2A1 = () => {
             value={localFormData.institucion}
             onChange={(e) => handleInputChange("institucion", e.target.value)}
             placeholder="Ej: Club Deportivo Los Andes"
+            maxLength={255}
             error={getError("institucion")}
             required
           />
@@ -433,51 +453,32 @@ const Formulario2A1 = () => {
             onChange={(value) => handleInputChange("fecha_decreto", value)}
             error={Boolean(getError("fecha_decreto"))}
             ariaLabel="Fecha del decreto o resolución"
+            max={isoLocal()}
           />
           {getError("fecha_decreto") && <p className="text-red-500 text-xs mt-1">{getError("fecha_decreto")}</p>}
         </Campo>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-          {/* RUT with auto-verification digit */}
-          <Campo name="rut" className="space-y-2">
-            <label className="block text-sm font-medium text-gray-700">3. RUT<Obligatorio /></label>
-            <div className="flex items-center gap-1">
-              <input
-                type="text"
-                value={localFormData.rut_body || (localFormData.rut || "").split("-")[0]}
-                onChange={(e) => handleRutChange(e.target.value)}
-                placeholder="12.345.678"
-                maxLength={10}
-                className={`flex-1 px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("rut") ? "border-red-500" : "border-gray-300"
-                  }`}
-                style={{ color: "#000" }}
-              />
-              <span className="text-lg font-bold text-gray-500">-</span>
-              <input
-                type="text"
-                value={localFormData.rut_dv || (localFormData.rut || "").split("-")[1] || ""}
-                readOnly
-                className="w-12 px-3 py-2 border border-gray-300 rounded-md bg-gray-100 text-center font-bold"
-                style={{ color: "#000" }}
-                placeholder="DV"
-              />
-            </div>
-            {getError("rut") && (
-              <p className="text-red-500 text-xs mt-1">{getError("rut")}</p>
-            )}
-            <p className="text-xs text-gray-500">El dígito verificador se calcula automáticamente</p>
-          </Campo>
+          <CampoRut
+            label="3. RUT"
+            cuerpo={rutCuerpo}
+            dv={rutDv}
+            onChange={handleRutChange}
+            error={getError("rut")}
+            required
+          />
           <FormInput
             label="4. Domicilio"
             name="domicilio"
             value={localFormData.domicilio}
             onChange={(e) => handleInputChange("domicilio", e.target.value)}
             placeholder="Ej: Av. Comandante San Martín 0145"
+            maxLength={255}
             error={getError("domicilio")}
             required
           />
           <CampoTelefono
-            label="6. Teléfono (celular)"
+            label="5. Teléfono (celular)"
             name="telefono"
             value={localFormData.telefono || ""}
             onChange={handlePhoneChange}
@@ -485,22 +486,24 @@ const Formulario2A1 = () => {
             required
           />
           <FormInput
-            label="7. Correo Electrónico"
+            label="6. Correo Electrónico"
             name="correo"
             type="email"
             value={localFormData.correo}
             onChange={(e) => handleInputChange("correo", e.target.value)}
             placeholder="ejemplo@institucion.cl"
+            maxLength={254}
             error={getError("correo")}
             required
           />
           <FormInput
-            label="7.1 Confirmar Correo Electrónico"
+            label="6.1 Confirmar Correo Electrónico"
             name="correo_confirmacion"
             type="email"
             value={localFormData.correo_confirmacion}
             onChange={(e) => handleInputChange("correo_confirmacion", e.target.value)}
             placeholder="Reingrese su correo electrónico"
+            maxLength={254}
             error={getError("correo_confirmacion")}
             required
           />
@@ -512,7 +515,7 @@ const Formulario2A1 = () => {
 
           <Campo name="banco" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              8. Cuenta Institución<Obligatorio />
+              7. Cuenta Institución<Obligatorio />
             </label>
             <div className="space-y-2">
               <div className="max-w-sm">
@@ -549,7 +552,7 @@ const Formulario2A1 = () => {
 
           <Campo name="tipo_cuenta" className="space-y-2">
             <label className="block text-sm font-medium text-gray-700">
-              8.1 Tipo de cuenta<Obligatorio />
+              7.1 Tipo de cuenta<Obligatorio />
             </label>
             <div className="relative">
               <button
@@ -610,7 +613,7 @@ const Formulario2A1 = () => {
           </Campo>
 
           <FormInput
-            label="8.2 Número de cuenta"
+            label="7.2 Número de cuenta"
             name="numero_cuenta"
             value={localFormData.numero_cuenta}
             onChange={(e) => handleInputChange("numero_cuenta", e.target.value)}
@@ -623,24 +626,26 @@ const Formulario2A1 = () => {
         </div>
 
         <FormTextarea
-          label="9. Objetivos estatutarios de la Organización postulante, que se relacionen con los objetivos del proyecto:"
+          label="8. Objetivos estatutarios de la Organización postulante, que se relacionen con los objetivos del proyecto:"
           name="objetivos"
           value={localFormData.objetivos}
           onChange={(e) => handleInputChange("objetivos", e.target.value)}
+          maxLength={5000}
           error={getError("objetivos")}
           required
         />
+        <p className="text-right text-xs text-gray-500 mt-1">{(localFormData.objetivos || "").length}/5000</p>
 
         <Campo name="directiva" className="space-y-4">
           <h3 className="text-lg font-medium text-gray-900">
-            10. Miembros de la Directiva:<Obligatorio />
+            9. Miembros de la Directiva:<Obligatorio />
           </h3>
 
           {localFormData.directiva.some((_, i) =>
             getError(`directiva_${i}_cargo`) || getError(`directiva_${i}_nombre`) || getError(`directiva_${i}_cedula`) || getError(`directiva_${i}_telefono`)
           ) && (
               <div className="bg-red-50 border border-red-200 rounded p-2">
-                <p className="text-red-600 text-sm font-medium">Complete todos los campos en la tabla de directiva</p>
+                <p className="text-red-600 text-sm font-medium">Complete o corrija los campos marcados en la tabla de directiva</p>
               </div>
             )}
 
@@ -698,23 +703,14 @@ const Formulario2A1 = () => {
                       />
                     </td>
                     <td className="border border-gray-300 p-0">
-                      <div className={`flex items-center gap-1 w-full px-2 py-1 ${(getError(`directiva_${index}_cedula`)) ? "bg-red-50" : ""}`}>
-                        <input
-                          type="text"
-                          value={row.cedula_body ?? (row.cedula ? row.cedula.split('-')[0] : "")}
-                          onChange={(e) => updateRow(index, "cedula", e.target.value)}
-                          className="w-full px-2 py-1 border border-gray-300 rounded-md bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                          placeholder="12.345.678"
-                          maxLength={10}
-                          style={{ color: "#000" }}
-                        />
-                        <span className="font-bold text-gray-500">-</span>
-                        <input
-                          type="text"
-                          value={row.cedula_dv ?? (row.cedula ? row.cedula.split('-')[1] || "" : "")}
-                          readOnly
-                          className="w-12 border border-gray-300 bg-gray-100 text-center font-bold text-sm rounded-md py-1 focus:outline-none"
-                          style={{ color: "#000" }}
+                      <div className={`w-full px-2 py-1 ${(getError(`directiva_${index}_cedula`)) ? "bg-red-50" : ""}`}>
+                        <EntradaRut
+                          compacto
+                          cuerpo={cuerpoCedula(row)}
+                          dv={dvCedula(row)}
+                          onChange={(partes) => updateRow(index, "cedula", partes)}
+                          error={getError(`directiva_${index}_cedula`)}
+                          etiqueta={`Cédula de ${row.cargo || `la fila ${index + 1}`}`}
                         />
                       </div>
                     </td>
@@ -754,7 +750,7 @@ const Formulario2A1 = () => {
 
         <div className="space-y-2">
           <label className="block text-sm font-medium text-gray-700">
-            11. Indicar N° de folio del certificado de vigencia:<Obligatorio />
+            10. Indicar N° de folio del certificado de vigencia:<Obligatorio />
           </label>
           <p className="text-xs text-gray-500 italic mb-2">El certificado no puede tener más de 6 meses de antigüedad (180 días corridos)</p>
           <div className="grid grid-cols-3 flex-row gap-4">
@@ -779,6 +775,7 @@ const Formulario2A1 = () => {
                 value={localFormData.certificado_fecha}
                 onChange={(value) => handleInputChange("certificado_fecha", value)}
                 error={Boolean(getError("certificado_fecha"))}
+                max={isoLocal()}
                 ariaLabel="Fecha del certificado"
                 inputClassName="px-3 py-2 border rounded-md text-black focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
@@ -792,6 +789,7 @@ const Formulario2A1 = () => {
                 value={localFormData.certificado_institucion}
                 onChange={(e) => handleInputChange("certificado_institucion", e.target.value)}
                 placeholder="Ej: Registro Civil"
+                maxLength={255}
                 className={`placeholder-gray-400 w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 ${getError("certificado_institucion") ? "border-red-500" : "border-gray-300"
                   }`}
                 style={{ color: "#000" }}

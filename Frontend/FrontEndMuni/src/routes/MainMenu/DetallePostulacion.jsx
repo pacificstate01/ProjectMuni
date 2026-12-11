@@ -56,7 +56,7 @@ const DetallePostulacion = () => {
 
     } catch (error) {
       console.error("Error fetching details:", error);
-      setErrorMsg("No se pudieron cargar las respuestas. Intente nuevamente.");
+      setErrorMsg("No se pudieron cargar las respuestas. Intenta nuevamente.");
     } finally {
       setLoading(false);
     }

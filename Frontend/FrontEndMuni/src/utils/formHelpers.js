@@ -5,14 +5,6 @@
  */
 
 /**
- * Sanitize text input to prevent XSS — allows letters (including accented),
- * numbers, and common punctuation.
- */
-export const sanitizeText = (value) => {
-  return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_@#/°]/g, '');
-};
-
-/**
  * Format a Chilean RUT as the user types: 12.345.678-9
  * @param {string} value - Raw input value
  * @returns {string} Formatted RUT string
@@ -63,13 +55,29 @@ export const isValidPhone = (phone) => {
   return /^\d{8}$/.test(d) || /^9\d{8}$/.test(d) || /^569\d{8}$/.test(d);
 };
 
+// The server's rule: Django 5.2's EmailValidator (django/core/validators.py),
+// pattern for pattern. A dot-atom before the @; after it, labels of letters
+// (accented too), digits and inner hyphens, ending in a top-level domain of
+// letters only (or punycode, "xn--..."). The two forms no applicant needs are
+// left out: a quoted name ("a b"@x.cl) and an IP or "localhost" as the domain.
+const LETRAS_DOMINIO = "a-z¡-￿";
+const CORREO_RE = new RegExp(
+  "^[-!#$%&'*+/=?^_`{}|~0-9a-z]+(?:\\.[-!#$%&'*+/=?^_`{}|~0-9a-z]+)*" +
+  `@[${LETRAS_DOMINIO}0-9](?:[${LETRAS_DOMINIO}0-9-]{0,61}[${LETRAS_DOMINIO}0-9])?` +
+  `(?:\\.(?!-)[${LETRAS_DOMINIO}0-9-]{1,63}(?<!-))*` +
+  `\\.(?!-)(?:[${LETRAS_DOMINIO}-]{2,63}|xn--[a-z0-9]{1,59})(?<!-)$`,
+  "i",
+);
+
 /**
- * Validate an email address (basic check).
+ * An email address the server will accept: the same check it makes before
+ * sending (a looser one let "a,b@c.cl" through until the final send).
  * @param {string} email
  * @returns {boolean}
  */
 export const isValidEmail = (email) => {
-  return /\S+@\S+\.\S+/.test(email);
+  const valor = String(email ?? "").trim();
+  return valor.length <= 320 && CORREO_RE.test(valor);
 };
 
 /**
@@ -102,10 +110,82 @@ export const calculateRutVerificationDigit = (rutBody) => {
   }
   
   const remainder = 11 - (sum % 11);
-  
+
   if (remainder === 11) return '0';
   if (remainder === 10) return 'K';
   return String(remainder);
+};
+
+// --- RUT typed in two boxes: the number and its verification digit ---
+/** The number as typed: digits only, at most 8, shown with dots (12.345.678). */
+export const formatearCuerpoRut = (value) =>
+  String(value ?? "").replace(/\D/g, "").slice(0, 8).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+
+/** The verification digit as typed: one digit or K. */
+export const limpiarDvRut = (value) => String(value ?? "").replace(/[^0-9kK]/g, "").slice(0, 1).toUpperCase();
+
+/**
+ * The digit box holds one character (give it maxLength 2): a new one typed next
+ * to it, left of the caret, replaces it, so a wrong digit is fixed by typing the
+ * right one. An invalid key leaves `anterior` as it was.
+ */
+export const dvTecleado = (valor, caret, anterior = "") => {
+  const texto = String(valor ?? "");
+  if (texto.length <= 1) return limpiarDvRut(texto);
+  return limpiarDvRut(texto.charAt((caret ?? texto.length) - 1)) || anterior;
+};
+
+/**
+ * A whole RUT split into number and digit: "12.345.678-5", "12345678-5" and
+ * "123456785" give { cuerpo: "12.345.678", dv: "5" }. Without a hyphen, the last
+ * character is the digit only when there are 9 or it is a K; otherwise it is
+ * all number.
+ */
+export const separarRut = (value) => {
+  const texto = String(value ?? "").toUpperCase().replace(/[^0-9K-]/g, "");
+  const guion = texto.lastIndexOf("-");
+  let cuerpo = texto;
+  let dv = "";
+  if (guion >= 0) {
+    cuerpo = texto.slice(0, guion);
+    dv = texto.slice(guion + 1);
+  } else if (texto.length === 9 || texto.endsWith("K")) {
+    cuerpo = texto.slice(0, -1);
+    dv = texto.slice(-1);
+  }
+  return { cuerpo: formatearCuerpoRut(cuerpo), dv: limpiarDvRut(dv) };
+};
+
+/** "12.345.678" + "5" -> "12.345.678-5" (only the number while the digit is missing). */
+export const unirRut = (cuerpo, dv) => (dv ? `${cuerpo}-${dv}` : cuerpo);
+
+/** What is wrong with a RUT typed as number + digit, or null when it is valid. */
+export const errorRut = (cuerpo, dv) => {
+  const digitos = String(cuerpo ?? "").replace(/\D/g, "");
+  if (digitos.length < 7) return "Ingrese el RUT completo (7 u 8 dígitos y el dígito verificador).";
+  if (!dv) return "Ingrese el dígito verificador.";
+  if (calculateRutVerificationDigit(digitos) !== String(dv).toUpperCase()) {
+    return "El dígito verificador no corresponde a este RUT.";
+  }
+  return null;
+};
+
+/** A whole RUT ("12.345.678-5") in that format and with the right verification digit. */
+export const esRutValido = (rut) => {
+  if (!isValidRut(String(rut ?? ""))) return false;
+  const { cuerpo, dv } = separarRut(rut);
+  return errorRut(cuerpo, dv) === null;
+};
+
+/**
+ * A stored RUT as every screen shows it: "76354771-K", "76354771K" (an
+ * account's rut_completo) and "76.354.771-k" all give "76.354.771-K". Anything
+ * else (a passport, an empty value) is returned as it was.
+ */
+export const formatearRut = (valor) => {
+  const texto = String(valor ?? "").trim();
+  const m = /^(\d{7,8})-?([\dK])$/.exec(texto.replace(/\./g, "").toUpperCase());
+  return m ? `${formatearCuerpoRut(m[1])}-${m[2]}` : texto;
 };
 
 // Uploads: same formats the backend accepts (subvencion/views.py).
@@ -129,6 +209,29 @@ export const REQUISITOS_PASSWORD = [
 // --- Allowed characters per kind of field (applied while typing) ---
 /** Names, surnames, cargos, comunas: letters, spaces, apostrophe, hyphen and period ("Pdte."). */
 export const soloLetras = (value) => String(value ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s'.-]/g, "");
+
+/** Name of the institution: like soloLetras, plus digits and ° º for "Junta de Vecinos N° 12". */
+export const soloNombreInstitucion = (value) =>
+  String(value ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9°º\s'.-]/g, "");
+
+/** Addresses: letters, digits, N° and the usual punctuation, apostrophe included ("Av. O'Higgins 1234"). */
+export const soloDireccion = (value) =>
+  String(value ?? "").replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9°º\s'.,;:()#/-]/g, "");
+
+/**
+ * Free text (descriptions, objectives, justifications): everything a person
+ * can type stays (¿? ¡! % $ " / & ...). Only invisible control characters
+ * that can come with a paste are dropped; tabs and line breaks stay. What is
+ * shown on screen is escaped by React, so no other character needs removing.
+ */
+// eslint-disable-next-line no-control-regex -- removing control characters is the point
+export const textoLibre = (value) => String(value ?? "").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+
+/** True when a saved value only has the characters its field accepts (a filter leaves it unchanged). */
+export const respetaFiltro = (filtro, value) => filtro(String(value ?? "")) === String(value ?? "");
+
+/** True when the text has at least one letter. */
+export const tieneLetra = (value) => /[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ]/.test(String(value ?? ""));
 
 /** Whole numbers: digits only. */
 export const soloNumeros = (value) => String(value ?? "").replace(/\D/g, "");

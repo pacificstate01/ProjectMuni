@@ -10,6 +10,8 @@ User = get_user_model()
 class ConcursoSerializer(serializers.ModelSerializer):
     creado_por_nombre = serializers.SerializerMethodField()
     activo = serializers.BooleanField(read_only=True)
+    # Active and inside its dates right now: the applicant can start or send a postulación
+    recibe_postulaciones = serializers.BooleanField(read_only=True)
     total_postulaciones = serializers.SerializerMethodField()
     anio = serializers.IntegerField(read_only=True)
     archivado_por_nombre = serializers.SerializerMethodField()
@@ -30,6 +32,7 @@ class ConcursoSerializer(serializers.ModelSerializer):
             'creado_por_nombre',
             'fecha_creacion',
             'activo',
+            'recibe_postulaciones',
             'total_postulaciones',
             'anio',
             'archivado',
@@ -42,9 +45,15 @@ class ConcursoSerializer(serializers.ModelSerializer):
         read_only_fields = ['creado_por', 'fecha_creacion', 'fecha_actualizacion', 'archivado', 'fecha_archivado']
     
     def validate(self, attrs):
-        """Ensure fecha_cierre is after fecha_apertura (mirrors model clean())."""
-        fecha_cierre = attrs.get('fecha_cierre')
-        fecha_apertura = attrs.get('fecha_apertura')
+        """
+        Ensure fecha_cierre is after fecha_apertura (mirrors model clean()). An
+        edit that sends only one of them is compared with the stored other one
+        (otherwise the database constraint would answer with a server error).
+        """
+        fecha_cierre = attrs.get('fecha_cierre', getattr(self.instance, 'fecha_cierre', None))
+        fecha_apertura = attrs.get('fecha_apertura', getattr(self.instance, 'fecha_apertura', None))
+        if 'fondo' in attrs:
+            attrs['fondo'] = (attrs['fondo'] or '').strip()
         if fecha_cierre and fecha_apertura and fecha_cierre <= fecha_apertura:
             raise serializers.ValidationError({
                 'fecha_cierre': 'La fecha de cierre debe ser posterior a la fecha de apertura.'

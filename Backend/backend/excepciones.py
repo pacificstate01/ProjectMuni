@@ -21,5 +21,5 @@ def manejador_excepciones(exc, context):
         if exc.wait is None:
             exc.detail = 'Demasiadas solicitudes. Intente nuevamente más tarde.'
         else:
-            exc.detail = f'Demasiadas solicitudes. Intente nuevamente en {_espera(math.ceil(exc.wait))}.'
+            exc.detail = f'Demasiadas solicitudes. Se puede volver a intentar en {_espera(math.ceil(exc.wait))}.'
     return exception_handler(exc, context)

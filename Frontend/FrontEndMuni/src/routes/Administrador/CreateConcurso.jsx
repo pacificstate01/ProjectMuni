@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import Swal from '../../utils/swal';
+import Swal, { mensajeDelServidor } from '../../utils/swal';
 import CampoFecha from '../../components/forms/CampoFecha';
 import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
 import { Obligatorio, LeyendaObligatorios } from "../../components/forms/Obligatorio";
@@ -12,6 +12,7 @@ const CreateConcurso = () => {
     const [formData, setFormData] = useState({
         nombre: "",
         descripcion: "",
+        fondo: "",
         tipo: "ordinario",
         fecha_apertura: isoLocal(),
         fecha_cierre: isoLocal(new Date(Date.now() + 90 * 24 * 60 * 60 * 1000)),
@@ -54,7 +55,7 @@ const CreateConcurso = () => {
             console.error("Error creating concurso:", err);
             Swal.fire({
                 title: "Error",
-                text: err.response?.data?.message || "Error al crear el concurso",
+                text: mensajeDelServidor(err, "Error al crear el concurso"),
                 icon: "error",
                 confirmButtonColor: "#d33",
             });
@@ -108,7 +109,7 @@ const CreateConcurso = () => {
                                 maxLength="200"
                                 required
                                 disabled={loading}
-                                placeholder="Ej: Concurso de Arte Contemporáneo 2025"
+                                placeholder="Ej: Concurso de Arte Contemporáneo 2027"
                             />
                         </div>
 
@@ -125,8 +126,27 @@ const CreateConcurso = () => {
                                 rows="4"
                                 required
                                 disabled={loading}
-                                placeholder="Describe el propósito, objetivos y alcance del concurso..."
+                                placeholder="Describa el propósito, los objetivos y el alcance del concurso..."
                             />
+                        </div>
+
+                        {/* Fondo: the program the concurso belongs to (optional), shown to the applicants */}
+                        <div>
+                            <label htmlFor="fondo" className="block text-sm font-medium text-gray-700 mb-2">
+                                Fondo <span className="text-xs font-normal text-gray-500">(opcional)</span>
+                            </label>
+                            <input
+                                id="fondo"
+                                type="text"
+                                name="fondo"
+                                value={formData.fondo}
+                                onChange={handleInputChange}
+                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
+                                maxLength="100"
+                                disabled={loading}
+                                placeholder="Ej: Fondo de Desarrollo Vecinal"
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Los postulantes lo ven junto al nombre del concurso.</p>
                         </div>
 
                         {/* Tipo de Concurso */}

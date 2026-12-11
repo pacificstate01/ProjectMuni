@@ -77,10 +77,13 @@ const Formulario2A4 = () => {
     return parseInt(val.toString().replace(/\./g, ""), 10) || 0;
   };
 
+  // Whole pesos, digits only: up to 15 (with their dots, the 20 characters the server takes)
+  const MAX_DIGITOS_MONTO = 15;
+
   const handleInputChange = (e) => {
     const { name, value } = e.target;
     const rawValue = value.replace(/\./g, "");
-    if (rawValue === "" || /^\d*$/.test(rawValue)) {
+    if (rawValue === "" || (/^\d*$/.test(rawValue) && rawValue.length <= MAX_DIGITOS_MONTO)) {
       const formatted = name === 'monto_total' ? formatCurrency(rawValue) : rawValue;
       const newFormData = {
         ...localFormData,
@@ -98,7 +101,7 @@ const Formulario2A4 = () => {
   const handleProgramaCajaChange = (e) => {
     const { name, value } = e.target;
     const rawValue = value.replace(/\./g, "");
-    if (rawValue === "" || /^\d*$/.test(rawValue)) {
+    if (rawValue === "" || (/^\d*$/.test(rawValue) && rawValue.length <= MAX_DIGITOS_MONTO)) {
       const formatted = formatCurrency(rawValue);
       const newProgramaCaja = {
         ...localFormData.programa_caja,

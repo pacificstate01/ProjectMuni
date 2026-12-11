@@ -26,3 +26,17 @@ const ENTIDADES = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": 
 export const escaparHtml = (texto) => String(texto ?? "").replace(/[&<>"']/g, (c) => ENTIDADES[c]);
 
 export default Swal;
+
+/**
+ * The reason the server gave for refusing a request: its "message", "error" or
+ * "detail", or the first field error of a DRF validation ({"fecha_cierre":
+ * ["..."]}); `porDefecto` when there is none (e.g. no connection).
+ */
+export const mensajeDelServidor = (err, porDefecto) => {
+  const data = err?.response?.data;
+  if (!data || typeof data !== "object") return porDefecto;
+  const directo = data.message || data.error || data.detail;
+  if (directo) return Array.isArray(directo) ? directo[0] : String(directo);
+  const primero = Object.values(data)[0];
+  return (Array.isArray(primero) ? primero[0] : typeof primero === "string" ? primero : null) || porDefecto;
+};

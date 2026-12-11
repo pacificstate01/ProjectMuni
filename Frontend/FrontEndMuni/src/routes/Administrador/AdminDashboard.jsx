@@ -6,7 +6,8 @@ import Swal, { escaparHtml } from '../../utils/swal';
 import CampoFecha from "../../components/forms/CampoFecha";
 import TabPostulantes from "./TabPostulantes";
 import TabArchivo from "./TabArchivo";
-import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
+import { formatFecha, formatFechaHora, formatearRut } from "../../utils/formHelpers";
+import { etiquetaConcurso, fueraDePlazo } from "../../constants/concursos";
 
 // How long a review has been running, for the list: "15 min", "2 h 05 min", "3 d 4 h"
 const tiempoTranscurrido = (segundos) => {
@@ -575,7 +576,13 @@ const AdminDashboard = () => {
                                   {concurso.nombre}
                                   {concurso.estado !== 'activo' && (
                                     <span className="ml-2 text-xs uppercase text-gray-500">
-                                      ({concurso.estado})
+                                      ({etiquetaConcurso(concurso.estado)})
+                                    </span>
+                                  )}
+                                  {/* Still "activo" but outside its dates: applicants no longer see it */}
+                                  {fueraDePlazo(concurso) && (
+                                    <span className="ml-2 text-xs uppercase text-gray-500">
+                                      ({fueraDePlazo(concurso) === "antes" ? "aún no abre" : "plazo cerrado"})
                                     </span>
                                   )}
                                   {listoParaArchivar && (
@@ -824,7 +831,7 @@ const AdminDashboard = () => {
                                 {postulacion.estado === ESTADOS.EN_REVISION && postulacion.revisor_en_curso_nombre && (
                                   <span className="text-xs text-purple-800">
                                     {postulacion.revisor_en_curso_id === adminUser?.id
-                                      ? "La estás revisando tú"
+                                      ? "La está revisando usted"
                                       : `La revisa: ${postulacion.revisor_en_curso_nombre}`}
                                     {postulacion.revision_segundos != null && (
                                       <span className="block text-purple-600" title="Tiempo desde que se inició la revisión">
@@ -979,7 +986,7 @@ const AdminDashboard = () => {
 
                                   <div className="flex space-x-4 text-sm text-gray-600 mt-1">
                                     <span>Correo: {inspector.email}</span>
-                                    <span>RUT: {inspector.rut_completo}</span>
+                                    <span>RUT: {formatearRut(inspector.rut_completo)}</span>
 
                                     {inspector.can_create_admins &&
                                       !inspector.is_superuser && (

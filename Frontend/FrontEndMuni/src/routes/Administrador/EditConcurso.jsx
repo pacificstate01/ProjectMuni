@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { adminAPI } from "../../services/api";
-import Swal from '../../utils/swal';
+import Swal, { mensajeDelServidor } from '../../utils/swal';
 import CampoFecha from '../../components/forms/CampoFecha';
 import { isoLocal, inicioDelDia, finDelDia } from '../../utils/formHelpers';
 import { concursoCerrado, etiquetaConcurso } from "../../constants/concursos";
@@ -14,6 +14,7 @@ const EditConcurso = () => {
     const [formData, setFormData] = useState({
         nombre: "",
         descripcion: "",
+        fondo: "",
         tipo: "ordinario",
         fecha_apertura: "",
         fecha_cierre: "",
@@ -56,6 +57,7 @@ const EditConcurso = () => {
             setFormData({
                 nombre: data.nombre || "",
                 descripcion: data.descripcion || "",
+                fondo: data.fondo || "",
                 tipo: data.tipo || "ordinario",
                 fecha_apertura: data.fecha_apertura ? isoLocal(new Date(data.fecha_apertura)) : "",
                 fecha_cierre: cierre,
@@ -125,7 +127,7 @@ const EditConcurso = () => {
             console.error("Error updating concurso:", err);
             Swal.fire({
                 title: "Error",
-                text: err.response?.data?.message || "Error al actualizar el concurso",
+                text: mensajeDelServidor(err, "Error al actualizar el concurso"),
                 icon: "error",
                 confirmButtonColor: "#d33",
             });
@@ -176,7 +178,7 @@ const EditConcurso = () => {
                         {bloqueado && (
                             <div className="bg-amber-50 border border-amber-200 text-amber-800 rounded-md p-4 text-sm">
                                 <strong>Este concurso ya tiene postulaciones.</strong> Para no cambiar las reglas a quienes
-                                ya postularon, solo puedes cambiar el estado o extender la fecha de cierre.
+                                ya postularon, solo puede cambiar el estado o extender la fecha de cierre.
                             </div>
                         )}
                         {/* Nombre */}
@@ -210,6 +212,25 @@ const EditConcurso = () => {
                                 required
                                 disabled={saving || bloqueado}
                             />
+                        </div>
+
+                        {/* Fondo: the program the concurso belongs to (optional), shown to the applicants */}
+                        <div>
+                            <label htmlFor="fondo" className="block text-sm font-medium text-gray-700 mb-2">
+                                Fondo <span className="text-xs font-normal text-gray-500">(opcional)</span>
+                            </label>
+                            <input
+                                id="fondo"
+                                type="text"
+                                name="fondo"
+                                value={formData.fondo}
+                                onChange={handleInputChange}
+                                className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed"
+                                maxLength="100"
+                                disabled={saving || bloqueado}
+                                placeholder="Ej: Fondo de Desarrollo Vecinal"
+                            />
+                            <p className="text-xs text-gray-500 mt-1">Los postulantes lo ven junto al nombre del concurso.</p>
                         </div>
 
                         {/* Tipo */}

@@ -3,7 +3,7 @@ import { avisar } from '../../utils/swal';
 import { Campo } from "../../components/forms";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
-import { soloLetras } from "../../utils/formHelpers";
+import { soloLetras, textoLibre } from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2B5 = () => {
   const { updateStepFormData, getFormData } = useForm();
@@ -70,9 +70,6 @@ const Formulario2B5 = () => {
     };
   }, [localFormData, errors]);
 
-  const validateText = (value) => {
-    return value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑüÜ0-9\s.,;:()\-_]/g, "");
-  };
 
   const validateForm = () => {
     const newErrors = {};
@@ -242,7 +239,7 @@ const Formulario2B5 = () => {
     ) {
       nuevasActividades[index] = {
         ...nuevasActividades[index],
-        [field]: validateText(value),
+        [field]: textoLibre(value),
       };
     } else {
       nuevasActividades[index] = {
@@ -269,7 +266,7 @@ const Formulario2B5 = () => {
   };
 
   const handlePlanDifusionChange = (field, value) => {
-    const cleanedValue = validateText(value);
+    const cleanedValue = textoLibre(value);
 
     const newPlanDifusion = {
       ...localFormData.planDifusion,
@@ -571,7 +568,7 @@ const Formulario2B5 = () => {
               Describa un plan de difusión que contemple registro fotográfico de
               las actividades involucradas al proyecto, los medios de difusión
               de los mismos y que incluya al menos un hito comunicaciones en el
-              que se convoque y mencione a la Municipalidad de Árica como origen
+              que se convoque y mencione a la Municipalidad de Arica como origen
               del financiamiento (afiches, lienzos, invitaciones, etc.)
             </p>
 
@@ -642,7 +639,7 @@ const Formulario2B5 = () => {
               {/* Hito comunicacional */}
               <div>
                 <label className="block text-sm font-bold text-gray-700 mb-2">
-                  Hito Comunicacional - Mención a Municipalidad de Árica:<Obligatorio />
+                  Hito Comunicacional - Mención a Municipalidad de Arica:<Obligatorio />
                 </label>
                 <textarea
                   rows={3}
@@ -658,7 +655,7 @@ const Formulario2B5 = () => {
                       ? "border-red-500"
                       : "border-gray-300"
                   }`}
-                  placeholder="Describa al menos un hito donde se mencione a la Municipalidad de Árica como origen del financiamiento..."
+                  placeholder="Describa al menos un hito donde se mencione a la Municipalidad de Arica como origen del financiamiento..."
                   maxLength={500}
                   style={{ color: "#000" }}
                 />

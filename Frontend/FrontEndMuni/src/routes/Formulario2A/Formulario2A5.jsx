@@ -4,12 +4,12 @@ import CampoFecha from "../../components/forms/CampoFecha";
 import { useForm } from "../../context/numero_context";
 import { useOutletContext } from "react-router-dom";
 import Swal, { avisar } from "../../utils/swal";
-import { sanitizeText, sinEspacios } from "../../utils/formHelpers";
+import { textoLibre, sinEspacios } from "../../utils/formHelpers";
 import { Obligatorio } from "../../components/forms/Obligatorio";
 const Formulario2A5 = () => {
   const { concursoId } = useOutletContext();
   const [errors, setErrors] = useState({});
-  const { updateStepFormData, getFormData } = useForm();
+  const { updateStepFormData, updateStepFile, getFormData } = useForm();
   const existingData = getFormData("form2A").paso5;
   const { setStepValidation } = useOutletContext();
   const [selectedOption, setSelectedOption] = useState(
@@ -155,10 +155,16 @@ const Formulario2A5 = () => {
         project.submission_date ||
         project.website,
     );
-    if (value === false && hasRealData) {
+    // Step 6's documents 6 and 7 (rendiciones and their online constancia) only apply
+    // to an organization that took part before: with "No" they are removed too
+    const paso6 = getFormData("form2A").paso6 || {};
+    const documentosRendicion = ["doc5", "doc6"].filter((k) => paso6.formData?.[k] || paso6.files?.[k]);
+    if (value === false && (hasRealData || documentosRendicion.length > 0)) {
       const result = await Swal.fire({
-        title: "¿Estas seguro?",
-        text: 'Si cambias a "No", se borraran todos los proyectos ingresados',
+        title: "¿Está seguro?",
+        text: documentosRendicion.length > 0
+          ? 'Si cambia a «No», se borrarán los proyectos ingresados y los documentos 6 y 7 del paso 6 (rendiciones), que ya no corresponderán.'
+          : 'Si cambia a «No», se borrarán todos los proyectos ingresados.',
         icon: "warning",
         showCancelButton: true,
         confirmButtonColor: "#d33",
@@ -189,6 +195,12 @@ const Formulario2A5 = () => {
           ],
     }));
     updateStepFormData("form2A", "paso5", "haParticipado", value);
+    if (value === false) {
+      documentosRendicion.forEach((k) => {
+        updateStepFormData("form2A", "paso6", k, "");
+        updateStepFile("form2A", "paso6", k, null);
+      });
+    }
     updateStepFormData(
       "form2A",
       "paso5",
@@ -297,7 +309,7 @@ const Formulario2A5 = () => {
   const handleInputChange = (index, field, valor) => {
     // The website has no spaces; project and financing are free text; dates and the amount come already clean
     const value = field === "website" ? sinEspacios(valor)
-      : field === "project" || field === "financing" ? sanitizeText(valor)
+      : field === "project" || field === "financing" ? textoLibre(valor)
       : valor;
     const updatedHistorial = localFormData.historial_proyectos.map((row, i) => {
       if (i === index) {
@@ -344,6 +356,7 @@ const Formulario2A5 = () => {
       return Object.keys(newErrors).length === 0;
     }
     if (haParticipado !== false) {
+      // The website is optional: not every organization publishes its rendiciones online
       const hasCompleteData = localFormData.historial_proyectos.some(
         (row) =>
           row.year &&
@@ -351,13 +364,12 @@ const Formulario2A5 = () => {
           row.financing &&
           row.amount &&
           row.delivery_date &&
-          row.submission_date &&
-          row.website,
+          row.submission_date,
       );
 
       if (!hasCompleteData) {
         newErrors.general =
-          "Debe completar al menos un proyecto completo en el historial (todos los campos son obligatorios)";
+          "Debe completar al menos un proyecto completo en el historial (todos los campos son obligatorios, salvo el sitio web)";
       }
 
       localFormData.historial_proyectos.forEach((row, index) => {
@@ -390,9 +402,6 @@ const Formulario2A5 = () => {
           if (!row.submission_date) {
             newErrors[`submission_date_${index}`] =
               "Fecha de presentación requerida";
-          }
-          if (!row.website) {
-            newErrors[`website_${index}`] = "Sitio web requerido";
           }
         }
       });
@@ -501,7 +510,8 @@ const Formulario2A5 = () => {
                     Fecha de presentación de rendición<Obligatorio />
                   </th>
                   <th className="border border-gray-300 px-4 py-2 font-semibold text-center">
-                    Sitio web publicación rendición<Obligatorio />
+                    Sitio web publicación rendición<br />
+                    <span className="text-xs font-normal">(opcional)</span>
                   </th>
                 </tr>
               </thead>
@@ -677,7 +687,7 @@ const Formulario2A5 = () => {
                           type="button"
                           onClick={() => handleRemoveRow(index)}
                           className="btn-enlace btn-enlace-peligro"
-                          title="Eliminar actividad"
+                          title="Eliminar proyecto"
                         >
                           <svg
                             className="w-5 h-5"
@@ -719,18 +729,18 @@ const Formulario2A5 = () => {
                   d="M12 4v16m8-8H4"
                 />
               </svg>
-              Agregar Actividad
+              Agregar proyecto
             </button>
           </div>
 
           {/* Instructions */}
           <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
             <p className="text-sm text-yellow-800">
-              <strong>Instrucciones:</strong> Complete al menos un proyecto
-              completo (todos los campos son obligatorios). Los demás pueden
-              dejarse vacíos. En la columna "AÑO", escriba los últimos dos
-              dígitos de uno de los últimos tres años (ej: 25 para 2025). Las
-              fechas deben corresponder al año ingresado.
+              <strong>Instrucciones:</strong> Complete al menos un proyecto con
+              todos sus datos (el sitio web de la rendición es opcional). Las filas
+              que no use pueden quedar vacías. En la columna "AÑO", escriba los
+              últimos dos dígitos de uno de los últimos tres años (ej: 25 para
+              2025). Las fechas deben corresponder al año ingresado.
             </p>
           </div>
         </Campo>

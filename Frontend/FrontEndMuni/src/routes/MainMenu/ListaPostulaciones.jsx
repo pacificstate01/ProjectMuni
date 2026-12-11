@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { EstadoConcursoBadge } from "../../components/EstadoConcurso";
+import { fueraDePlazo } from "../../constants/concursos";
 import { useNavigate, useLocation } from "react-router-dom";
 import api, { postulacionAPI } from "../../services/api";
 import PlazoSubsanacion from "../../components/PlazoSubsanacion";
@@ -73,16 +74,17 @@ const ListaPostulaciones = () => {
         concursosList = [];
       }
 
+      // Only the concursos receiving postulaciones now (the server sends just those;
+      // a page left open past a closing date drops it on the next load)
       const activeConcursos = concursosList.filter(
-        (concurso) =>
-          concurso && (concurso.estado === "activo" || concurso.activo === true)
+        (concurso) => concurso && concurso.estado === "activo" && concurso.recibe_postulaciones !== false
       );
 
       setConcursos(activeConcursos);
       setFilteredConcursos(activeConcursos);
     } catch (err) {
       console.error("Error fetching concursos:", err);
-      setError("No se pudieron cargar los concursos. Intente nuevamente.");
+      setError("No se pudieron cargar los concursos. Intenta nuevamente.");
       setConcursos([]);
       setFilteredConcursos([]);
     } finally {
@@ -617,6 +619,9 @@ const ListaPostulaciones = () => {
                             <h3 className="text-lg font-bold text-gray-900 leading-tight mb-2 group-hover:text-blue-700 transition-colors">
                               {concurso.nombre}
                             </h3>
+                            {concurso.fondo && (
+                              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">{concurso.fondo}</p>
+                            )}
                             <p className="text-sm text-gray-600 line-clamp-3">
                               {concurso.descripcion}
                             </p>
@@ -663,7 +668,7 @@ const ListaPostulaciones = () => {
                     {filteredConcursos.length}
                   </span>{" "}
                   de <span className="font-semibold">{concursos.length}</span>{" "}
-                  concursos activos
+                  concursos abiertos
                 </div>
               </>
             )}
@@ -841,7 +846,22 @@ const ListaPostulaciones = () => {
                           </div>
 
                           <div className="mt-4 pt-4 border-t border-gray-100 w-full">
-                            {EDITABLES.includes(item.estado) || item.estado === EN_PROCESO ? (
+                            {(item.estado === ESTADOS.BORRADOR || item.estado === EN_PROCESO) && fueraDePlazo(item.concurso_info) ? (
+                              // An unsent draft of a concurso outside its dates can't be saved or sent
+                              <>
+                                <p className="text-xs text-gray-600 mb-3">
+                                  {fueraDePlazo(item.concurso_info) === "antes"
+                                    ? `El concurso recibe postulaciones desde el ${formatFecha(item.concurso_info.fecha_apertura)}.`
+                                    : `El plazo cerró el ${formatFecha(item.concurso_info.fecha_cierre)}: esta postulación ya no se puede enviar.`}
+                                </p>
+                                <button
+                                  onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
+                                  className="btn btn-secundario btn-grande block w-full text-center"
+                                >
+                                  Ver Detalle
+                                </button>
+                              </>
+                            ) : EDITABLES.includes(item.estado) || item.estado === EN_PROCESO ? (
                               <button
                                 onClick={() => navigate(`/postulacionmenu/${item.concurso_id}`)}
                                 className="btn btn-primario btn-grande block w-full text-center"

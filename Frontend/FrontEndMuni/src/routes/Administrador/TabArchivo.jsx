@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { adminAPI } from "../../services/api";
 import { ESTADOS, etiquetaEstado, etiquetaPostulacion } from "../../constants/estados";
 import { etiquetaConcurso } from "../../constants/concursos";
-import { formatFecha, formatFechaHora } from "../../utils/formHelpers";
+import { formatFecha, formatFechaHora, formatearRut } from "../../utils/formHelpers";
 import Swal from "../../utils/swal";
 
 const POR_PAGINA = 50;
@@ -288,7 +288,7 @@ const TabArchivo = ({ adminUser, titulo = "Historial", modo = "concursos" }) => 
                   <td className="py-3 pr-4 font-mono text-xs whitespace-nowrap">{p.codigo_folio || "—"}</td>
                   <td className="py-3 pr-4">
                     <div className="font-medium text-gray-800">{p.nombre_institucion || p.usuario_nombre || "—"}</div>
-                    <div className="text-xs text-gray-500">{p.rut_institucion}</div>
+                    <div className="text-xs text-gray-500">{formatearRut(p.rut_institucion)}</div>
                   </td>
                   <td className="py-3 pr-4">{p.concurso_nombre}</td>
                   <td className="py-3 pr-4">

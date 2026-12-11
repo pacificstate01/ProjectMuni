@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { campoObservadoDe } from "../utils/subsanacion";
 
 /**
  * Field-level subsanación.
@@ -12,14 +13,21 @@ const SubsanacionContext = createContext({ activo: false, campos: {} });
 
 export const SubsanacionProvider = SubsanacionContext.Provider;
 
-const findFlaggedField = (campos, name) =>
-  Object.keys(campos).find((f) => name === f || name.startsWith(`${f}_`));
+/**
+ * (name) => true for a field of this step the applicant can't change (under
+ * field-level subsanación, one the reviewer did not flag). Checks skip those:
+ * a value sent before a rule existed can't be fixed in a locked field.
+ */
+export const useCampoBloqueado = () => {
+  const { activo, campos } = useContext(SubsanacionContext);
+  return (name) => Boolean(activo) && !campoObservadoDe(campos, name);
+};
 
 export const useCampoObservado = (name) => {
   const { activo, campos } = useContext(SubsanacionContext);
   if (!activo || !name) return { activo: false, bloqueado: false, observado: false, corregido: false, motivo: null };
 
-  const flagged = findFlaggedField(campos, name);
+  const flagged = campoObservadoDe(campos, name);
   return {
     activo: true,
     bloqueado: !flagged,

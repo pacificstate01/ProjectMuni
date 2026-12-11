@@ -15,6 +15,7 @@ from django.shortcuts import get_object_or_404
 from .serializers import ConcursoSerializer, PostulacionSerializer, HistorialEstadoSerializer
 from .models import Concurso, HistorialEstado, NotificacionCorreo, Postulacion
 from .filtros import PostulacionFilter
+from .rut import rut_compacto, sin_guion
 from subvencion.subsanacion import FORM_PASOS, snapshot_campo
 from subvencion import reglas
 from . import estados
@@ -22,6 +23,16 @@ from .maquina_estados import cambiar_estado, ErrorDeDominio
 
 User = get_user_model()
 logger = logging.getLogger(__name__)
+
+
+class BusquedaConRut(filters.SearchFilter):
+    """
+    The usual ?search=, but a term written like a RUT ("76.354.771-K",
+    "76354771-k") is compared without dots or hyphen, so the institution is found
+    however its RUT was typed (the queryset annotates _rut_compacto).
+    """
+    def get_search_terms(self, request):
+        return [rut_compacto(t) or t for t in super().get_search_terms(request)]
 
 class ConcursoViewSet(viewsets.ModelViewSet):
     queryset = Concurso.objects.all()
@@ -127,8 +138,11 @@ class ConcursoViewSet(viewsets.ModelViewSet):
                 base = base.filter(archivado=archivado == 'true')
             return base.all()
         if self.action == 'list':
-            # Applicants browse only the concursos open to new postulaciones
-            return base.filter(estado='activo')
+            # Applicants browse only the concursos receiving postulaciones now: active
+            # and inside their dates (Concurso.recibe_postulaciones). A concurso still
+            # "activo" after its closing day no longer appears.
+            ahora = timezone.now()
+            return base.filter(estado='activo', fecha_apertura__lte=ahora, fecha_cierre__gte=ahora)
         # Detail: also the concursos the applicant already applied to, whatever their
         # state now (finalizado, cancelado...), so they can still read what they submitted
         return base.filter(Q(estado='activo') | Q(id__in=Postulacion.objects.filter(usuario=user).values('concurso_id')))
@@ -173,16 +187,17 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
     # below (submit, evaluate, request corrections), never by raw create/update/delete.
     serializer_class = PostulacionSerializer
     permission_classes = [IsAuthenticated]
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter]
+    filter_backends = [DjangoFilterBackend, BusquedaConRut]
     filterset_class = PostulacionFilter  # estado, concurso, fecha_desde / fecha_hasta...
     # ?search= uses the columns promoted from the forms' JSON, never the JSON itself
-    search_fields = ['codigo_folio', 'nombre_institucion', 'rut_institucion', 'titulo_proyecto', 'usuario__email']
-    
+    search_fields = ['codigo_folio', 'nombre_institucion', '_rut_compacto', 'titulo_proyecto', 'usuario__email']
+
     def get_queryset(self):
         user = self.request.user
         # The latest email to the applicant's account address (PostulacionSerializer.correo_postulante)
         ultimo_correo = NotificacionCorreo.objects.filter(postulacion=OuterRef('pk'), es_cuenta=True).order_by('-id')
         qs = Postulacion.objects.select_related('usuario', 'concurso', 'form2a', 'form2b', 'archivado_por').annotate(
+            _rut_compacto=sin_guion('rut_institucion'),
             _correo_estado_envio=Subquery(ultimo_correo.values('estado_envio')[:1]),
             _correo_enviado_en=Subquery(ultimo_correo.values('enviado_en')[:1]),
             _correo_para_estado=Subquery(ultimo_correo.values('historial__estado_nuevo')[:1]),
@@ -220,7 +235,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
             params = request.query_params.copy()
             params.pop('estado', None)
             base = PostulacionFilter(params, queryset=self.get_queryset(), request=request).qs
-            base = filters.SearchFilter().filter_queryset(request, base, self)
+            base = BusquedaConRut().filter_queryset(request, base, self)
             response.data['conteo_estados'] = dict(base.order_by().values_list('estado').annotate(total=Count('id')))
             if params.get('archivada') == 'true':
                 # Years of the Historial (the year of the concurso), for its year selector
@@ -445,7 +460,7 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
 def _error_envio(postulacion, concurso):
     """Business rules for submitting (or re-submitting) a postulación. Returns an error message or None."""
     if postulacion is None:
-        return 'Error: Debe completar ambos formularios antes de postular.'
+        return 'Faltan los formularios: el F-2.A y el F-2.B deben estar completos antes de postular.'
     if not estados.puede_pasar(postulacion.estado, estados.ENVIADA, estados.ORIGEN_ENVIO):
         etiqueta = estados.ETIQUETAS.get(postulacion.estado, postulacion.estado)
         return f'Ya existe una postulación con estado: {etiqueta}. No se puede reenviar.'
@@ -458,10 +473,10 @@ def _error_envio(postulacion, concurso):
 
     form2a, form2b = postulacion.formulario('form2a'), postulacion.formulario('form2b')
     if form2a is None or form2b is None:
-        return 'Error: Debe completar ambos formularios antes de postular.'
+        return 'Faltan los formularios: el F-2.A y el F-2.B deben estar completos antes de postular.'
     for nombre, form_key in (('F-2.A', 'form2a'), ('F-2.B', 'form2b')):
         if not postulacion.formulario_completado(form_key):
-            return f'Debe enviar el formulario {nombre} antes de enviar la postulación.'
+            return f'Falta enviar el formulario {nombre} antes de enviar la postulación.'
     error_montos = reglas.error_coincidencia_montos(form2a.paso4_data, form2b.paso7_data)
     if error_montos:
         return error_montos

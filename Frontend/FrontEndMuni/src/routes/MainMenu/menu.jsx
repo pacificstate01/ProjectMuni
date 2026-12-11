@@ -65,10 +65,10 @@ const MainMenu = () => {
           {/* Welcome message */}
           <div className="text-center mb-8">
             <p className="text-black text-lg mb-2">
-              Bienvenido, {getDisplayName()}
+              Bienvenido(a), {getDisplayName()}
             </p>
             <p className="text-gray-600 max-w-2xl mx-auto leading-relaxed">
-              Complete sus datos personales y revise los concursos disponibles.
+              Completa tus datos personales y revisa los concursos abiertos.
             </p>
           </div>
 
@@ -92,7 +92,7 @@ const MainMenu = () => {
                   Concursos Disponibles
                 </h3>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Busque la convocatoria a la que desea postular
+                  Busca la convocatoria a la que deseas postular
                 </p>
               </div>
             </div>
@@ -112,7 +112,7 @@ const MainMenu = () => {
                 </div>
                 <h3 className="text-xl font-bold text-gray-800 mb-3">TU CUENTA</h3>
                 <p className="text-gray-600 text-sm leading-relaxed">
-                  Actualice su cuenta y contraseña de acceso
+                  Actualiza tu cuenta y tu contraseña de acceso
                 </p>
               </div>
             </div>

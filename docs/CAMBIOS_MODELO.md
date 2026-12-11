@@ -383,7 +383,7 @@ Se sincronizan en cada guardado del formulario (`subvencion/columnas.py`, desde 
 | F-2.B | paso6 | 2 | `resultados` | — |
 | F-2.B | paso7 | 7 | `presupuesto` | `^(servicios\|remuneraciones)_file_\d{1,2}$`, `^cotizacion_cat\d{1,2}_file\d{1,2}$` |
 
-Todos los pasos tienen `additionalProperties: false`. Los documentos del F-2.A paso 6 que exige `reglas.py` al enviar son: doc1–doc5, doc8, doc13 y doc14.
+Todos los pasos tienen `additionalProperties: false`. Los documentos del F-2.A paso 6 que exige `reglas.py` al enviar son: doc1–doc4, doc7, doc8 y doc14, más doc5 cuando la organización indica en el paso 5 que ha participado en programas anteriores (ver la sección Q).
 
 ---
 
@@ -757,3 +757,105 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 **Auditoría de cuentas de personal** (`users/auditoria.py`, tabla A.10).
 - Registra la creación (panel y `create_users.py`) y cada vez que se deshabilita o activa una cuenta (panel y admin de Django), en la misma transacción que el cambio.
 - Se consulta en el admin de Django (`/gestion-interna-muni/`, "Registro de cuentas de personal"), en solo lectura: no se pueden agregar, editar ni borrar filas.
+
+## P. Formularios: qué acepta cada campo y RUT con su dígito verificador
+
+**Caracteres por campo** (`utils/formHelpers.js`, aplicados mientras se escribe).
+- "1. Nombre de la Institución": letras, y números solo para «N°» (`soloNombreInstitucion`, por ejemplo "Junta de Vecinos N° 12"). El cuadro "Ej: Registro Civil" del ítem 10: solo letras (`soloLetras`).
+- Domicilios (F-2.A, pasos 1, 2 y 6): letras, números, N° y la puntuación de una dirección, apóstrofo incluido, como en "Av. O'Higgins 1234" (`soloDireccion`).
+- Texto libre de los dos formularios (objetivos, descripciones, justificaciones, detalle del presupuesto): queda todo lo que se puede escribir (¿? ¡! % $ " / &). Solo se quitan los caracteres de control invisibles que puede traer un texto pegado (`textoLibre`).
+- Antes había tres reglas para el texto libre. Dos borraban en silencio "%", "?", "/" y las comillas, y cambiaban el sentido del texto ("40%" quedaba "40").
+- Se elimina `sanitizeText`: parecía una protección contra XSS, pero la pantalla ya escapa lo que muestra (React) y la API puede llamarse sin pasar por el navegador.
+- Los largos de pantalla son los del esquema:
+  - 5.000 caracteres, con contador, en "8. Objetivos estatutarios".
+  - 255 en el nombre de la institución, el emisor del certificado y los domicilios; 254 en los correos; 150 en el nombre del representante; 100 en la comuna actual.
+  - 9 dígitos en la cantidad del presupuesto y 15 en los montos y el precio unitario.
+
+**RUT con su dígito verificador** (`components/forms/CampoRut.jsx`).
+- RUT de la institución, RUT del representante legal y cédulas de la directiva.
+- El postulante escribe el número y el dígito verificador (0-9 o K). Antes el dígito se calculaba solo: un número mal tipeado quedaba como un RUT "válido" de otra persona.
+- El campo avisa apenas el dígito no corresponde. Escribir sobre el dígito lo reemplaza, y pegar un RUT completo ("12.345.678-5") llena los dos cuadros.
+- Lo mismo en la pantalla de registro de postulantes, con su propio diseño: el mensaje cambia apenas se escribe el dígito, y la revisión de disponibilidad del RUT espera un RUT completo con su dígito correcto. El servidor ya validaba el dígito; ahora también lo escribe el postulante, y un error de tipeo ya no crea la cuenta con el RUT de otra persona.
+- Lo mismo al crear la cuenta de un funcionario (revisor o Inspector Jefe). `create_inspector` valida el dígito y guarda el RUT como el registro de postulantes ("12345678K"). También guarda el correo en minúsculas y compara correos y RUT sin distinguir mayúsculas: "Ana@muni.cl" y "ana@muni.cl" ya no pueden ser dos cuentas.
+
+**Correos.**
+- `isValidEmail` aplica la misma regla que el servidor (el `EmailValidator` de Django 5.2): una dirección como "a,b@c.cl" se detecta en el paso, y no recién al enviar.
+- El correo del representante legal (paso 2) ahora también se valida en el servidor.
+
+**Servidor** (`subvencion/reglas.py`, al enviar el F-2.A).
+- El nombre de la institución y el emisor del certificado se aceptan con los mismos caracteres que en pantalla.
+- Las cédulas de la directiva deben tener el dígito verificador correcto.
+- El correo del representante legal debe ser válido.
+
+**Subsanación.**
+- Estas reglas no existían cuando se enviaron los formularios anteriores. Un valor antiguo en un campo que el revisor no marcó no se puede cambiar, así que no puede impedir el reenvío.
+- La pantalla (`utils/subsanacion.js`) y el servidor (`subsanacion.campo_editable`) saltan las reglas nuevas en los campos bloqueados.
+- Si el revisor marca el campo, hay que corregirlo.
+
+**Historial de proyectos** (F-2.A, paso 5): el "Sitio web publicación rendición" pasa a ser opcional. No todas las organizaciones publican sus rendiciones en internet.
+
+**Guardar borrador** vuelve al menú de la postulación (`/postulacionmenu/<concurso>`), en vez de a la lista de postulaciones.
+
+## Q. Revisión general de consistencia
+
+**Documentos del F-2.A, paso 6** (`constants/documentosForm2A.js`, `reglas.py`).
+- Cada documento muestra su texto completo, según el formulario oficial. Antes se cortaba con "...".
+- Obligatorios: 1 RUT, 2 cédula, 3 domicilio, 4 certificado de vigencia (doc14), 5 Registro de la Ley 19.862 (doc4), 8 instrumento bancario (doc7) y 9 estatutos (doc8).
+- "6. Rendiciones" (doc5) es obligatorio solo si en el paso 5 la organización dice que ha participado en programas anteriores. Si responde "No", el documento queda bloqueado ("No corresponde"), igual que "7. Constancia de publicación".
+- Opcionales: 7 constancia de publicación (doc6) y 10 antecedentes varios (doc13). El 10 era obligatorio, aunque su texto dice "que la organización estime pertinentes".
+- "8. Instrumento bancario" vuelve a ser obligatorio: en junio de 2026 dejó de exigirse sin quedar marcado como opcional. Respalda la cuenta bancaria del paso 1.
+- "9. Estatutos" se exige a todas las organizaciones. El formulario oficial exime a las regidas por la Ley 19.418 (juntas de vecinos y otras organizaciones comunitarias) y a las que ya entregaron sus estatutos vigentes en una postulación anterior, pero se decidió mantenerlo simple (11-12-2026).
+- Responder "No" en el paso 5 borra los documentos 6 y 7 ya subidos, con aviso previo.
+
+**Inicio de sesión con pasaporte** (`login.jsx`). La pantalla tiene el mismo selector RUT / Pasaporte que el registro. Antes solo aceptaba números y K, y quien se registró con pasaporte no podía entrar.
+
+**Concursos fuera de plazo.**
+- La lista del postulante muestra solo los concursos que reciben postulaciones: activos y dentro de sus fechas (`Concurso.recibe_postulaciones`, nuevo campo de la API).
+- Un borrador de un concurso cerrado se puede ver, pero ya no ofrece "Continuar" ni "Enviar": el servidor lo rechazaba.
+- El panel del Inspector Jefe marca los concursos activos fuera de fecha ("plazo cerrado" o "aún no abre").
+
+**Analítica.**
+- El detalle de cada estado del gráfico usa los mismos filtros que el gráfico (`/api/analytics/postulaciones/`). Muestra el folio, la fecha de envío y la institución, y "Ver Ficha" abre la revisión.
+- Las tasas de admisibilidad son del total evaluado, como dice su tarjeta. El índice de errores cuenta las postulaciones recibidas que tuvieron al menos una subsanación, también las ya corregidas.
+- El centro del gráfico suma sus porciones.
+- Los meses del gráfico están en español ("Dic 2026").
+- CSV y Excel muestran las fechas en hora de Chile y el RUT como en pantalla. El CSV abre bien en Excel (con BOM).
+
+**RUT.** Se muestra siempre como "76.354.771-K" (`formatearRut`, `backend/rut.py`). Las búsquedas lo encuentran con o sin puntos y guion.
+
+**Folio.** El mes del folio es el de Chile: un envío el 31 de diciembre a las 22:30 tiene folio de diciembre.
+
+**F-2.A.**
+- Paso 1: la numeración ya no salta del 4 al 6. Las fechas del certificado y del decreto no pueden ser posteriores a hoy. El límite de 180 días del certificado se cuenta por días, igual que el servidor.
+- Paso 2: la comuna del representante legal se puede editar y se guarda. Antes se mostraba "Arica" con asterisco, pero no se guardaba.
+- El servidor también revisa las reglas que antes solo revisaba la pantalla:
+  - hasta 3 áreas de destino;
+  - hasta 6 meses en el programa de caja;
+  - proyectos anteriores de los últimos 3 años, con fechas del mismo año.
+
+**F-2.B.** El servidor revisa los mismos largos mínimos y límites que la pantalla: título, diagnóstico, objetivos, beneficiarios, justificación de los criterios, actividades (el término no puede ser anterior al inicio), plan de difusión y resultados. La primera sección se numera "1." como las demás, con subítems 1.1 y 1.2.
+
+**Subsanación.**
+- Como en la sección P, las reglas nuevas se saltan en los campos que el revisor no marcó.
+- La antigüedad del certificado también se salta cuando el certificado está bloqueado. Antes, un certificado válido al enviar podía vencer durante la revisión, y el postulante no podía reenviar ni corregirlo.
+
+**Mi cuenta.**
+- El nuevo correo se escribe dos veces y se valida como en el registro.
+- El segundo apellido es obligatorio.
+- En el servidor, los nombres solo aceptan letras.
+- Si algo falla, no se guarda nada a medias.
+
+**Funcionarios.**
+- El acceso de funcionarios tiene "¿Olvidó su contraseña?". El enlace del correo y la página de la nueva contraseña llevan de vuelta a `/admin`.
+- El error de inicio de sesión habla de correo, no de RUT.
+
+**Otros.**
+- Los formularios muestran el año del concurso, no el de hoy.
+- "Guardar borrador" muestra el motivo cuando el servidor rechaza el guardado (F-2.A y F-2.B).
+- La revisión se titula con el folio.
+- Los concursos tienen el campo "Fondo" (opcional) en crear y editar. Se muestra a los postulantes.
+- Tono: el portal del postulante tutea; los formularios y las pantallas de funcionarios usan "usted". Los mensajes compartidos usan un tono neutro ("Se puede volver a intentar en…").
+- Se elimina `DocumentoAdjuntoSerializer`, que no se usaba y tenía otras reglas de archivos (5 MB, Word).
+- El relleno de prueba (`__fillF2A` / `__fillF2B`, solo en desarrollo) usa datos que el servidor acepta.
+- Las reglas de contraseña salen de una sola lista (`REQUISITOS_PASSWORD`).
+

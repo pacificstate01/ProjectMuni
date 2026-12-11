@@ -246,7 +246,8 @@ class Postulacion(models.Model):
         Generates a unique folio code for a postulación.
         Format: {TYPE_PREFIX}{YY}{MM}{NNN}, e.g. PO2612001
         - PO = Ordinario, PE = Extraordinario
-        - YY, MM = year and month of the submission
+        - YY, MM = year and month of the submission, in Chile's time (an envío
+          on 31 December at 22:30 is a December folio, not January's)
         - NNN = sequential number per type + year + month, at least 3 digits
           (it grows to 4+ digits after 999)
 
@@ -256,7 +257,7 @@ class Postulacion(models.Model):
         select_for_update() locks matching rows to prevent concurrent
         submissions from generating duplicate folio codes.
         """
-        now = timezone.now()
+        now = timezone.localtime()
         year_suffix = now.strftime('%y')  # e.g. '26'
         month_suffix = now.strftime('%m') # e.g. '03'
         

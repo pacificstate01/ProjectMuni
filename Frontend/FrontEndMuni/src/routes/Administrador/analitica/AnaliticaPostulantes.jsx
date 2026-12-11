@@ -79,7 +79,7 @@ const AnaliticaPostulantes = ({ params }) => {
         </Panel>
       </div>
 
-      <Panel titulo="Detalle por postulante" subtitulo="Postulantes con al menos una postulación enviada. Haz clic en una columna para ordenar por ella.">
+      <Panel titulo="Detalle por postulante" subtitulo="Postulantes con al menos una postulación enviada. Haga clic en una columna para ordenar por ella.">
         {filas.length === 0 ? (
           <p className="text-gray-400 text-sm text-center py-8">Sin datos con los filtros aplicados</p>
         ) : (

@@ -19,6 +19,22 @@ PASO7_2B_OK = {
         {'detalle': 'Resmas', 'cantidad': '10', 'precioUnitario': '5000', 'valorTotal': '50000'}]}],
     'incluyeServiciosHonorarios': False,
 }
+# F-2.B steps 1-6 as the screens accept them (the lengths of Formulario2B1..6.jsx)
+PASOS_2B_OK = {
+    'paso1_data': {'titulo': 'Proyecto de prueba', 'pregunta1': 'a' * 30, 'pregunta2': 'b' * 30,
+                   'pregunta3': 'c' * 30, 'pregunta4': 'd' * 30},
+    'paso2_data': {'objetivoGeneral': 'Objetivo general del proyecto', 'objetivosEspecificos': ['Objetivo específico uno']},
+    'paso3_data': {'numeroBeneficiariosDirectos': '40', 'caracteristicasBeneficiariosDirectos': 'x' * 30,
+                   'numeroBeneficiariosIndirectos': '120', 'caracteristicasBeneficiariosIndirectos': 'y' * 30},
+    'paso4_data': {'criteriosSeleccionados': ['genero'], 'accionGenero': 'Acción de género del proyecto'},
+    'paso5_data': {'actividades': [{'actividad': 'Taller inicial', 'fechaInicio': '2026-11',
+                                    'fechaTermino': '2026-12', 'responsable': 'Directiva'}],
+                   'planDifusion': {'registroFotografico': 'Fotos de cada taller y del cierre',
+                                    'mediosDifusion': 'Redes sociales de la junta de vecinos',
+                                    'hitoComunicacional': 'Ceremonia de cierre con los vecinos'}},
+    'paso6_data': {'resultados': [{'resultado': 'Resultado esperado', 'nivelExito': '80',
+                                   'mediosVerificacion': 'Lista de asistencia'}]},
+}
 
 
 def crear_postulacion(usuario, concurso, estado=estados.BORRADOR, completados=True, form2a=None, form2b=None, **campos):
@@ -80,8 +96,8 @@ class PostulacionFolioTestCase(TestCase):
             codigo_folio=folio1
         )
         
-        # Determine expected prefix
-        now = timezone.now()
+        # Determine expected prefix (the month in Chile's time, like generate_folio)
+        now = timezone.localtime()
         year_suffix = now.strftime('%y')
         month_suffix = now.strftime('%m')
         expected_prefix = f"PO{year_suffix}{month_suffix}"
@@ -117,8 +133,8 @@ class PostulacionFolioTestCase(TestCase):
             codigo_folio=folio1
         )
         
-        # Determine expected prefix
-        now = timezone.now()
+        # Determine expected prefix (the month in Chile's time, like generate_folio)
+        now = timezone.localtime()
         year_suffix = now.strftime('%y')
         month_suffix = now.strftime('%m')
         expected_prefix = f"PE{year_suffix}{month_suffix}"
@@ -240,6 +256,18 @@ class SubsanacionPorCampoTestCase(TestCase):
         self.assertEqual(self.form2a.paso2_data['rut_dv'], '5')
         self.assertEqual(self.form2a.paso2_data['nombre'], 'Juan Pérez')  # not observed: kept
 
+    def test_campo_editable_solo_los_campos_marcados(self):
+        from subvencion.subsanacion import campo_editable
+        self.assertTrue(campo_editable(self.postulacion, 'form2a')('paso1', 'institucion'))  # not in subsanación yet
+        self.assertTrue(campo_editable(None, 'form2a')('paso1', 'institucion'))  # no postulación yet
+        self._solicitar({'form2a': {'paso2': {'rut': 'DV no coincide'}}})
+        self.postulacion.refresh_from_db()
+        editable = campo_editable(self.postulacion, 'form2a')
+        self.assertTrue(editable('paso2', 'rut'))
+        self.assertTrue(editable('paso2', 'rut_dv'))  # companion key
+        self.assertFalse(editable('paso2', 'correo'))
+        self.assertFalse(editable('paso1', 'institucion'))
+
     def test_formulario_expone_campos_observados_al_postulante(self):
         self._solicitar({'form2a': {'paso2': {'rut': 'DV no coincide'}}})
 
@@ -298,6 +326,54 @@ class SubsanacionDeAmbosFormulariosTestCase(TestCase):
                 self.assertEqual(response.status_code, 200, response.content)
                 p.refresh_from_db()
                 self.assertEqual(p.estado, estados.ENVIADA)
+
+
+class ReglasNuevasEnSubsanacionTestCase(TestCase):
+    """
+    A form sent before a rule existed (here, a "#" and a comma in the institution
+    name) can still be corrected: the rule only looks at the fields the applicant
+    can change, so a value kept locked never blocks resending.
+    """
+
+    def _postulacion_en_subsanacion(self, n, paso, campo):
+        from backend.maquina_estados import cambiar_estado
+        inspector = User.objects.create_user(username=f'insp{n}', email=f'i{n}@example.com', password='x', rut=f'3{n}',
+                                             is_inspector=True)
+        vecino = User.objects.create_user(username=f'v{n}', email=f'v{n}@example.com', password='x', rut=f'9{n}')
+        concurso = Concurso.objects.create(
+            nombre='C', descripcion='d', estado='activo', fecha_apertura=timezone.now(),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=10),
+        )
+        antiguo = {
+            **FORM2A_COMPLETO,
+            'paso1_data': {**FORM2A_COMPLETO['paso1_data'], 'institucion': 'Club Deportivo, Social y Cultural #1'},
+            'paso6_data': {'no_residente': False, **{f'doc{i}': f'uploads/{i}.pdf' for i in range(1, 15)}},
+        }
+        p, form2a, _ = crear_postulacion(vecino, concurso, estado=estados.EN_REVISION, form2a=antiguo, form2b=FORM2B_COMPLETO)
+        cambiar_estado(p, estados.REQUIERE_SUBSANACION, inspector, motivo='x', desbloquear=('form2a',),
+                       observaciones={'form2a': {paso: {campo: {
+                           'motivo': 'm', 'valor_anterior': {campo: antiguo[f'{paso}_data'][campo]}}}}})
+        from rest_framework.test import APIClient
+        client = APIClient()
+        client.force_authenticate(vecino)
+        url = f'/api/subvencion/form2a/{form2a.id}/'
+        datos = {k: v for k, v in client.get(url).data.items() if k.endswith('_data')}
+        return client, url, datos
+
+    def test_el_nombre_bloqueado_con_caracteres_antiguos_no_impide_reenviar(self):
+        client, url, datos = self._postulacion_en_subsanacion(1, 'paso2', 'nombre')
+        datos['paso2_data'] = {**datos['paso2_data'], 'nombre': 'Ana Corregida'}
+        response = client.patch(url, {'estado': estados.ENVIADA, **datos}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+
+    def test_si_el_revisor_marca_el_nombre_hay_que_corregirlo(self):
+        client, url, datos = self._postulacion_en_subsanacion(2, 'paso1', 'institucion')
+        response = client.patch(url, {'estado': estados.ENVIADA, **datos}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('nombre de la institución', str(response.data['detail']))
+        datos['paso1_data'] = {**datos['paso1_data'], 'institucion': 'Club Deportivo Social y Cultural N° 1'}
+        response = client.patch(url, {'estado': estados.ENVIADA, **datos}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
 
 
 class SeguridadPermisosTestCase(TestCase):
@@ -801,16 +877,7 @@ class ReglasDeNegocioTestCase(TestCase):
         from subvencion.models import Form2BSubmission
         Form2BSubmission.objects.filter(postulacion__usuario=self.vecino).delete()
         self._ajustar(form2b_completado=False)
-        pasos = {
-            'paso1_data': {'titulo': 'Proyecto', 'pregunta1': 'a', 'pregunta2': 'b', 'pregunta3': 'c', 'pregunta4': 'd'},
-            'paso2_data': {'objetivoGeneral': 'General', 'objetivosEspecificos': ['Uno']},
-            'paso3_data': {'numeroBeneficiariosDirectos': '4', 'caracteristicasBeneficiariosDirectos': 'x',
-                           'numeroBeneficiariosIndirectos': '1', 'caracteristicasBeneficiariosIndirectos': 'y'},
-            'paso4_data': {'criteriosSeleccionados': ['genero']},
-            'paso5_data': {'actividades': [{'actividad': 'T', 'fechaInicio': '2026-11', 'fechaTermino': '2026-12', 'responsable': 'D'}]},
-            'paso6_data': {'resultados': [{'resultado': 'R', 'nivelExito': '80', 'mediosVerificacion': 'L'}]},
-            'paso7_data': paso7,
-        }
+        pasos = {**PASOS_2B_OK, 'paso7_data': paso7}
         self.client.force_authenticate(self.vecino)
         return self.client.post('/api/subvencion/form2b/', {
             'concurso': self.concurso.id, 'estado': estados.ENVIADA, **{k: json.dumps(v) for k, v in pasos.items()},
@@ -1111,19 +1178,29 @@ def _directiva(telefono='11111111'):
         ('Secretario', 'Caro', '9.876.543-3'))]
 
 
+def _proyecto_anterior(anio=None, **cambios):
+    """A whole row of F-2.A paso 5 (an earlier project), of this year unless `anio` says otherwise."""
+    from django.utils import timezone
+    anio = anio or timezone.localdate().year
+    return {'year': str(anio), 'project': 'Taller de verano', 'financing': 'Subvención I.M.A.', 'amount': '500000',
+            'delivery_date': f'{anio}-01-15', 'submission_date': f'{anio}-03-20', 'website': '', **cambios}
+
+
 class ReglasForm2ATestCase(TestCase):
     def _datos(self, **cambios):
-        from datetime import date
+        from django.utils import timezone
         datos = {
             'paso1_data': {'rut': '76.354.771-K', 'correo': 'a@b.cl', 'correo_confirmacion': 'a@b.cl',
-                           'certificado_fecha': date.today().isoformat(), 'directiva': _directiva()},
+                           'certificado_fecha': timezone.localdate().isoformat(), 'directiva': _directiva()},
             'paso2_data': {'rut': '12.345.678-5', 'correo': 'r@b.cl', 'correo_confirmacion': 'r@b.cl',
-                           'documento_representacion': 'uploads/x.pdf'},
+                           'comuna': 'Arica', 'documento_representacion': 'uploads/x.pdf'},
             'paso4_data': {'monto_total': '1.000.000', 'programa_caja': {'enero': '600.000', 'febrero': '400.000'}},
-            'paso6_data': {f'doc{n}': 'uploads/x.pdf' for n in (1, 2, 3, 4, 5, 8, 13, 14)},
+            'paso5_data': {'haParticipado': True, 'historial_proyectos': [_proyecto_anterior()]},
+            # Every document the rules ask for (doc5 because paso 5 says it took part before)
+            'paso6_data': {f'doc{n}': 'uploads/x.pdf' for n in (1, 2, 3, 4, 5, 7, 8, 14)},
         }
         for paso, valores in cambios.items():
-            datos[paso] = {**datos[paso], **valores}
+            datos[paso] = {**datos.get(paso, {}), **valores}
         return datos
 
     def test_datos_validos(self):
@@ -1137,7 +1214,7 @@ class ReglasForm2ATestCase(TestCase):
             ({'paso1_data': {'certificado_fecha': '2020-01-01'}}, 'certificado'),
             ({'paso2_data': {'correo_confirmacion': 'otro@b.cl'}}, 'Paso 2: los correos'),
             ({'paso4_data': {'monto_total': '900.000'}}, 'programa de caja'),
-            ({'paso6_data': {'doc13': ''}}, 'doc13'),
+            ({'paso6_data': {'doc7': ''}}, 'doc7'),
             ({'paso1_data': {'telefono': '+5 1234'}}, 'teléfono de la institución'),
             ({'paso1_data': {'directiva': [{'telefono': '12345'}]}}, 'teléfono de la directiva'),
             ({'paso2_data': {'telefono': '+56 58 220 1234'}}, 'teléfono del representante'),  # landlines: no
@@ -1196,12 +1273,368 @@ class ReglasForm2ATestCase(TestCase):
         sin_nombre[1]['nombre'] = ' '
         self.assertIn('falta: Tesorero', ' '.join(errores_form2a(self._datos(paso1_data={'directiva': sin_nombre}))))
         # More members besides the three are fine
-        con_vocal = _directiva() + [{'cargo': 'Vocal', 'nombre': 'Dani', 'cedula': '8.765.432-1'}]
+        con_vocal = _directiva() + [{'cargo': 'Vocal', 'nombre': 'Dani', 'cedula': '8.765.432-K'}]
         self.assertEqual(errores_form2a(self._datos(paso1_data={'directiva': con_vocal})), [])
+
+    def test_cedulas_de_la_directiva_con_su_digito_verificador(self):
+        from subvencion.reglas import errores_form2a
+        directiva = _directiva()
+        directiva[1]['cedula'] = '12.345.678-4'  # the right digit is 5
+        errores = ' '.join(errores_form2a(self._datos(paso1_data={'directiva': directiva})))
+        self.assertIn('cédula de la directiva no es válida', errores)
+        self.assertIn('(Tesorero)', errores)
+
+    def test_caracteres_del_nombre_de_la_institucion_y_del_emisor_del_certificado(self):
+        from subvencion.reglas import errores_form2a
+        for nombre in ('Club Deportivo Los Andes', 'Junta de Vecinos N° 12', "Agrupación O'Higgins Nº 3"):
+            self.assertEqual(errores_form2a(self._datos(paso1_data={'institucion': nombre})), [], nombre)
+        for nombre in ('Club #1', 'Club Deportivo, Social y Cultural', '12', 'Club @Arica'):
+            errores = ' '.join(errores_form2a(self._datos(paso1_data={'institucion': nombre})))
+            self.assertIn('nombre de la institución solo puede tener letras', errores, nombre)
+        for emisor in ('Registro Civil', 'Registro Civil e Identificación', 'Municipalidad de Arica'):
+            self.assertEqual(errores_form2a(self._datos(paso1_data={'certificado_institucion': emisor})), [], emisor)
+        for emisor in ('Registro Civil 2', 'Municipalidad (Arica)'):
+            errores = ' '.join(errores_form2a(self._datos(paso1_data={'certificado_institucion': emisor})))
+            self.assertIn('emitió el certificado de vigencia solo puede tener letras', errores, emisor)
+
+    def test_correo_del_representante_legal(self):
+        from subvencion.reglas import errores_form2a
+        for correo in ('a,b@c.cl', 'sin-arroba.cl', 'a@b.c1', 'ñandu@correo.cl'):
+            datos = self._datos(paso2_data={'correo': correo, 'correo_confirmacion': correo})
+            self.assertIn('correo electrónico del representante legal', ' '.join(errores_form2a(datos)), correo)
+
+    def test_las_reglas_nuevas_saltan_los_campos_que_no_se_pueden_cambiar(self):
+        from subvencion.reglas import errores_form2a
+        datos = self._datos(
+            paso1_data={'institucion': 'Club #1', 'certificado_institucion': 'Registro Civil 2',
+                        'directiva': [{**m, 'cedula': '12.345.678-4'} for m in _directiva()]},
+            paso2_data={'correo': 'a,b@c.cl', 'correo_confirmacion': 'a,b@c.cl'})
+        self.assertEqual(len(errores_form2a(datos)), 4)
+        # In a subsanación where only the phones were flagged, none of them can be fixed
+        self.assertEqual(errores_form2a(datos, editable=lambda paso, campo: campo == 'telefono'), [])
+        solo_institucion = errores_form2a(datos, editable=lambda paso, campo: (paso, campo) == ('paso1', 'institucion'))
+        self.assertEqual(len(solo_institucion), 1)
+        self.assertIn('nombre de la institución', solo_institucion[0])
 
     def test_documento_subido_en_la_misma_peticion_cuenta(self):
         from subvencion.reglas import errores_form2a
         self.assertEqual(errores_form2a(self._datos(paso6_data={'doc1': ''}), archivos_nuevos={'doc1'}), [])
+
+    def test_documentos_del_paso_6(self):
+        from subvencion.reglas import errores_form2a
+
+        def errores(**cambios):
+            return ' '.join(errores_form2a(self._datos(**cambios)))
+        # 8. Documento bancario: required again; 7. Constancia and 10. Antecedentes varios: optional
+        self.assertIn('doc7', errores(paso6_data={'doc7': ''}))
+        self.assertEqual(errores(paso6_data={'doc6': '', 'doc13': ''}), '')
+        # 6. Rendiciones: only when the organization took part in earlier programs
+        self.assertIn('doc5', errores(paso6_data={'doc5': ''}))
+        self.assertEqual(errores(paso5_data={'haParticipado': False, 'historial_proyectos': []},
+                                 paso6_data={'doc5': ''}), '')
+        # A subsanación that keeps paso 6 locked can't add the documents asked for later...
+        datos = self._datos(paso6_data={'doc5': '', 'doc7': ''})
+        self.assertEqual(errores_form2a(datos, editable=lambda paso, campo: paso != 'paso6'), [])
+        # ...but the ones asked for from the start are still checked
+        datos = self._datos(paso6_data={'doc1': ''})
+        self.assertIn('doc1', ' '.join(errores_form2a(datos, editable=lambda paso, campo: paso != 'paso6')))
+
+    def test_comuna_del_representante_legal(self):
+        from subvencion.reglas import errores_form2a
+        for comuna in ('Arica', 'Camarones', 'San Pedro de Atacama', "O'Higgins"):
+            self.assertEqual(errores_form2a(self._datos(paso2_data={'comuna': comuna})), [], comuna)
+        self.assertIn('falta la comuna', ' '.join(errores_form2a(self._datos(paso2_data={'comuna': ' '}))))
+        for comuna in ('Arica 2', 'Arica, Chile'):
+            errores = ' '.join(errores_form2a(self._datos(paso2_data={'comuna': comuna})))
+            self.assertIn('comuna del representante legal solo puede tener letras', errores, comuna)
+        # Forms sent before the comuna was saved: a subsanación that keeps it locked doesn't ask for it
+        sin_comuna = self._datos(paso2_data={'comuna': ''})
+        self.assertEqual(errores_form2a(sin_comuna, editable=lambda paso, campo: campo != 'comuna'), [])
+
+    def test_fechas_del_certificado_y_del_decreto(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from subvencion.reglas import errores_form2a
+        hoy = timezone.localdate()
+
+        def errores(**paso1):
+            return ' '.join(errores_form2a(self._datos(paso1_data=paso1)))
+        self.assertEqual(errores(certificado_fecha=(hoy - timedelta(days=180)).isoformat()), '')  # the last day
+        self.assertIn('más de 180 días', errores(certificado_fecha=(hoy - timedelta(days=181)).isoformat()))
+        self.assertIn('certificado de vigencia no puede ser posterior a hoy',
+                      errores(certificado_fecha=(hoy + timedelta(days=1)).isoformat()))
+        self.assertEqual(errores(fecha_decreto=hoy.isoformat()), '')
+        self.assertIn('decreto o resolución no puede ser posterior a hoy',
+                      errores(fecha_decreto=(hoy + timedelta(days=1)).isoformat()))
+        manana = self._datos(paso1_data={'fecha_decreto': (hoy + timedelta(days=1)).isoformat()})
+        self.assertEqual(errores_form2a(manana, editable=lambda paso, campo: campo != 'fecha_decreto'), [])
+        # Sent when it was valid, flagged nothing about it: aging during the review doesn't block the re-envío
+        viejo = self._datos(paso1_data={'certificado_fecha': (hoy - timedelta(days=200)).isoformat()})
+        self.assertEqual(errores_form2a(viejo, editable=lambda paso, campo: campo != 'certificado_fecha'), [])
+
+    def test_areas_de_destino_y_meses_del_programa_de_caja(self):
+        from subvencion.reglas import errores_form2a
+        areas = ['Educación y Cultura', 'Turismo, deporte y recreación',
+                 'Promoción de la igualdad entre hombres y mujeres.', 'Salud pública y protección del medio ambiente']
+        self.assertEqual(errores_form2a(self._datos(paso3_data={'areas_destino': areas[:3]})), [])
+        self.assertIn('como máximo 3 áreas', ' '.join(errores_form2a(self._datos(paso3_data={'areas_destino': areas}))))
+        meses = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio')
+        seis = {'monto_total': '600.000', 'programa_caja': {m: '100.000' for m in meses[:6]}}
+        self.assertEqual(errores_form2a(self._datos(paso4_data=seis)), [])
+        siete = {'monto_total': '700.000', 'programa_caja': {m: '100.000' for m in meses}}
+        self.assertIn('6 meses como máximo', ' '.join(errores_form2a(self._datos(paso4_data=siete))))
+
+    def test_historial_de_proyectos_anteriores(self):
+        from django.utils import timezone
+        from subvencion.reglas import errores_form2a
+        anio = timezone.localdate().year
+
+        def errores(**paso5):
+            return ' '.join(errores_form2a(self._datos(paso5_data=paso5)))
+        self.assertIn('indique si la organización ha participado', errores(haParticipado=None))
+        self.assertEqual(errores(haParticipado=False, historial_proyectos=[]), '')
+        self.assertIn('complete al menos un proyecto', errores(historial_proyectos=[]))
+        # The website is optional; the rest of the row is not
+        self.assertEqual(errores(historial_proyectos=[_proyecto_anterior(website='')]), '')
+        self.assertIn('complete todos los datos del proyecto 2',
+                      errores(historial_proyectos=[_proyecto_anterior(), _proyecto_anterior(amount='')]))
+        self.assertEqual(errores(historial_proyectos=[_proyecto_anterior(anio - 2)]), '')
+        self.assertIn('últimos 3 años', errores(historial_proyectos=[_proyecto_anterior(anio - 3)]))
+        self.assertIn('últimos 3 años', errores(historial_proyectos=[_proyecto_anterior(anio + 1)]))
+        self.assertIn(f'deben ser del año {anio}',
+                      errores(historial_proyectos=[_proyecto_anterior(delivery_date=f'{anio - 1}-12-01')]))
+        self.assertIn('rendición no puede ser anterior a la entrega', errores(historial_proyectos=[
+            _proyecto_anterior(delivery_date=f'{anio}-05-01', submission_date=f'{anio}-04-01')]))
+        viejo = self._datos(paso5_data={'historial_proyectos': [_proyecto_anterior(anio - 5)]})
+        self.assertEqual(errores_form2a(viejo, editable=lambda paso, campo: paso != 'paso5'), [])
+
+
+class ReglasForm2BTestCase(TestCase):
+    """The lengths and limits of the F-2.B screens, now also on the server."""
+
+    def _datos(self, **cambios):
+        import copy
+        datos = copy.deepcopy({**PASOS_2B_OK, 'paso7_data': PASO7_2B_OK})
+        for paso, valores in cambios.items():
+            datos[paso] = {**datos[paso], **valores}
+        return datos
+
+    def test_datos_validos(self):
+        from subvencion.reglas import errores_form2b
+        self.assertEqual(errores_form2b(self._datos(), PASO4_2A_OK), [])
+
+    def test_reglas(self):
+        from subvencion.reglas import errores_form2b
+        actividad = PASOS_2B_OK['paso5_data']['actividades'][0]
+        resultado = PASOS_2B_OK['paso6_data']['resultados'][0]
+        casos = [
+            ({'paso1_data': {'titulo': 'Corto'}}, 'Paso 1: el título'),
+            ({'paso1_data': {'pregunta3': 'Muy breve'}}, '(pregunta 3)'),
+            ({'paso2_data': {'objetivoGeneral': 'Breve'}}, 'objetivo general'),
+            ({'paso2_data': {'objetivosEspecificos': ['Objetivo específico uno', 'Corto']}}, 'objetivo específico'),
+            ({'paso3_data': {'numeroBeneficiariosDirectos': '100001'}}, 'beneficiarios directos debe ser'),
+            ({'paso3_data': {'numeroBeneficiariosIndirectos': '1.000'}}, 'beneficiarios indirectos debe ser'),
+            ({'paso3_data': {'caracteristicasBeneficiariosDirectos': 'Vecinos'}}, 'características de los beneficiarios directos'),
+            ({'paso4_data': {'criteriosSeleccionados': ['genero', 'inclusion']}}, 'criterio de inclusión'),
+            ({'paso4_data': {'accionGenero': 'Corta'}}, 'enfoque de género'),
+            ({'paso5_data': {'actividades': [{**actividad, 'fechaTermino': '2026-10'}]}}, 'el término no puede ser anterior'),
+            ({'paso5_data': {'actividades': [{**actividad, 'fechaInicio': '2026-13'}]}}, 'complete la actividad 1'),
+            ({'paso5_data': {'actividades': [{**actividad, 'responsable': 'Yo'}]}}, 'complete la actividad 1'),
+            ({'paso5_data': {'planDifusion': {'registroFotografico': 'Fotos', 'mediosDifusion': 'x' * 20,
+                                              'hitoComunicacional': 'x' * 20}}}, 'registro fotográfico'),
+            ({'paso6_data': {'resultados': [{**resultado, 'mediosVerificacion': 'Lista'}]}}, 'complete el resultado 1'),
+            ({'paso6_data': {'resultados': [{**resultado, 'nivelExito': ''}]}}, 'complete el resultado 1'),
+            ({'paso1_data': {'informacionRelevante': 'x' * 1501}}, 'información relevante'),
+            ({'paso2_data': {'objetivosEspecificos': ['  ']}}, 'falta al menos un objetivo específico'),
+            ({'paso5_data': {'actividades': [{'actividad': '', 'fechaInicio': '', 'fechaTermino': '', 'responsable': ''}]}},
+             'al menos una actividad'),
+            ({'paso5_data': {'actividades': [{**actividad, 'antecedente': 'x' * 201}]}}, 'antecedentes de la actividad 1'),
+            ({'paso6_data': {'resultados': [{'resultado': '', 'nivelExito': '', 'mediosVerificacion': ''}]}},
+             'al menos un resultado'),
+        ]
+        for cambios, esperado in casos:
+            with self.subTest(cambios=cambios):
+                self.assertIn(esperado, ' '.join(errores_form2b(self._datos(**cambios), PASO4_2A_OK)))
+
+    def test_filas_vacias_no_cuentan(self):
+        from subvencion.reglas import errores_form2b
+        vacia = {'actividad': '', 'fechaInicio': '', 'fechaTermino': '', 'responsable': '', 'antecedente': ''}
+        datos = self._datos(paso5_data={'actividades': [*PASOS_2B_OK['paso5_data']['actividades'], vacia]},
+                            paso2_data={'objetivosEspecificos': ['Objetivo específico uno', '  ']})
+        self.assertEqual(errores_form2b(datos, PASO4_2A_OK), [])
+
+    def test_las_reglas_nuevas_saltan_los_campos_que_no_se_pueden_cambiar(self):
+        from subvencion.reglas import errores_form2b
+        datos = self._datos(paso1_data={'titulo': 'Corto'}, paso3_data={'caracteristicasBeneficiariosDirectos': 'Vecinos'})
+        self.assertEqual(len(errores_form2b(datos, PASO4_2A_OK)), 2)
+        self.assertEqual(errores_form2b(datos, PASO4_2A_OK, editable=lambda paso, campo: paso == 'paso7'), [])
+        # The amounts must still match: that rule is older than the forms already sent
+        distinto = self._datos(paso7_data={'presupuesto': []})
+        self.assertIn('debe coincidir', ' '.join(errores_form2b(distinto, PASO4_2A_OK, editable=lambda p, c: False)))
+
+
+class RutTestCase(TestCase):
+    def test_formatear_rut(self):
+        from backend.rut import formatear_rut
+        for valor in ('76354771-K', '76354771k', '76.354.771-K', ' 76354771-k '):
+            self.assertEqual(formatear_rut(valor), '76.354.771-K', valor)
+        self.assertEqual(formatear_rut('1234567-8'), '1.234.567-8')
+        self.assertEqual(formatear_rut('12345678'), '1.234.567-8')  # rut_completo: number and digit together
+        for otro in ('', None, 'AB123456', '12-3'):
+            self.assertEqual(formatear_rut(otro), str(otro or ''), otro)
+
+    def test_rut_compacto(self):
+        from backend.rut import rut_compacto
+        for termino, esperado in (('76.354.771-k', '76354771K'), ('76354771-K', '76354771K'), ('76.354', '76354'),
+                                  ('763547', '763547')):
+            self.assertEqual(rut_compacto(termino), esperado, termino)
+        for otro in ('Club', 'ana@correo.cl', 'PO2612001', '-', ''):
+            self.assertIsNone(rut_compacto(otro), otro)
+
+
+class ListaDeConcursosYBusquedasTestCase(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        ahora = timezone.now()
+        dia = timezone.timedelta(days=1)
+        self.abierto = Concurso.objects.create(nombre='Abierto', descripcion='d', estado='activo',
+                                               fecha_apertura=ahora - dia, fecha_cierre=ahora + dia)
+        self.proximo = Concurso.objects.create(nombre='Próximo', descripcion='d', estado='activo',
+                                               fecha_apertura=ahora + dia, fecha_cierre=ahora + 2 * dia)
+        self.vencido = Concurso.objects.create(nombre='Vencido', descripcion='d', estado='activo',
+                                               fecha_apertura=ahora - 3 * dia, fecha_cierre=ahora - dia)
+        self.vecino = User.objects.create_user(username='vecino', email='vecino@example.com', password='x')
+        self.inspector = User.objects.create_user(username='insp', email='insp@example.com', password='x',
+                                                  is_inspector=True)
+        self.client = APIClient()
+
+    def _lista(self):
+        data = self.client.get('/api/concursos/').data
+        return data.get('results', data)
+
+    def test_el_postulante_solo_ve_los_concursos_que_reciben_postulaciones(self):
+        self.client.force_authenticate(self.vecino)
+        concursos = self._lista()
+        self.assertEqual([c['nombre'] for c in concursos], ['Abierto'])
+        self.assertTrue(concursos[0]['recibe_postulaciones'])
+        # The staff sees all of them, and which ones receive postulaciones now
+        self.client.force_authenticate(self.inspector)
+        recibe = {c['nombre']: c['recibe_postulaciones'] for c in self._lista()}
+        self.assertEqual(recibe, {'Abierto': True, 'Próximo': False, 'Vencido': False})
+
+    def test_editar_solo_el_cierre_antes_de_la_apertura_da_un_mensaje(self):
+        self.client.force_authenticate(self.inspector)
+        cierre = (self.abierto.fecha_apertura - timezone.timedelta(hours=1)).isoformat()
+        response = self.client.patch(f'/api/concursos/{self.abierto.id}/', {'fecha_cierre': cierre}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('posterior a la fecha de apertura', str(response.data))
+
+    def test_busqueda_por_rut_con_puntos_o_sin_guion(self):
+        p, _, _ = crear_postulacion(self.vecino, self.abierto, estado=estados.ENVIADA, rut_institucion='76354771-K')
+        self.client.force_authenticate(self.inspector)
+        for termino in ('76.354.771-K', '76354771k', '76354771-K', '76.354', '763547'):
+            data = self.client.get('/api/postulaciones/', {'search': termino}).data
+            self.assertEqual([x['id'] for x in data['results']], [p.id], termino)
+            self.assertEqual(sum(data['conteo_estados'].values()), 1, termino)  # the cards count the same
+
+    def test_busqueda_de_postulantes_por_rut_con_puntos(self):
+        self.inspector.can_create_admins = True
+        self.inspector.save()
+        User.objects.create_user(username='ana', email='ana@example.com', password='x', rut_completo='123456785')
+        self.client.force_authenticate(self.inspector)
+        for termino in ('12.345.678-5', '12345678-5', '12.345'):
+            data = self.client.get('/api/postulantes/', {'search': termino}).data
+            self.assertEqual([f['email'] for f in data['results']], ['ana@example.com'], termino)
+            self.assertEqual(data['results'][0]['identificacion'], '12.345.678-5')
+
+
+class FolioYAnaliticaTestCase(TestCase):
+    def setUp(self):
+        from rest_framework.test import APIClient
+        self.concurso = Concurso.objects.create(
+            nombre='Fondo', descripcion='d', estado='activo', fecha_apertura=timezone.now() - timezone.timedelta(days=1),
+            fecha_cierre=timezone.now() + timezone.timedelta(days=30))
+        self.vecino = User.objects.create_user(username='vecino', email='vecino@example.com', password='x',
+                                               primer_nombre='Ana', primer_apellido='Soto')
+        self.jefe = User.objects.create_user(username='jefe', email='jefe@example.com', password='x',
+                                             is_inspector=True, can_create_admins=True)
+        self.client = APIClient()
+        self.client.force_authenticate(self.jefe)
+
+    def test_el_folio_usa_el_mes_de_chile(self):
+        from datetime import datetime, timezone as dt_timezone
+        from unittest import mock
+        from django.db import transaction
+        # 31 December 2026 at 22:30 in Chile is already 1 January 2027 in UTC
+        with mock.patch('django.utils.timezone.now', return_value=datetime(2027, 1, 1, 1, 30, tzinfo=dt_timezone.utc)):
+            with transaction.atomic():
+                self.assertEqual(Postulacion.generate_folio(self.concurso), 'PO2612001')
+
+    def test_meses_en_espanol_y_exportacion_con_la_hora_de_chile(self):
+        import csv, io
+        from datetime import datetime
+        from openpyxl import load_workbook
+        envio = datetime(2026, 12, 9, 15, 54, tzinfo=timezone.get_current_timezone())
+        p, _, _ = crear_postulacion(self.vecino, self.concurso, estado=estados.ENVIADA, fecha_envio=envio,
+                                    rut_institucion='76354771-K', nombre_institucion='Club Arica')
+        with mock_ahora(datetime(2026, 12, 20, 12, 0, tzinfo=timezone.get_current_timezone())):
+            meses = self.client.get('/api/analytics/timeline/').data
+        self.assertEqual([m['month_label'] for m in meses], ['Dic 2026'])
+
+        texto = self.client.get('/api/analytics/export/csv/').content.decode('utf-8')
+        self.assertTrue(texto.startswith('\ufeff'))  # Excel reads it as UTF-8
+        fila = next(csv.DictReader(io.StringIO(texto.lstrip('\ufeff'))))
+        self.assertEqual((fila['Fecha Envío'], fila['RUT Institución'], fila['Usuario Nombre']),
+                         ('09-12-2026 15:54', '76.354.771-K', 'Ana Soto'))
+
+        hoja = load_workbook(io.BytesIO(self.client.get('/api/analytics/export/excel/').content)).active
+        encabezados = [c.value for c in hoja[1]]
+        celda = hoja.cell(row=2, column=encabezados.index('Fecha Envío') + 1)
+        self.assertEqual(celda.value, datetime(2026, 12, 9, 15, 54))
+        self.assertEqual(celda.number_format, 'dd-mm-yyyy hh:mm')
+        self.assertEqual(hoja.cell(row=2, column=encabezados.index('Tipo Concurso') + 1).value, 'Ordinario')
+        self.assertEqual(p.codigo_folio, hoja.cell(row=2, column=encabezados.index('Folio') + 1).value)
+
+    def test_las_tasas_son_del_total_evaluado_y_el_indice_de_errores_cuenta_el_historial(self):
+        from backend.maquina_estados import usuario_sistema
+        for n, estado in enumerate((estados.ADMISIBLE, estados.ADMISIBLE, estados.ADMISIBLE, estados.NO_ADMISIBLE,
+                                    estados.BORRADOR, estados.BORRADOR, estados.ENVIADA)):
+            vecino = User.objects.create_user(username=f'v{n}', email=f'v{n}@example.com', password='x')
+            p, _, _ = crear_postulacion(vecino, self.concurso, estado=estado)
+            if n == 0:  # corrected after a subsanación and declared admisible afterwards
+                HistorialEstado.objects.create(postulacion=p, estado_anterior=estados.EN_REVISION,
+                                               estado_nuevo=estados.REQUIERE_SUBSANACION, usuario=usuario_sistema())
+        data = self.client.get('/api/analytics/dashboard/').data
+        self.assertEqual((data['tasa_admisibilidad'], data['tasa_no_admisibilidad']), (75.0, 25.0))
+        self.assertEqual((data['total_recibidas'], data['con_subsanacion'], data['tasa_errores']), (5, 1, 20.0))
+
+    def test_detalle_del_grafico_con_los_mismos_filtros(self):
+        from datetime import datetime
+        tz = timezone.get_current_timezone()
+        for n, creada in enumerate((datetime(2025, 6, 1, 12, tzinfo=tz), datetime(2026, 6, 1, 12, tzinfo=tz))):
+            vecino = User.objects.create_user(username=f'v{n}', email=f'v{n}@example.com', password='x',
+                                              primer_nombre=f'Vecino{n}')
+            p, _, _ = crear_postulacion(vecino, self.concurso, estado=estados.ENVIADA,
+                                        nombre_institucion=f'Club {n}', rut_institucion='76354771-K')
+            Postulacion.objects.filter(pk=p.pk).update(fecha_creacion=creada, fecha_envio=creada)
+        torta = {d['estado']: d['count'] for d in self.client.get('/api/analytics/status/', {'years': '2025'}).data}
+        detalle = self.client.get('/api/analytics/postulaciones/', {'estado': estados.ENVIADA, 'years': '2025'}).data
+        self.assertEqual(torta[estados.ENVIADA], detalle['total'])
+        self.assertEqual(detalle['total'], 1)
+        fila = detalle['resultados'][0]
+        self.assertEqual((fila['nombre_institucion'], fila['rut_institucion'], fila['usuario_nombre']),
+                         ('Club 0', '76.354.771-K', 'Vecino0'))
+        self.assertTrue(fila['codigo_folio'])
+        self.assertIsNotNone(fila['fecha_envio'])
+        # Only the Inspector Jefe and the superadmin see it
+        self.client.force_authenticate(self.vecino)
+        self.assertEqual(self.client.get('/api/analytics/postulaciones/').status_code, 403)
+
+
+def mock_ahora(cuando):
+    """Freezes timezone.now() (the timeline counts the last 12 months from it)."""
+    from unittest import mock
+    return mock.patch('django.utils.timezone.now', return_value=cuando)
 
 
 class HealthCheckTestCase(TestCase):
@@ -2330,7 +2763,10 @@ class PerfilRevisorTestCase(TestCase):
                          [self.postulaciones[0].id])
         dia = timezone.localdate(viejo).isoformat()
         self.assertEqual(self.client.get(url, {'fecha_desde': dia, 'fecha_hasta': dia}).data['count'], 1)
-        self.assertEqual(self.client.get(url, {'fecha_desde': timezone.localdate().isoformat()}).data['count'], 3)
+        # From the day of the oldest of the other three changes (40 minutes before setUp): just
+        # after midnight that day is yesterday, and "today" would leave some of them out
+        desde = timezone.localdate(self.ahora - timezone.timedelta(minutes=40)).isoformat()
+        self.assertEqual(self.client.get(url, {'fecha_desde': desde}).data['count'], 3)
         otro_concurso = Concurso.objects.create(nombre='Otro', descripcion='d', estado='activo')
         self.assertEqual(self.client.get(url, {'concurso': otro_concurso.id}).data['count'], 0)
         self.assertEqual(self.client.get(url, {'concurso': objetivo.concurso_id, 'decision': 'admisible'}).data['count'], 1)
