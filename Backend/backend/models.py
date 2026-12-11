@@ -287,6 +287,30 @@ class Postulacion(models.Model):
         # If it reaches 1000+, it will automatically use 4+ digits
         return f"{prefix_pattern}{next_number:03d}"
     
+    @staticmethod
+    def enviada_de_la_organizacion(concurso_id, rut_institucion, excluir=None):
+        """
+        The postulación of another account already sent to the concurso for the same
+        organization (the institution's RUT, as rut_institucion stores it:
+        "76354771-K"), or None. Drafts don't count, and neither does an annulled
+        one: an organization applies once per concurso (backend/views.py _error_envio).
+        """
+        if not rut_institucion:
+            return None
+        otras = Postulacion.objects.filter(concurso_id=concurso_id, rut_institucion=rut_institucion,
+                                           estado__in=estados.ENVIADOS)
+        if excluir is not None:
+            otras = otras.exclude(pk=excluir)
+        return otras.order_by('fecha_envio', 'id').first()
+
+    @staticmethod
+    def mensaje_organizacion_repetida(rut_institucion):
+        """Why a second postulación of the same organization can't be sent (impersonal: forms and portal show it)."""
+        from .rut import formatear_rut
+        return (f'Esta organización (RUT {formatear_rut(rut_institucion)}) ya tiene una postulación enviada en este '
+                'concurso desde otra cuenta. Cada organización puede postular una sola vez por concurso: para '
+                'corregir esa postulación hay que contactar a la municipalidad.')
+
     @property
     def completa(self):
         return self.form2a_completado and self.form2b_completado

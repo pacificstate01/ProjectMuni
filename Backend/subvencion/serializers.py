@@ -208,6 +208,14 @@ class Form2ASubmissionSerializer(FormularioSerializerBase):
     def errores_negocio(self, attrs, archivos_nuevos, postulacion):
         editable = subsanacion.campo_editable(postulacion, self.form_key)
         errores = reglas.errores_form2a(attrs, archivos_nuevos, editable)
+        # One postulación per organization and concurso, told here already so the F-2.B
+        # isn't filled in for nothing (the envío checks it again: backend/views.py _error_envio).
+        # In a subsanación, only when the reviewer flagged the RUT, as at the re-envío.
+        rut = columnas.normalizar_rut((attrs.get('paso1_data') or {}).get('rut'))
+        concurso = postulacion.concurso_id if postulacion is not None else getattr(attrs.get('concurso'), 'pk', None)
+        if rut and concurso and editable('paso1', 'rut') and Postulacion.enviada_de_la_organizacion(
+                concurso, rut, excluir=postulacion.pk if postulacion is not None else None):
+            errores.append(f'Paso 1: {Postulacion.mensaje_organizacion_repetida(rut)}')
         # If the F-2.B is already complete (locked), its budget can no longer change,
         # so the requested amount here must match it or the pair becomes unfixable.
         if postulacion is not None and postulacion.formulario_completado(self.otro_form_key):

@@ -1548,6 +1548,99 @@ class ListaDeConcursosYBusquedasTestCase(TestCase):
             self.assertEqual(data['results'][0]['identificacion'], '12.345.678-5')
 
 
+class UnaPostulacionPorOrganizacionTestCase(TestCase):
+    """An organization (the institution's RUT) applies once per concurso, whichever account sends it."""
+    RUT = '76354771-K'
+
+    def setUp(self):
+        from rest_framework.test import APIClient
+        ahora = timezone.now()
+        self.concurso = Concurso.objects.create(
+            nombre='Fondo', descripcion='d', estado='activo',
+            fecha_apertura=ahora - timezone.timedelta(days=1), fecha_cierre=ahora + timezone.timedelta(days=10))
+        self.presidenta = User.objects.create_user(username='pres', email='pres@example.com', password='x')
+        self.secretario = User.objects.create_user(username='secr', email='secr@example.com', password='x')
+        self.tesorera = User.objects.create_user(username='teso', email='teso@example.com', password='x')
+        self.client = APIClient()
+
+    def _postulacion(self, usuario, estado=estados.BORRADOR, concurso=None, rut=RUT, **campos):
+        p, _, _ = crear_postulacion(usuario, concurso or self.concurso, estado=estado, rut_institucion=rut,
+                                    form2a={'paso4_data': PASO4_2A_OK}, form2b={'paso7_data': PASO7_2B_OK}, **campos)
+        return p
+
+    def _enviar(self, usuario, concurso=None):
+        self.client.force_authenticate(usuario)
+        return self.client.post('/api/postulaciones/submit_postulacion/',
+                                {'concurso_id': (concurso or self.concurso).id}, format='json')
+
+    def test_otra_cuenta_de_la_misma_organizacion_no_puede_enviar(self):
+        self._postulacion(self.presidenta, estado=estados.ENVIADA)
+        self._postulacion(self.secretario)
+        response = self._enviar(self.secretario)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Esta organización (RUT 76.354.771-K) ya tiene una postulación enviada', response.data['error'])
+        self.assertEqual(Postulacion.objects.get(usuario=self.secretario).estado, estados.BORRADOR)
+        # Whatever happened to the first one afterwards (admisible, no admisible...), except annulled
+        for estado in (estados.EN_REVISION, estados.REQUIERE_SUBSANACION, estados.ADMISIBLE, estados.NO_ADMISIBLE):
+            Postulacion.objects.filter(usuario=self.presidenta).update(estado=estado, evaluado_por=self.presidenta,
+                                                                       fecha_evaluacion=timezone.now(),
+                                                                       fecha_subsanacion=timezone.now())
+            self.assertEqual(self._enviar(self.secretario).status_code, 400, estado)
+
+    def test_lo_que_no_bloquea(self):
+        # Another account's draft: whoever sends first, the other one can't any more
+        self._postulacion(self.presidenta)
+        self._postulacion(self.secretario)
+        self.assertEqual(self._enviar(self.secretario).status_code, 200)
+        self.assertEqual(self._enviar(self.presidenta).status_code, 400)
+        # An annulled one, another concurso or another organization don't block
+        Postulacion.objects.filter(usuario=self.secretario).update(estado=estados.ANULADA)
+        self.assertEqual(self._enviar(self.presidenta).status_code, 200)
+        otro = Concurso.objects.create(nombre='Otro', descripcion='d', estado='activo',
+                                       fecha_apertura=self.concurso.fecha_apertura, fecha_cierre=self.concurso.fecha_cierre)
+        self._postulacion(self.tesorera, concurso=otro)
+        self.assertEqual(self._enviar(self.tesorera, otro).status_code, 200)
+        self._postulacion(self.tesorera, rut='12345678-5')
+        self.assertEqual(self._enviar(self.tesorera).status_code, 200)
+
+    def test_reenvio_de_una_subsanacion(self):
+        """Two postulaciones sent before this rule existed can still be corrected and re-sent."""
+        self._postulacion(self.presidenta, estado=estados.ENVIADA)
+        self._postulacion(self.secretario, estado=estados.REQUIERE_SUBSANACION,
+                          observaciones_campos={'form2a': {'paso2': {'telefono': {'motivo': 'Revisar'}}}})
+        self.assertEqual(self._enviar(self.secretario).status_code, 200)
+        # ...unless the reviewer asked to correct the RUT and it became the other one's
+        self._postulacion(self.tesorera, estado=estados.REQUIERE_SUBSANACION,
+                          observaciones_campos={'form2a': {'paso1': {'rut': {'motivo': 'RUT mal escrito'}}}})
+        response = self._enviar(self.tesorera)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('ya tiene una postulación enviada', response.data['error'])
+
+    def test_se_avisa_al_completar_el_f2a(self):
+        import json
+        from subvencion import datos_ejemplo
+        self._postulacion(self.presidenta, estado=estados.ENVIADA)
+        datos = datos_ejemplo.form2a('Club Deportivo Arica', 50000)
+        datos['paso1_data'].update(rut='76.354.771-K', rut_body='76.354.771', rut_dv='K')
+        self.client.force_authenticate(self.secretario)
+
+        def guardar(estado):
+            return self.client.post('/api/subvencion/form2a/', {
+                'concurso': self.concurso.id, 'estado': estado, **{k: json.dumps(v) for k, v in datos.items()}})
+        response = guardar(estados.ENVIADA)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Paso 1: Esta organización (RUT 76.354.771-K) ya tiene una postulación enviada',
+                      str(response.data['detail']))
+        # A draft still saves: the rule is checked when the form is completed and when it's sent
+        self.assertIn(guardar(estados.BORRADOR).status_code, (200, 201))
+
+    def test_consulta(self):
+        p = self._postulacion(self.presidenta, estado=estados.ENVIADA)
+        self.assertEqual(Postulacion.enviada_de_la_organizacion(self.concurso.id, self.RUT), p)
+        self.assertIsNone(Postulacion.enviada_de_la_organizacion(self.concurso.id, self.RUT, excluir=p.pk))
+        self.assertIsNone(Postulacion.enviada_de_la_organizacion(self.concurso.id, ''))
+
+
 class FolioYAnaliticaTestCase(TestCase):
     def setUp(self):
         from rest_framework.test import APIClient

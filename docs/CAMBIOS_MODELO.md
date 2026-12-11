@@ -814,6 +814,12 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 - Un borrador de un concurso cerrado se puede ver, pero ya no ofrece "Continuar" ni "Enviar": el servidor lo rechazaba.
 - El panel del Inspector Jefe marca los concursos activos fuera de fecha ("plazo cerrado" o "aún no abre").
 
+**Una postulación por organización** (`Postulacion.enviada_de_la_organizacion`, `_error_envio`).
+- Cada organización (el RUT de la institución, F-2.A paso 1) envía una sola postulación por concurso. Antes solo se impedía que una misma cuenta postulara dos veces: dos personas de la misma organización, cada una con su cuenta, podían enviar dos postulaciones.
+- Se avisa al completar el F-2.A, para no llenar el F-2.B en vano, y se revisa otra vez al enviar. El envío bloquea el concurso un instante, así que dos envíos simultáneos no pasan ambos.
+- No bloquean un borrador de otra cuenta ni una postulación anulada.
+- El reenvío de una subsanación solo se revisa si el revisor marcó el RUT: dos postulaciones enviadas antes de esta regla se pueden seguir corrigiendo.
+
 **Analítica.**
 - El detalle de cada estado del gráfico usa los mismos filtros que el gráfico (`/api/analytics/postulaciones/`). Muestra el folio, la fecha de envío y la institución, y "Ver Ficha" abre la revisión.
 - Las tasas de admisibilidad son del total evaluado, como dice su tarjeta. El índice de errores cuenta las postulaciones recibidas que tuvieron al menos una subsanación, también las ya corregidas.

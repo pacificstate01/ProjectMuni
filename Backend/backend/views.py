@@ -321,6 +321,11 @@ class PostulacionViewSet(viewsets.ReadOnlyModelViewSet):
         concurso = get_object_or_404(Concurso, id=concurso_id)
 
         with transaction.atomic():
+            # Envíos to the same concurso go one at a time: two accounts of the same
+            # organization sending at the same moment can't both pass the one-per-
+            # organization check (_error_envio). The concurso is locked before the
+            # postulación, always in that order.
+            Concurso.objects.select_for_update().filter(pk=concurso.pk).first()
             postulacion = (
                 Postulacion.objects.select_for_update()
                 .filter(usuario=request.user, concurso=concurso).first()
@@ -480,6 +485,14 @@ def _error_envio(postulacion, concurso):
     error_montos = reglas.error_coincidencia_montos(form2a.paso4_data, form2b.paso7_data)
     if error_montos:
         return error_montos
+    # One postulación per organization and concurso: another account of the same
+    # organization (same institution RUT) can't send a second one. A re-envío after a
+    # subsanación is checked only if the reviewer flagged that RUT: otherwise it can't
+    # have changed, and postulaciones sent before this rule must still be correctable.
+    rut_observado = 'rut' in (((postulacion.observaciones_campos or {}).get('form2a') or {}).get('paso1') or {})
+    if postulacion.estado == estados.BORRADOR or rut_observado:
+        if Postulacion.enviada_de_la_organizacion(concurso.id, postulacion.rut_institucion, excluir=postulacion.pk):
+            return Postulacion.mensaje_organizacion_repetida(postulacion.rut_institucion)
     return None
 
 
