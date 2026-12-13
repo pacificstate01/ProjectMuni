@@ -431,6 +431,16 @@ class RegistroPostulanteTestCase(TestCase):
         r = self.registrar(identification_type='passport', passport='ab123456')
         self.assertIn('Ya existe una cuenta con este pasaporte', r.data['errors']['passport'])
 
+    def test_pasaporte_de_8_o_9_letras_o_numeros(self):
+        for malo in ('AB12345', 'AB12345678', 'AB-123456', 'AB 12345'):
+            r = self.registrar(identification_type='passport', passport=malo, email='p@example.com')
+            self.assertEqual(r.data['errors']['passport'],
+                             'El pasaporte debe tener 8 o 9 letras o números, sin espacios.', malo)
+        for bueno, email in (('cd123456', 'ocho@example.com'), (' aa0025125 ', 'nueve@example.com')):
+            r = self.registrar(identification_type='passport', passport=bueno, email=email)
+            self.assertEqual(r.status_code, 201, r.content)
+            self.assertEqual(CustomUser.objects.get(email=email).username, bueno.strip().upper())
+
     def test_todos_los_errores_a_la_vez(self):
         r = self.registrar(rut='12345678', rut_verificador='1', email='malo', primer_nombre='', segundo_apellido='R0jas',
                            contraseña='corta', repetir_contraseña='otra')

@@ -242,8 +242,14 @@ export const soloCodigo = (value) => String(value ?? "").replace(/[^a-zA-Záéí
 /** Bank account number: digits and hyphens. */
 export const soloCuenta = (value) => String(value ?? "").replace(/[^0-9-]/g, "");
 
-/** Passport: letters and digits, upper case. */
-export const soloPasaporte = (value) => String(value ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+/** A passport number has 8 or 9 letters and digits (the ICAO standard reserves 9). */
+export const PASAPORTE_MIN = 8;
+export const PASAPORTE_MAX = 9;
+export const MENSAJE_PASAPORTE = "El pasaporte debe tener 8 o 9 letras o números, sin espacios.";
+
+/** Passport: letters and digits, upper case, at most PASAPORTE_MAX. */
+export const soloPasaporte = (value) =>
+  String(value ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, PASAPORTE_MAX);
 
 /** Emails and web addresses: no spaces. */
 export const sinEspacios = (value) => String(value ?? "").replace(/\s/g, "");

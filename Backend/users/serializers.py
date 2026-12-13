@@ -28,7 +28,9 @@ EMAIL_REPETIDO = 'Ya existe una cuenta con este correo electrónico. Si es tuya,
 RUT_REPETIDO = 'Ya existe una cuenta con este RUT. Si es tuya, inicia sesión o recupera tu contraseña.'
 PASAPORTE_REPETIDO = 'Ya existe una cuenta con este pasaporte. Si es tuya, inicia sesión o recupera tu contraseña.'
 NOMBRE_RE = re.compile(r"^[A-Za-zÁÉÍÓÚáéíóúÑñÜü' .-]+$")
-PASAPORTE_RE = re.compile(r'^[A-Za-z0-9]{5,20}$')
+# A passport number has 8 or 9 letters and digits (the ICAO standard reserves 9)
+PASAPORTE_RE = re.compile(r'^[A-Za-z0-9]{8,9}$')
+PASAPORTE_INVALIDO = 'El pasaporte debe tener 8 o 9 letras o números, sin espacios.'
 
 
 def normalizar_rut(cuerpo, dv):
@@ -96,7 +98,7 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             if not pasaporte:
                 errores['passport'] = 'Ingresa tu número de pasaporte.'
             elif not PASAPORTE_RE.match(pasaporte):
-                errores['passport'] = 'El pasaporte debe tener entre 5 y 20 letras o números, sin espacios.'
+                errores['passport'] = PASAPORTE_INVALIDO
             else:
                 attrs['passport'] = attrs['rut_completo'] = pasaporte
                 if identificacion_registrada(pasaporte):
