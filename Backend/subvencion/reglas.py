@@ -111,6 +111,17 @@ def normalizar_telefonos_form2a(data):
     return data
 
 
+# The legal representative's comuna (F-2.A paso 2): always Arica, it can't be changed
+COMUNA_REPRESENTANTE = 'Arica'
+
+
+def fijar_comuna_form2a(data):
+    """Stores the representative's comuna as Arica whatever was sent with paso 2."""
+    if isinstance(data.get('paso2_data'), dict):
+        data['paso2_data']['comuna'] = COMUNA_REPRESENTANTE
+    return data
+
+
 def _monto(value):
     digits = re.sub(r'[^0-9]', '', str(value or ''))
     return int(digits) if digits else 0
@@ -225,12 +236,6 @@ def errores_form2a(data, archivos_nuevos=(), editable=_todo_editable):
     # Paso 2
     if paso2.get('rut') and not rut_valido(paso2['rut']):
         errores.append('Paso 2: el RUT del representante legal no es válido.')
-    if editable('paso2', 'comuna'):
-        comuna = _texto(paso2.get('comuna'))
-        if not comuna:
-            errores.append('Paso 2: falta la comuna del representante legal.')
-        elif not (SOLO_LETRAS_RE.fullmatch(comuna) and TIENE_LETRA_RE.search(comuna)):
-            errores.append('Paso 2: la comuna del representante legal solo puede tener letras.')
     if paso2.get('telefono') and not telefono_valido(paso2['telefono']):
         errores.append('Paso 2: el teléfono del representante legal no es válido (debe ser un celular: +56 9 y 8 dígitos).')
     correo_representante = (paso2.get('correo') or '').strip()

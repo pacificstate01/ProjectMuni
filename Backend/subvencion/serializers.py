@@ -202,8 +202,9 @@ class Form2ASubmissionSerializer(FormularioSerializerBase):
         fields = '__all__'
 
     def validate(self, attrs):
-        # Phones are stored as the 8 digits after "+56 9", whatever the format sent
-        return super().validate(reglas.normalizar_telefonos_form2a(attrs))
+        # Phones are stored as the 8 digits after "+56 9", whatever the format sent,
+        # and the representative's comuna is always Arica
+        return super().validate(reglas.fijar_comuna_form2a(reglas.normalizar_telefonos_form2a(attrs)))
 
     def errores_negocio(self, attrs, archivos_nuevos, postulacion):
         editable = subsanacion.campo_editable(postulacion, self.form_key)

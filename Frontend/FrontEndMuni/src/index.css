@@ -70,6 +70,13 @@ textarea,
 select {
   color: #000 !important;
 }
+/* Disabled boxes (e.g. the fixed comuna) show grey text; more specific than the rule above */
+input:not([type="checkbox"]):not([type="radio"]):disabled,
+textarea:disabled,
+select:disabled {
+  color: var(--color-gray-500) !important;
+  -webkit-text-fill-color: var(--color-gray-500);
+}
 /* Subsanación: fields the reviewer did not flag are read-only */
 .campo-bloqueado input,
 .campo-bloqueado select,

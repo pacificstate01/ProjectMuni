@@ -833,7 +833,7 @@ Es tiempo de trabajo, estimado con las marcas de tiempo de los commits y de los 
 
 **F-2.A.**
 - Paso 1: la numeración ya no salta del 4 al 6. Las fechas del certificado y del decreto no pueden ser posteriores a hoy. El límite de 180 días del certificado se cuenta por días, igual que el servidor.
-- Paso 2: la comuna del representante legal se puede editar y se guarda. Antes se mostraba "Arica" con asterisco, pero no se guardaba.
+- Paso 2: la comuna del representante legal es siempre Arica. Se muestra fija, como antes, y ahora se guarda: el servidor guarda "Arica" aunque llegue otra. Antes no se guardaba.
 - El servidor también revisa las reglas que antes solo revisaba la pantalla:
   - hasta 3 áreas de destino;
   - hasta 6 meses en el programa de caja;

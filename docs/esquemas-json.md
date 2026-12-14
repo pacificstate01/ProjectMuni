@@ -22,7 +22,7 @@ La búsqueda del listado (`?search=`), el admin, las exportaciones CSV/Excel y e
 - **Cada guardado** valida tipos, catálogos y largos, y rechaza claves desconocidas (`additionalProperties: false`).
 - **Al marcar el formulario como enviado**, además se exigen los campos `required`, que deben venir no vacíos.
 - Los errores vuelven por campo: `{"detail": "...", "campos": {"paso1.correo": "Formato inválido."}}`.
-- Las reglas de negocio siguen en `subvencion/reglas.py`: dígito verificador del RUT y de las cédulas de la directiva, caracteres del nombre de la institución y del emisor del certificado, correos, comuna del representante, fechas del certificado y del decreto, documentos del paso 6 (según el paso 5), programa de caja = monto y hasta 6 meses, hasta 3 áreas, proyectos anteriores, montos F-2.A/F-2.B, teléfonos y los largos mínimos del F-2.B. Por eso un borrador guardado antes de una regla nueva sigue cargando; la regla se exige al enviar.
+- Las reglas de negocio siguen en `subvencion/reglas.py`: dígito verificador del RUT y de las cédulas de la directiva, caracteres del nombre de la institución y del emisor del certificado, correos, comuna del representante (se guarda siempre como Arica), fechas del certificado y del decreto, documentos del paso 6 (según el paso 5), programa de caja = monto y hasta 6 meses, hasta 3 áreas, proyectos anteriores, montos F-2.A/F-2.B, teléfonos y los largos mínimos del F-2.B. Por eso un borrador guardado antes de una regla nueva sigue cargando; la regla se exige al enviar.
 
 Las claves de archivos que agrega el backend (`docN`, `servicios_file_N`, `remuneraciones_file_N`, `cotizacion_catN_fileN`) se aceptan por `patternProperties`.
 
