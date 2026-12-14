@@ -1339,17 +1339,16 @@ class ReglasForm2ATestCase(TestCase):
         datos = self._datos(paso6_data={'doc1': ''})
         self.assertIn('doc1', ' '.join(errores_form2a(datos, editable=lambda paso, campo: paso != 'paso6')))
 
-    def test_comuna_del_representante_legal(self):
-        from subvencion.reglas import errores_form2a
-        for comuna in ('Arica', 'Camarones', 'San Pedro de Atacama', "O'Higgins"):
-            self.assertEqual(errores_form2a(self._datos(paso2_data={'comuna': comuna})), [], comuna)
-        self.assertIn('falta la comuna', ' '.join(errores_form2a(self._datos(paso2_data={'comuna': ' '}))))
-        for comuna in ('Arica 2', 'Arica, Chile'):
-            errores = ' '.join(errores_form2a(self._datos(paso2_data={'comuna': comuna})))
-            self.assertIn('comuna del representante legal solo puede tener letras', errores, comuna)
-        # Forms sent before the comuna was saved: a subsanación that keeps it locked doesn't ask for it
-        sin_comuna = self._datos(paso2_data={'comuna': ''})
-        self.assertEqual(errores_form2a(sin_comuna, editable=lambda paso, campo: campo != 'comuna'), [])
+    def test_comuna_del_representante_legal_siempre_arica(self):
+        from subvencion.reglas import errores_form2a, fijar_comuna_form2a
+        for comuna in ('Camarones', '', None, 'Arica 2'):
+            datos = fijar_comuna_form2a(self._datos(paso2_data={'comuna': comuna}))
+            self.assertEqual(datos['paso2_data']['comuna'], 'Arica', comuna)
+            self.assertEqual(errores_form2a(datos), [], comuna)
+        # Forms sent before the comuna was saved have none, and aren't asked for it
+        self.assertEqual(errores_form2a(self._datos(paso2_data={'comuna': None})), [])
+        # A save without paso 2 doesn't create it
+        self.assertNotIn('paso2_data', fijar_comuna_form2a({'paso1_data': {}}))
 
     def test_fechas_del_certificado_y_del_decreto(self):
         from datetime import timedelta
@@ -1866,6 +1865,17 @@ class FormulariosLigadosAPostulacionTestCase(TestCase):
         self.assertEqual(form.paso1_data['telefono'], '12345678')
         self.assertEqual(form.paso1_data['directiva'][0]['telefono'], '87654321')
         self.assertEqual(form.paso2_data['telefono'], '11223344')
+
+    def test_comuna_del_representante_se_guarda_siempre_como_arica(self):
+        import json
+        self.client.force_authenticate(self.vecino)
+        response = self.client.post('/api/subvencion/form2a/', {
+            'concurso': self.concurso.id, 'estado': estados.BORRADOR,
+            'paso2_data': json.dumps({'domicilio': 'Calle 1', 'comuna': 'Camarones'}),
+        })
+        self.assertEqual(response.status_code, 201, response.content)
+        form = Postulacion.objects.get(usuario=self.vecino, concurso=self.concurso).form2a
+        self.assertEqual(form.paso2_data, {'domicilio': 'Calle 1', 'comuna': 'Arica'})
 
     def test_formulario_completado_queda_bloqueado(self):
         postulacion, form2a, _ = crear_postulacion(self.vecino, self.concurso, completados=False, form2b=False)

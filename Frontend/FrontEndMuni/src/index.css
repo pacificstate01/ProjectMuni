@@ -8,11 +8,12 @@
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
   input[type="checkbox"], input[type="radio"] { accent-color: var(--color-blue-600); }
-  /* Password fields have their own eye button; hide the browser's built-in one so two
-     don't show. One rule per browser: an unknown selector would void the whole rule. */
+  /* Password fields have their own eye button; hide Edge's built-in one so two don't
+     show. One rule each: an unknown selector would void the whole rule. Chrome and
+     Firefox can add an eye of their own too, and no page CSS reaches it (they drop
+     ::-ms-reveal / ::-moz-reveal); that one stays. */
   input::-ms-reveal { display: none; }
   input::-ms-clear { display: none; }
-  input::-moz-reveal { display: none; }
 }
 
 :root {
@@ -68,6 +69,13 @@ input:not([type="checkbox"]):not([type="radio"]),
 textarea,
 select {
   color: #000 !important;
+}
+/* Disabled boxes (e.g. the fixed comuna) show grey text; more specific than the rule above */
+input:not([type="checkbox"]):not([type="radio"]):disabled,
+textarea:disabled,
+select:disabled {
+  color: var(--color-gray-500) !important;
+  -webkit-text-fill-color: var(--color-gray-500);
 }
 /* Subsanación: fields the reviewer did not flag are read-only */
 .campo-bloqueado input,

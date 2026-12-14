@@ -6,7 +6,10 @@ import CampoTelefono from "../../components/forms/CampoTelefono";
 import { FormInput, FormSection } from "../../components/forms";
 import CampoRut from "../../components/forms/CampoRut";
 import { useCampoBloqueado } from "../../context/SubsanacionContext";
-import { isValidEmail, isValidPhone, PHONE_ERROR, errorRut, soloLetras, soloDireccion, sinEspacios, textoLibre, tieneLetra } from "../../utils/formHelpers";
+import { isValidEmail, isValidPhone, PHONE_ERROR, errorRut, soloLetras, soloDireccion, sinEspacios, textoLibre } from "../../utils/formHelpers";
+
+// The representative's comuna: always Arica, it can't be changed
+const COMUNA = "Arica";
 
 const Formulario2A2 = () => {
   const { concursoId } = useOutletContext();
@@ -27,7 +30,7 @@ const Formulario2A2 = () => {
     rut_body: "",
     rut_dv: "",
     domicilio: "", 
-    comuna: "Arica", 
+    comuna: COMUNA,
     telefono: "", 
     correo: "",
     correo_confirmacion: "",
@@ -41,16 +44,16 @@ const Formulario2A2 = () => {
     }
   }, [concursoId]);
 
-  // The representative's comuna starts as Arica (drafts from before it was saved have
-  // none): it's saved like any other field, so the server gets what the screen shows
+  // The representative's comuna is always Arica: shown locked, and saved so the form
+  // carries it (the server stores "Arica" whatever arrives)
   useEffect(() => {
-    if (!dbData.comuna) updateStepFormData('form2A', 'paso2', 'comuna', localFormData.comuna || "Arica");
+    if (dbData.comuna !== COMUNA) updateStepFormData('form2A', 'paso2', 'comuna', COMUNA);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the step opens
   }, []);
 
   // Characters each field accepts while typing
   const FILTROS = {
-    nombre: soloLetras, domicilio: soloDireccion, comuna: soloLetras, correo: sinEspacios, correo_confirmacion: sinEspacios,
+    nombre: soloLetras, domicilio: soloDireccion, correo: sinEspacios, correo_confirmacion: sinEspacios,
   };
 
   const handleInputChange = (e) => {
@@ -120,11 +123,6 @@ const Formulario2A2 = () => {
     if (!localFormData.nombre?.trim()) newErrors.nombre = "Nombre requerido";
     if (!localFormData.rut?.trim()) newErrors.rut = "RUT requerido";
     if (!localFormData.domicilio?.trim()) newErrors.domicilio = "Domicilio requerido";
-    // Asked from this version on: a subsanación that keeps it locked doesn't ask for it
-    if (!bloqueado("comuna")) {
-      if (!localFormData.comuna?.trim()) newErrors.comuna = "Comuna requerida";
-      else if (!tieneLetra(localFormData.comuna)) newErrors.comuna = "Ingrese el nombre de la comuna";
-    }
     if (!localFormData.telefono?.trim()) newErrors.telefono = "Teléfono requerido";
     if (!localFormData.correo?.trim()) newErrors.correo = "Correo requerido";
     if (!localFormData.correo_confirmacion?.trim()) newErrors.correo_confirmacion = "Confirme su correo";
@@ -217,16 +215,7 @@ const Formulario2A2 = () => {
             error={getError("domicilio")}
             required
           />
-          <FormInput
-            label="5. Comuna:"
-            name="comuna"
-            value={localFormData.comuna}
-            onChange={handleInputChange}
-            placeholder="Ej: Arica"
-            maxLength={100}
-            error={getError("comuna")}
-            required
-          />
+          <FormInput label="5. Comuna:" name="comuna" value={COMUNA} disabled required />
           <CampoTelefono
             label="6. Teléfono (celular):"
             name="telefono"

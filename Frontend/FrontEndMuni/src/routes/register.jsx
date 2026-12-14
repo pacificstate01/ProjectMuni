@@ -5,7 +5,7 @@ import { EyeIcon, EyeSlashIcon, CheckCircleIcon, ExclamationCircleIcon } from "@
 import Swal from "../utils/swal";
 import { authAPI } from "../services/api";
 import {
-  calculateRutVerificationDigit, soloLetras, soloPasaporte, sinEspacios, REQUISITOS_PASSWORD,
+  calculateRutVerificationDigit, soloLetras, soloPasaporte, PASAPORTE_MIN, MENSAJE_PASAPORTE, sinEspacios, REQUISITOS_PASSWORD,
   formatearCuerpoRut, dvTecleado, separarRut, isValidEmail,
 } from "../utils/formHelpers";
 import { Obligatorio, LeyendaObligatorios } from "../components/forms/Obligatorio";
@@ -115,7 +115,7 @@ const Registro = () => {
       case "passport":
         if (f.identificationType !== "passport") return "";
         if (!f.passport) return "Ingresa tu número de pasaporte.";
-        return f.passport.length < 5 ? "El pasaporte debe tener al menos 5 caracteres." : "";
+        return f.passport.length < PASAPORTE_MIN ? MENSAJE_PASAPORTE : "";
       case "primerNombre":
         return f.personType === "natural" && !f.primerNombre.trim() ? "Ingresa tu primer nombre." : "";
       case "primerApellido":
@@ -177,7 +177,7 @@ const Registro = () => {
     if (form.identificationType === "rut" && !problemaRut(form.rut, form.rutDv)) {
       Object.assign(consultas, { rut: form.rut.replace(/\D/g, ""), dv: form.rutDv });
     }
-    if (form.identificationType === "passport" && form.passport.length >= 5) consultas.passport = form.passport;
+    if (form.identificationType === "passport" && form.passport.length >= PASAPORTE_MIN) consultas.passport = form.passport;
     if (isValidEmail(form.email)) consultas.email = form.email;
     if (Object.keys(consultas).length === 0) return undefined;
     const t = setTimeout(() => {
@@ -340,8 +340,8 @@ const Registro = () => {
             ) : (
               <Campo id="passport" etiqueta="N° de pasaporte" obligatorio error={errorDe("passport")}
                 ok={!errorDe("passport") && libre("passport") ? "Pasaporte disponible" : ""} pie={ocupado("passport") && <YaTieneCuenta />}
-                ayuda="Solo letras y números, sin espacios.">
-                <input {...props("passport")} autoComplete="off" placeholder="Ej: AA0025125" maxLength={20}
+                ayuda="8 o 9 letras o números, sin espacios.">
+                <input {...props("passport")} autoComplete="off" placeholder="Ej: AA0025125"
                   className={claseInput(errorDe("passport"), libre("passport"))} />
               </Campo>
             )}

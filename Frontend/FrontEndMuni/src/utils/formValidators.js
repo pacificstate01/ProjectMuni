@@ -114,9 +114,6 @@ export const validateForm2A = (allData, camposObservados = null) => {
   if (paso2.telefono && !isValidPhone(paso2.telefono)) {
     errors.paso2 = "El Paso 2 tiene un teléfono inválido (formato +56 9 1234 5678)";
   }
-  if (!bloqueado("paso2", "comuna") && (!paso2.comuna?.trim() || !respetaFiltro(soloLetras, paso2.comuna) || !tieneLetra(paso2.comuna))) {
-    errors.paso2 = "El Paso 2 está incompleto (falta la comuna del representante legal)";
-  }
   
   const hasDocPaso2 = allData.paso2?.files?.documento_representacion || paso2.documento_representacion;
   if (!hasDocPaso2) errors.paso2 = "El Paso 2 está incompleto (Falta documento de representación)";

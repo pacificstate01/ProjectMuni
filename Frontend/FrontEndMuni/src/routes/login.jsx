@@ -9,10 +9,12 @@ import { Obligatorio } from "../components/forms/Obligatorio";
 import SelectorOpciones from "../components/forms/SelectorOpciones";
 
 // The account is found by what the applicant registered with: a RUT (stored as
-// "12345678K") or a passport (letters and digits, in capitals, as the sign-up keeps it)
+// "12345678K") or a passport (letters and digits, in capitals, as the sign-up keeps it).
+// The passport has no maxLength: soloPasaporte cuts it at 9 after removing spaces, so a
+// pasted "AB 1234567" keeps its last digit (the browser would cut it before).
 const TIPOS = {
   rut: { texto: "RUT", placeholder: "12.345.678-9", maxLength: 12, vacio: "Ingresa tu RUT." },
-  passport: { texto: "Pasaporte", placeholder: "N° de pasaporte", maxLength: 20, vacio: "Ingresa tu número de pasaporte." },
+  passport: { texto: "Pasaporte", placeholder: "N° de pasaporte", vacio: "Ingresa tu número de pasaporte." },
 };
 
 const Login = () => {
@@ -50,7 +52,7 @@ const Login = () => {
   };
 
   const cambiarIdentificador = (valor) =>
-    setUserrut(tipo === "rut" ? formatRut(valor) : soloPasaporte(valor).slice(0, TIPOS.passport.maxLength));
+    setUserrut(tipo === "rut" ? formatRut(valor) : soloPasaporte(valor));
 
   const handleLogin = async (e) => {
     e.preventDefault();
