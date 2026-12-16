@@ -7,6 +7,7 @@ import { ESTADOS, ACCIONES, EN_EVALUACION, RESUELTOS, ANULABLES, etiquetaEstado,
 import { formatFechaHora, formatDuracion } from "../../utils/formHelpers";
 import CronometroRevision from "../../components/CronometroRevision";
 import EstadoCorreo from "../../components/EstadoCorreo";
+import PlazoSubsanacion from "../../components/PlazoSubsanacion";
 import { CamposPaso, Valor } from "../../components/DetalleFormulario";
 import { tituloPaso, etiquetaCampo } from "../../constants/camposFormularios";
 
@@ -769,6 +770,11 @@ const RevisarPostulacion = () => {
                             <h3 className="text-sm font-medium text-yellow-800">Evaluación Pausada</h3>
                             <div className="mt-2 text-sm text-yellow-700">
                                 <p>Esperando correcciones del usuario. No puede dictaminar hasta que se reenvíe el formulario.</p>
+                                <PlazoSubsanacion
+                                    fechaLimite={postulacion.fecha_limite_subsanacion}
+                                    diasRestantes={postulacion.dias_restantes_subsanacion}
+                                    className="mt-2"
+                                />
                                 <EstadoCorreo correo={postulacion.correo_postulante} />
                                 {postulacion.comentarios_admin && (
                                     <div className="mt-4 p-3 bg-white bg-opacity-60 rounded border border-yellow-200 text-yellow-900">

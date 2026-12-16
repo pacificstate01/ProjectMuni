@@ -8,6 +8,7 @@ import TabPostulantes from "./TabPostulantes";
 import TabArchivo from "./TabArchivo";
 import { formatFecha, formatFechaHora, formatearRut } from "../../utils/formHelpers";
 import { etiquetaConcurso, fueraDePlazo } from "../../constants/concursos";
+import PlazoSubsanacion from "../../components/PlazoSubsanacion";
 
 // How long a review has been running, for the list: "15 min", "2 h 05 min", "3 d 4 h"
 const tiempoTranscurrido = (segundos) => {
@@ -841,6 +842,11 @@ const AdminDashboard = () => {
                                   </span>
                                 )}
                               </div>
+                              <PlazoSubsanacion
+                                fechaLimite={postulacion.fecha_limite_subsanacion}
+                                diasRestantes={postulacion.dias_restantes_subsanacion}
+                                className="mt-1"
+                              />
                             </div>
                             <div className="flex gap-2">
                               {(adminUser?.is_superuser || adminUser?.can_create_admins) &&
